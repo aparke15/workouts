@@ -129,7 +129,20 @@ struct GoalReviewForm: View {
             case .perSide:
                 Text("To continue, make Sides match in the exercise’s settings here or on another device. Then check again.")
             case .incompatible:
-                Text("If you know what differs, such as a removed day or a different unit, make both versions match here or on another device. Then check again. The app can’t settle every difference yet.")
+                Text("If you know what differs, such as a removed day or a different unit, make both versions match here or on another device. Then check again.")
+            }
+            if let decision = conflict.keepBothCopies() {
+                Text("Or save this iPhone’s goals, sets, workouts and notes in separate programs. Your account keeps the originals.")
+                ForEach(conflict.copyNames.indices, id: \.self) { index in
+                    Text(conflict.copyNames[index])
+                        .font(.headline)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("account.goals.copy.\(index)")
+                }
+                Text("Training in both copies counts once in Calendar and Progress.")
+                Button("Keep both copies and sync") { confirm(decision) }
+                    .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                    .accessibilityIdentifier("account.goals.keepBoth")
             }
             Text("You can keep training. Changes wait on this iPhone until this is settled. Signing out before then deletes them.")
             Text(waiting == 1 ? "1 change waiting" : "\(waiting) changes waiting")

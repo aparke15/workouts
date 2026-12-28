@@ -138,6 +138,7 @@ final class AccountSyncTests: XCTestCase {
         tap("account.reviewGoals")
         let confirm = app.buttons["account.goals.confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["account.goals.keepBoth"].exists)
         XCTAssertFalse(confirm.isEnabled)
         for (side, weight) in [("local", "60 kg"), ("incoming", "80 kg")] {
             _ = goalRow(side, above: confirm)
@@ -196,7 +197,7 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(message.waitForExistence(timeout: 6))
         XCTAssertTrue(message.label.contains("Per-side settings differ"), message.label)
         see("make Sides match")
-        never("Keep both copies")
+        XCTAssertTrue(app.buttons["account.goals.keepBoth"].exists)
         XCTAssertFalse(app.buttons["account.goals.confirm"].exists)
         XCTAssertFalse(app.buttons["account.goals.0.local"].exists)
         tap("account.goals.checkAgain")
@@ -206,6 +207,29 @@ final class AccountSyncTests: XCTestCase {
         checkRestoredGoal(weight: 60, merged: false)
         tap("tab.account")
         XCTAssertTrue(app.buttons["account.reviewGoals"].waitForExistence(timeout: 6))
+    }
+
+    func testBlockedRestoredGoalsKeepBothAndSyncAfterRelaunch() {
+        signInWithRestoredGoals(["-changedCounting"])
+        tap("account.reviewGoals")
+        let name = app.staticTexts["account.goals.copy.0"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 6))
+        let expected = name.label
+        XCTAssertTrue(expected.contains(" (device copy "), expected)
+        let copy = app.buttons["account.goals.keepBoth"]
+        for _ in 0..<4 where !copy.isHittable || copy.frame.maxY > app.buttons["account.goals.checkAgain"].frame.minY {
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(copy.isHittable)
+        copy.tap()
+        XCTAssertTrue(copy.waitForNonExistence(timeout: 10))
+        let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
+        XCTAssertTrue(status.wait(for: \.label, toEqual: "Sync: synced", timeout: 12), status.label)
+        XCTAssertFalse(app.buttons["account.reviewGoals"].exists)
+        app.terminate()
+        launch(["-syntheticRestoredGoals", "-changedCounting"])
+        tap("workout.programs")
+        see(expected)
     }
 
     func testSwitchingAccountsNeverShowsThePreviousAccount() {

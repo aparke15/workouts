@@ -105,11 +105,14 @@ extension StoreCommand {
     fileprivate func withWorkoutProtection<T>(
         _ body: (borrowing StoreCommand) throws -> T
     ) throws -> Result<T, ReplicationError> {
-        guard var session = try session() else { return .success(try body(self)) }
+        guard let original = try session() else { return .success(try body(self)) }
         try db.execute("SAVEPOINT active_workout")
         let before = db.changes
         let result = try body(self)
         if db.changes != before {
+            // Keeping both versions moves the running workout to the phone’s
+            // copy. Check that destination, never the account’s old IDs.
+            var session = try self.session() ?? original
             let program = RecordKey(session.programId)
             guard try canRegenerate(program),
                   let day = try record(.days, id: session.dayId), day.deletedAt == nil,
@@ -117,7 +120,7 @@ extension StoreCommand {
             else {
                 try db.execute("ROLLBACK TO active_workout")
                 try db.execute("RELEASE active_workout")
-                try scheduleRegeneration(program)
+                try scheduleRegeneration(RecordKey(original.programId))
                 return .failure(.activeWorkoutConflict)
             }
             _ = try currentUndo(&session)

@@ -89,6 +89,7 @@ package struct Replicator: Sendable {
                           stamp: @escaping @Sendable () -> TrainingWrite) async throws {
         let kinds = RecordSet.space.kinds
         let settlement = Settlement(stamp: stamp, mayWritePlans: writable?.contains(.setPlans) != false,
+                                    mayCopy: !client && writable?.isSuperset(of: kinds) != false,
                                     client: client, resolution: resolution)
         let first = try writer.beginFirstLoad(pass)
         if resolution != nil, first?.staged != true { throw GoalReviewError.changed }
@@ -106,7 +107,7 @@ package struct Replicator: Sendable {
 
     private struct Settlement: Sendable {
         let stamp: @Sendable () -> TrainingWrite
-        let mayWritePlans, client: Bool
+        let mayWritePlans, mayCopy, client: Bool
         let resolution: GoalResolution?
     }
 
@@ -273,6 +274,7 @@ package struct Replicator: Sendable {
                     if first?.staged == true {
                         let incoming = try tx.reconcileStagedGoals(
                             writable: settlement.mayWritePlans && !settlement.client,
+                            mayCopy: settlement.mayCopy,
                             resolution: settlement.resolution, stamp: settlement.stamp)
                         try tx.mergeStaged { kind, data in
                             if kind == .setPlans, incoming.contains(data.id) {

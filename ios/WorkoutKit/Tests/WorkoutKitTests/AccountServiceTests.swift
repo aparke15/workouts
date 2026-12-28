@@ -391,6 +391,7 @@ final class AccountServiceTests: XCTestCase {
         for side in [GoalSide.local, .incoming] {
             let held = try await holdGoals(goalRows(account: true))
             XCTAssertNil(held.review.blocked)
+            XCTAssertNil(held.review.keepBothCopies())
             XCTAssertEqual(held.review.groups.map(\.week), [1])
             XCTAssertEqual(held.review.groups[0].goals(for: .local).first?.effective.weight, 60)
             XCTAssertEqual(held.review.groups[0].goals(for: .incoming).first?.effective.weight, 80)
@@ -510,6 +511,97 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(done.pending, 0)
         let result = try await goals(held.account, held.scope)
         XCTAssertEqual(result.first, 60)
+    }
+
+    func testAccountGoalReviewKeepBothCopiesSurvivesInterruptionAndRetryOnAnotherPhone() async throws {
+        for competing in [false, true] {
+            let held = try await holdGoals(goalRows(account: true, perSide: !competing, competing: competing))
+            let decision = try XCTUnwrap(held.review.keepBothCopies())
+            let name = try XCTUnwrap(held.review.copyNames.first)
+            XCTAssertEqual(held.review.copyNames.count, 1)
+            XCTAssertTrue(name.contains(" (device copy "))
+            let (peer, seen) = try await openSpace("restored@example.invalid", "space-synthetic-restored", held.remote)
+            await fails(.offline) {
+                _ = try await held.account.resolveGoals(decision, from: held.scope, online: false)
+            }
+            held.remote.dropConnection(afterSpacePulls: 1)
+            let interrupted = try await held.account.resolveGoals(decision, from: held.scope, online: true)
+            XCTAssertEqual(interrupted.activity, .offline)
+            XCTAssertNil(interrupted.goalReview)
+            held.remote.setOnline(true)
+            let account = service(try WorkoutStore(url: held.url), held.remote, folder: held.dir)
+            _ = await account.start(online: true)
+            let reopened = await account.sync(online: true)
+            let scope = try XCTUnwrap(reopened.trainingScope)
+            XCTAssertNil(reopened.goalReview)
+            XCTAssertEqual(reopened.pending, 0)
+            let retry = try await account.resolveGoals(decision, from: scope, online: true)
+            XCTAssertEqual(retry.activity, .idle)
+            await synced(peer)
+            var copyIDs = Set<RecordKey>()
+            for (phone, space) in [(account, scope), (peer, seen)] {
+                let id = try await phone.perform(in: space) { tx -> RecordKey in
+                    let schedule = try tx.programSchedule()
+                    XCTAssertEqual(schedule.entries.count, 2)
+                    XCTAssertEqual(schedule.current.map(\.id), ["p"])
+                    let copy = try XCTUnwrap(schedule.entries.first { $0.id != "p" })
+                    XCTAssertTrue(copy.id.isDeviceCopy)
+                    XCTAssertEqual(copy.name, name)
+                    XCTAssertEqual(copy.status, .inactive)
+                    XCTAssertEqual(try payload(tx, .setPlans, "e:w1:s1")["override"]["weight"], 80)
+                    let local = try XCTUnwrap(tx.liveRows(.setPlans, program: copy.id).first { $0["setNumber"] == 1 })
+                    XCTAssertEqual(local["override"]["weight"], 60)
+                    let saved = try XCTUnwrap(tx.liveRows(.setLogs, program: copy.id).first)
+                    XCTAssertEqual(saved["actualWeight"], 60)
+                    XCTAssertEqual(saved["setPlanId"], local["id"])
+                    XCTAssertEqual(saved["updatedAt"], 20)
+                    XCTAssertEqual(saved["exerciseId"], local["exerciseId"])
+                    let original = try XCTUnwrap(tx.liveRows(.setLogs, program: "p").first)
+                    XCTAssertEqual(original["actualWeight"], 22)
+                    let completed = RepsHistory.completedLogs([saved, original], programs: ["p", copy.id])
+                    XCTAssertEqual(completed.count, competing ? 1 : 2)
+                    if competing { XCTAssertEqual(completed.first, original) }
+                    return copy.id
+                }
+                copyIDs.insert(id)
+            }
+            XCTAssertEqual(copyIDs.count, 1, "retry never creates an extra copy")
+        }
+    }
+
+    func testAccountGoalReviewKeepBothRechecksLocalAndRemoteAndMovesRunningWorkout() async throws {
+        let held = try await holdGoals(goalRows(account: true, perSide: true))
+        let first = try XCTUnwrap(held.review.keepBothCopies())
+        held.remote.peerRename(space: "space-synthetic-restored", program: "p", name: "Renamed", at: 500)
+        await refusesGoals(.changed) { _ = try await held.account.resolveGoals(first, from: held.scope, online: true) }
+        let changed = await held.account.snapshot()
+        let second = try XCTUnwrap(changed.goalReview?.keepBothCopies())
+        let start = write(), pause = write()
+        try await held.account.perform(in: held.scope) { tx in
+            try tx.startWorkout(program: "p", day: "d", week: 1, start)
+            try tx.pauseWorkout(pause)
+        }
+        await refusesGoals(.changed) { _ = try await held.account.resolveGoals(second, from: held.scope, online: true) }
+        let pending = await held.account.snapshot()
+        try await held.account.perform(in: held.scope) { tx in
+            XCTAssertEqual(try tx.programSchedule().entries.count, 1)
+            XCTAssertEqual(try tx.session()?.programId, "p")
+        }
+        let decision = try XCTUnwrap(pending.goalReview?.keepBothCopies())
+        let settled = try await held.account.resolveGoals(decision, from: held.scope, online: true)
+        XCTAssertNil(settled.goalReview)
+        XCTAssertEqual(settled.pending, 0)
+        try await held.account.perform(in: held.scope) { tx in
+            let session = try XCTUnwrap(tx.session())
+            XCTAssertNotEqual(session.programId, "p")
+            XCTAssertNotEqual(session.dayId, "d")
+            XCTAssertEqual(session.startedAt, start.at)
+            XCTAssertEqual(session.pausedAt, pause.at)
+            let workout = try tx.workoutProgram(session)
+            XCTAssertEqual(workout.program.id, RecordKey(session.programId))
+            XCTAssertEqual(session.day(in: workout).next?["setNumber"], 2)
+            XCTAssertEqual(try tx.programSchedule().current.first?.name, "Renamed")
+        }
     }
 
     func testAccountBlockedGoalReviewKeepsBothVersionsAndMatchingSidesUnblocksIt() async throws {
