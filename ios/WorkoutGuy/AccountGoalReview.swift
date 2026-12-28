@@ -23,9 +23,15 @@ struct AccountGoalReview: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(conflict?.blocked == nil ? "Cancel" : "Close") { dismiss() }
-                        .disabled(busy)
-                        .accessibilityIdentifier("account.goals.close")
+                    Button { dismiss() } label: {
+                        if conflict?.blocked != nil {
+                            Label("Close", systemImage: "xmark")
+                                .labelStyle(.iconOnly)
+                                .frame(minWidth: 44, minHeight: 44)
+                        } else { Text("Cancel") }
+                    }
+                    .disabled(busy)
+                    .accessibilityIdentifier("account.goals.close")
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -33,7 +39,7 @@ struct AccountGoalReview: View {
                     ProgressView("Syncing…").padding().frame(maxWidth: .infinity).background(.themeBase)
                 } else if conflict?.blocked != nil {
                     Button("Check again") { account.checkGoals() }
-                        .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                        .buttonStyle(WorkoutButtonStyle(variant: conflict?.copyNames.isEmpty == false ? .secondary : .primary))
                         .padding().frame(maxWidth: .infinity).background(.themeBase)
                         .accessibilityIdentifier("account.goals.checkAgain")
                 }
