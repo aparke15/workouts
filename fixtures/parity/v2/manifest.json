@@ -646,6 +646,12 @@
     },
     {
       "cases": [],
+      "deferred": "Hosted email verification uses WebKit and a one-time challenge. See AccountSyncTests and the isolated sign-in checks in #120.",
+      "id": "iphone-verification",
+      "source": "e2e/iphone-verification.spec.ts"
+    },
+    {
+      "cases": [],
       "deferred": "Blocked goal recovery needs two replicas and an interrupted first load. See src/sync/keep-both-copies.test.ts and the S3/S4 iPhone checks in #120.",
       "id": "keep-both-copies",
       "source": "e2e/keep-both-copies.spec.ts"

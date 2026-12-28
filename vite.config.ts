@@ -197,8 +197,9 @@ export default defineConfig(({ mode }) => ({
       workbox: {
         importScripts: swImports,
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        // The host may answer for this page with a 404, which would fail every install.
-        globIgnores: ['404.html', '**/exerciseViewer-*.js', '**/exerciseCache-*.js'],
+        // Never require the online-only iPhone verification page to install the offline web app.
+        // The host may also answer for 404.html with a 404, which would fail every install.
+        globIgnores: ['404.html', 'iphone-verification/**', '**/exerciseViewer-*.js', '**/exerciseCache-*.js'],
         runtimeCaching: [
           {
             // Only fetch the renderer, geometry and motion on explicit play.

@@ -355,6 +355,7 @@ Deliberately out of scope (see the deferred journeys below and `notes` in each c
 | gym-floor | e2e/gym-floor.spec.ts | [per-side-sets](v2/cases/per-side-sets.json) |
 | history | e2e/history.spec.ts | [per-side-sets](v2/cases/per-side-sets.json), [set-types](v2/cases/set-types.json), [recommendations-next-goals](v2/cases/recommendations-next-goals.json), [w4-finish-early-twice-midnight-edit-delete](v2/cases/w4-finish-early-twice-midnight-edit-delete.json), [w4-clocks-dst-and-midnight](v2/cases/w4-clocks-dst-and-midnight.json) |
 | howto | e2e/howto.spec.ts | deferred: exercise how-tos and demos: screen behaviour only (no rule in src/domain or src/db to freeze); #121 covers it with XCUITest |
+| iphone-verification | e2e/iphone-verification.spec.ts | deferred: Hosted email verification uses WebKit and a one-time challenge. See AccountSyncTests and the isolated sign-in checks in #120. |
 | keep-both-copies | e2e/keep-both-copies.spec.ts | deferred: Blocked goal recovery needs two replicas and an interrupted first load. See src/sync/keep-both-copies.test.ts and the S3/S4 iPhone checks in #120. |
 | library | e2e/library.spec.ts | deferred: exercise library search: screen behaviour only (no rule in src/domain or src/db to freeze); #121 covers it with XCUITest |
 | loading-space | e2e/loading-space.spec.ts | deferred: first load: needs a server and two clients; covered by src/sync/*.test.ts against the real schema in PGlite and by #120 (S3) |
