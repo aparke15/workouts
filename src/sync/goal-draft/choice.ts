@@ -55,6 +55,13 @@ export function explicit(plan: Plan, value: GoalOverride | undefined, time: numb
   return withChoice({ ...plan, updatedAt: Math.max(time, plan.updatedAt) }, { ...plan, override: value, overrideAt: stamp });
 }
 
+// Repository writes use the device clock, which may trail a synced row.
+// Advance the manual clock without moving the generated row backwards.
+function restamp(before: Plan, after: Plan): Plan {
+  const row = withChoice({ ...after, updatedAt: Math.max(before.updatedAt, after.updatedAt) }, before);
+  return explicit(row, after.override, Date.now());
+}
+
 // Exercise the repository's real propagation, frozen-week, and undo rules.
 // A future edit also stamps later manual choices it explicitly clears.
 export async function edit(id: string, choice: GoalOverride | undefined) {
@@ -70,7 +77,7 @@ export async function edit(id: string, choice: GoalOverride | undefined) {
     for (const before of candidates) {
       const after = await db.setPlans.get(before.id);
       if (!after || (before.id !== id && sameChoice(before, after))) continue;
-      const next = explicit({ ...after, override: before.override }, after.override, Date.now());
+      const next = restamp(before, after);
       await db.setPlans.put(next);
       changed.push(next);
     }
@@ -84,7 +91,7 @@ export async function edit(id: string, choice: GoalOverride | undefined) {
     await undo();
     for (const sent of stamped) {
       const restored = await db.setPlans.get(sent.id);
-      if (restored) await db.setPlans.put(explicit({ ...restored, overrideAt: sent.overrideAt }, restored.override, Date.now()));
+      if (restored) await db.setPlans.put(restamp(sent, restored));
     }
   });
 }

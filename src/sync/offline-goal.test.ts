@@ -371,6 +371,24 @@ it('stamps future clears and their Undo but leaves ordinary regeneration alone',
   expect((await plan(db, slot)).overrideAt).toBe(when);
 });
 
+it('keeps a newer generated row timestamp through a slow-clock edit, Undo and stale Undo', async () => {
+  const { slot, tick } = await fixture();
+  const ahead = tick() + 30000;
+  const previous = { ...await plan(db, slot), updatedAt: ahead, overrideAt: ahead - 3 };
+  await db.setPlans.put(previous);
+  const undo = await edit(slot, undefined);
+  expect(await plan(db, slot)).toMatchObject({ updatedAt: ahead, overrideAt: ahead - 2 });
+  await undo();
+  expect(await plan(db, slot)).toMatchObject({ updatedAt: ahead, overrideAt: ahead - 1, override: choice(60) });
+
+  const staleUndo = await edit(slot, choice(75));
+  await edit(slot, choice(80));
+  const latest = await plan(db, slot);
+  expect(latest).toMatchObject({ updatedAt: ahead, overrideAt: ahead + 1, override: choice(80) });
+  await expect(staleUndo()).rejects.toThrow('goals changed');
+  expect(await plan(db, slot)).toEqual(latest);
+});
+
 it('bounds the explicit clock independently, rejects malformed times and keeps later training usable', async () => {
   const { slot, remote, tick } = await fixture();
   const base = await plan(db, slot);
