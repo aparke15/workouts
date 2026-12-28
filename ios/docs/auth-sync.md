@@ -374,7 +374,9 @@ same disposable PostgreSQL database with real Auth and PostgREST. It
 keeps email inside Mailpit. The host run uses an in-memory vault and
 the simulator run uses the disposable simulator's Keychain.
 
-For hosted testing, use a disposable project with the repository's [schema](../../supabase/schema.sql),
+For hosted testing, run the [read-only preflight](hosted-supabase.md)
+before any sign-in or test email. Use a disposable project with the
+repository's [schema](../../supabase/schema.sql),
 a fresh browser profile and a separately identified test app with an empty
 store and Keychain. Check that the project, web build, verification host,
 email inboxes and Google redirect all belong to the test environment

@@ -19,7 +19,8 @@
     "replication:fixtures": "vitest run --config scripts/replication/vitest.write.config.ts",
     "replication:check": "vitest run scripts/replication",
     "ios:library": "vitest run --config scripts/ios-library/vitest.write.config.ts",
-    "ios:supabase": "python3 -B ios/scripts/supabase_check.py"
+    "ios:supabase": "python3 -B ios/scripts/supabase_check.py",
+    "ios:supabase:hosted": "node scripts/ios-supabase/hosted.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
