@@ -1,11 +1,72 @@
 # Hosted Supabase verification
 
-Use a separate disposable project for #120. Leave `LiveSync.isEnabled`
-off. Keep the production project, production web build, personal accounts
-and installed app out of this test. The [local integration](isolated-supabase.md)
+Leave `LiveSync.isEnabled` off. Keep personal accounts and the installed
+app out of these checks. The [local integration](isolated-supabase.md)
 always stays on loopback.
 
-## Pick the target
+## Existing Workout Guy project
+
+Use this path for a deployment check. Supply the web build's public
+`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (publishable key),
+`VITE_TURNSTILE_SITE_KEY` and `VITE_GOOGLE_CLIENT_ID` as environment
+variables. The command never loads a local environment file.
+
+```sh
+pnpm ios:supabase:hosted --existing-read-only
+```
+
+The [public check](../../scripts/ios-supabase/deployment.ts) reads the
+deployed Workout Guy entry point and its sync and sign-in scripts as
+text. A change to the Vite chunk names may require updating the check.
+The Supabase URL and publishable key must match before it reads
+`/auth/v1/settings`. It checks email and Google availability, the web
+client settings and the three iPhone verification files. It checks the
+page's script and frame permissions for Turnstile and rejects a missing
+file, an app shell returned with HTTP 200 and an outdated script.
+It never loads a challenge or starts a session.
+
+To check server settings too, supply the [read token](#read-only-server-checks)
+for this project. If the test target already has a callback scheme, pass
+it in `WorkoutSyncCallbackScheme`. Without it, the callback stays
+unconfirmed. The checker never guesses it from the project or bundle name.
+
+```sh
+pnpm ios:supabase:hosted --existing-read-only --with-management < "$TOKEN_FILE"
+```
+
+For a separately authorized sign-in check, use a fresh simulator with
+an empty store and Keychain, a clean browser profile and dedicated test
+identities. Verify the exact trusted host and callback first. Have the
+tester complete any challenge and enter codes directly in the app.
+Record delivery and sign-in outcomes without retaining credentials.
+Do not change the service configuration, apply SQL migrations, seed
+workouts, disturb existing accounts or run the failure scenarios below
+against this project.
+
+### Public check on 2026-12-28
+
+The deployed app matched the expected Supabase URL, publishable key,
+Google client ID and public Turnstile key. Auth settings returned
+HTTP 200 with both providers enabled, signup open and email confirmation
+required. With `main` at `1479d28`, the production site returned HTTP 404 for
+`/iphone-verification/` and both supporting files. The public command
+correctly exited with code 2.
+
+The `ios/120-sign-in-recovery` preview served all three files from
+`eea3b4d` with matching contents and the expected Turnstile script and
+frame permissions. Its public client settings matched production. Repeat
+the check on the intended release host after deployment. A matching
+preview alone does not verify email delivery or a Google callback.
+
+On Gaius, fresh iPhone 17 simulators running iOS 26.3.1 and 27.3 both
+read the public Auth settings over HTTPS and reached the ready state
+in the nonpersistent `VerificationSheet` using the preview. On iOS 26
+the test invoked the native Cancel handler programmatically. On iOS 27
+the widget responded before cancellation and the test discarded the
+response immediately. No sign-in requests were sent or accounts opened.
+Both simulators and their temporary builds were removed.
+
+## Disposable project for isolated exercises
 
 1. Verify the organization and its [Free plan capacity](https://supabase.com/docs/guides/platform/billing-on-supabase)
    before creating a project. Stop if there is a charge. Do not pause,
@@ -21,14 +82,15 @@ always stays on loopback.
    configured for the same project. The app clients use a
    [publishable key](https://supabase.com/docs/guides/api/api-keys).
 
-## Check the configuration without a sign-in
+## Read-only server checks
 
 The [desktop check](../../scripts/ios-supabase/hosted.ts) requires a
 [short-lived access token](https://supabase.com/docs/guides/platform/personal-access-tokens)
 scoped to that one project. Grant `project_admin_read`, `database_read` and
 `auth_config_read`. Do not put this token in an app, a Vite variable, a
 command argument or a committed file. Supply the token through a private
-pipe or protected temporary file on stdin. For example, on macOS run
+pipe or protected temporary file on stdin. For a disposable project on
+macOS run
 
 ```sh
 pnpm ios:supabase:hosted "$TEST_REF" "$TEST_PROJECT_NAME" "$TEST_WEB_ORIGIN" < "$TOKEN_FILE"
@@ -37,8 +99,9 @@ pnpm ios:supabase:hosted "$TEST_REF" "$TEST_PROJECT_NAME" "$TEST_WEB_ORIGIN" < "
 The web origin is optional. Omit the argument until a separate test build
 exists. The check compares the origin as text and never opens it.
 
-The only destination is `api.supabase.com`. The check refuses redirects,
-requires an exact project name and reference match, and checks
+Only `api.supabase.com` receives the management token. The check refuses
+redirects and matches the exact project reference. For a disposable
+project it also requires the exact name. It checks
 [service health](https://supabase.com/docs/reference/api/v1-get-services-health)
 for Auth, PostgreSQL and PostgREST. It then checks three things.
 
@@ -60,7 +123,7 @@ and at least one prerequisite is missing. Exit code 0 covers only the
 configuration checked here. The command never creates a project, applies
 a migration, changes settings, sends email or starts a user session.
 
-## Verify behavior separately
+## Verify behavior on the disposable project
 
 - Use approved disposable inboxes. Check the reported resend and expiry
   times first. Supabase's [built-in email service](https://supabase.com/docs/guides/auth/auth-smtp)

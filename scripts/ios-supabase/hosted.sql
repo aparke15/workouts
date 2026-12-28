@@ -1,4 +1,4 @@
--- Read-only preflight for the isolated project. Inspect PostgreSQL metadata
+-- Read-only preflight for the confirmed project. Inspect PostgreSQL metadata
 -- only. No account or workout rows are read, and no app routine is called.
 with expected_tables(name, readable) as (
   values ('profiles', false), ('spaces', false), ('space_members', false),

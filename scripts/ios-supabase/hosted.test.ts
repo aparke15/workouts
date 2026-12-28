@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { afterEach, expect, it, vi } from 'vitest';
 import { START_TIMEOUT_MS, schemaSql, startServer } from '../../src/sync/testServer';
-import { authReport, inspectHosted, missingRoutes } from './hosted.ts';
+import { authReport, inspectExisting, inspectHosted, missingRoutes } from './hosted.ts';
+import { webOrigin } from './deployment.ts';
 
 const ref = 'abcdefghijklmnopqrst';
 const name = 'workout-guy-verify-synthetic';
@@ -31,6 +32,129 @@ const auth = {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+});
+
+const published = {
+  url: 'https://' + ref + '.supabase.co', key: 'sb_publishable_fixture',
+  google: 'fixture.apps.googleusercontent.com', turnstile: 'test-site-key',
+};
+
+function deploy(options: { page?: 'missing' | 'fallback' | 'old-script' | 'blocked-frame'; differentRef?: boolean;
+  unhealthy?: boolean; mismatchedProject?: boolean } = {}) {
+  const source = (body: string, type = 'application/javascript') => new Response(body, {
+    headers: { 'Content-Type': type + '; charset=utf-8' },
+  });
+  const management = 'https://api.supabase.com/v1/projects/' + ref;
+  const send = vi.fn(async (url: string, init: RequestInit) => {
+    expect(init.redirect).toBe('error');
+    const headers = new Headers(init.headers);
+    if (url.startsWith(management)) {
+      expect(headers.get('Authorization')).toBe('Bearer ' + token);
+      expect(headers.has('apikey')).toBe(false);
+      if (url === management) return Response.json({
+        ...project, name: 'existing project', ref: options.mismatchedProject ? 'other' : ref,
+      });
+      if (url.endsWith('?services=auth,db,rest')) {
+        return Response.json(health.map(service => ({ ...service, healthy: !options.unhealthy })));
+      }
+      if (url.endsWith('/read-only')) return Response.json([schema]);
+      if (url.endsWith('/openapi?schema=public')) return Response.json({ paths });
+      if (url.endsWith('/config/auth')) return Response.json({
+        ...auth, site_url: webOrigin, external_google_client_id: published.google,
+      });
+      throw new Error('Unexpected Management API path');
+    }
+    expect(init.credentials).toBe('omit');
+    expect(init.method).toBe('GET');
+    expect(init.body).toBeUndefined();
+    expect(headers.has('Authorization')).toBe(false);
+    if (url === published.url + '/auth/v1/settings') {
+      expect(headers.get('apikey')).toBe(published.key);
+      return Response.json({ disable_signup: false, mailer_autoconfirm: false,
+        external: { google: true, email: true }, other: 'private' });
+    }
+    expect(headers.has('apikey')).toBe(false);
+    expect(new URL(url).origin).toBe(webOrigin);
+    const path = new URL(url).pathname;
+    if (path === '/') return source('<script src="/assets/index-Aa_1.js"></script>', 'text/html');
+    if (path === '/assets/index-Aa_1.js') return source('["assets/runner-a.js", "assets/Welcome-b.js"]');
+    if (path === '/assets/runner-a.js') {
+      return source(JSON.stringify([options.differentRef ? site : published.url, published.key]));
+    }
+    if (path === '/assets/Welcome-b.js') return source(JSON.stringify([published.turnstile, published.google]));
+    if (options.page === 'missing') return new Response('', { status: 404 });
+    if (options.page === 'fallback') return source('<h1>App</h1>', 'text/html');
+    if (path.endsWith('.js') && options.page === 'old-script') return source('outdated()');
+    const file = path.endsWith('/') ? 'index.html' : path.split('/').pop();
+    const type = path.endsWith('/') ? 'text/html' : path.endsWith('.js') ? 'application/javascript' : 'text/css';
+    const asset = await readFile(new URL('../../public/iphone-verification/' + file, import.meta.url), 'utf8');
+    const response = source(asset, type);
+    const turnstile = 'https://challenges.cloudflare.com';
+    response.headers.set('Content-Security-Policy', `script-src 'self' ${turnstile}; frame-src `
+      + (options.page === 'blocked-frame' ? "'none'" : turnstile));
+    return response;
+  });
+  vi.stubGlobal('fetch', send);
+  return send;
+}
+
+it('checks only public app assets and Auth settings by default, even with an ambient management token', async () => {
+  vi.stubEnv('SUPABASE_ACCESS_TOKEN', token);
+  const send = deploy();
+  const result = await inspectExisting(published);
+  expect(result).toEqual({ managementChecked: false, checks: {
+    publicEmail: true, publicGoogle: true, webTurnstileKey: true, verificationPage: true,
+  } });
+  expect(send.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+    '/', '/assets/index-Aa_1.js', '/assets/runner-a.js', '/assets/Welcome-b.js', '/auth/v1/settings',
+    '/iphone-verification/', '/iphone-verification/verification.js', '/iphone-verification/verification.css',
+  ]);
+});
+
+it.each(['missing', 'fallback', 'old-script', 'blocked-frame'] as const)('rejects a %s verification page', async page => {
+  deploy({ page });
+  expect((await inspectExisting(published)).checks.verificationPage).toBe(false);
+});
+
+it('keeps project tokens separate and never infers the iPhone callback from the server name', async () => {
+  const send = deploy();
+  const result = await inspectExisting(published, undefined, token);
+  expect(result).toMatchObject({ managementChecked: true, callbackSchemeProvided: false, checks: {
+    webDestination: true, iPhoneCallback: false, google: true, verificationPage: true, table_grants: true, apiRoutes: true,
+  } });
+  expect(send.mock.calls.filter(([, options]) => options.method === 'POST').map(([url]) => new URL(url).pathname))
+    .toEqual(['/v1/projects/' + ref + '/database/query/read-only']);
+  for (const value of [...Object.values(published), ref, token, 'private', name]) {
+    expect(JSON.stringify(result)).not.toContain(value);
+  }
+  expect(await inspectExisting(published, name, token)).toMatchObject({ checks: { iPhoneCallback: true } });
+});
+
+it('requires the exact web Google client in the configured provider list', () => {
+  const wrong = { ...auth, external_google_client_id: published.google + '.other' };
+  expect(authReport(wrong, name, site, published.google).checks.google).toBe(false);
+  const additional = { ...wrong, external_google_additional_client_ids: 'other, ' + published.google };
+  expect(authReport(additional, name, site, published.google).checks.google).toBe(true);
+});
+
+it('stops before either Supabase API on malformed, privileged or mismatched public configuration', async () => {
+  const send = deploy({ differentRef: true });
+  for (const changes of [{ key: 'sb_secret_fixture' }, { url: published.url + '/other' }, { url: site }]) {
+    await expect(inspectExisting({ ...published, ...changes }, undefined, token)).rejects.toThrow();
+  }
+  await expect(inspectExisting(published, undefined, 'sbp_unscoped')).rejects.toThrow();
+  await expect(inspectExisting(published, 'scheme://host', token)).rejects.toThrow();
+  expect(send).not.toHaveBeenCalled();
+  await expect(inspectExisting(published, name, token)).rejects.toThrow('Web configuration mismatch');
+  expect(send.mock.calls.every(([url]) => new URL(url).origin === webOrigin)).toBe(true);
+});
+
+it('requires the exact deployed project and healthy services before checking metadata', async () => {
+  for (const options of [{ unhealthy: true }, { mismatchedProject: true }]) {
+    const send = deploy(options);
+    await expect(inspectExisting(published, name, token)).rejects.toThrow(/healthy|identity/);
+    expect(send.mock.calls.some(([url]) => /database|config\/auth/.test(url))).toBe(false);
+  }
 });
 
 it('reads only the pinned Management API routes and returns no provider values or rows', async () => {
@@ -89,7 +213,7 @@ it('stops before SQL or Auth if the ref, name or health does not match', async (
   for (const changes of [{ ref: 'other' }, { name: 'other' }, { status: 'COMING_UP' }]) {
     const send = vi.fn().mockResolvedValue(Response.json({ ...project, ...changes }));
     vi.stubGlobal('fetch', send);
-    await expect(inspectHosted(ref, name, site, token)).rejects.toThrow('No database or Auth query');
+    await expect(inspectHosted(ref, name, site, token)).rejects.toThrow('No database or Auth configuration query');
     expect(send).toHaveBeenCalledTimes(1);
   }
 });

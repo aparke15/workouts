@@ -293,12 +293,14 @@ Evidence still needed before opening the gate:
 
 ## Email verification page
 
-For a disposable environment, set `WorkoutSyncVerificationHost` to the
+For a test build, set `WorkoutSyncVerificationHost` to the
 lowercase hostname of the trusted web build, without a scheme, port or
 path. Set `WorkoutSyncTurnstileSiteKey` to the public site key used for
 that host. The matching secret stays with the
 [Supabase CAPTCHA provider](https://supabase.com/docs/guides/auth/auth-captcha).
-Do not use a production project or production identifiers for verification.
+For the [existing deployment check](hosted-supabase.md#existing-workout-guy-project),
+keep the installed app and personal accounts out of the test. Use an
+isolated service for fault injection, revocation and account changes.
 
 The [sheet](../WorkoutGuy/VerificationSheet.swift) opens a new nonpersistent
 WebKit view only when the person asks to send or submit an email code.
@@ -374,7 +376,7 @@ same disposable PostgreSQL database with real Auth and PostgREST. It
 keeps email inside Mailpit. The host run uses an in-memory vault and
 the simulator run uses the disposable simulator's Keychain.
 
-For hosted testing, run the [read-only preflight](hosted-supabase.md)
+For these hosted exercises, run the [read-only preflight](hosted-supabase.md)
 before any sign-in or test email. Use a disposable project with the
 repository's [schema](../../supabase/schema.sql),
 a fresh browser profile and a separately identified test app with an empty

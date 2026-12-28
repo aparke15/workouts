@@ -1,8 +1,8 @@
-// Opt-in, read-only check for a disposable hosted project. No app imports,
-// project links, .env files, user sessions, sign-in requests or migrations.
+// Opt-in, read-only checks. No project links, user sessions, sign-in
+// requests or migrations. A deployed app requires explicit opt-in.
 import { readFile } from 'node:fs/promises';
+import { CheckError, checkDeployment, webOrigin, type PublicSettings } from './deployment.ts';
 
-class CheckError extends Error {}
 type Settings = Record<string, unknown>;
 const schemaChecks = ['tables_present', 'rls_enabled', 'table_grants', 'read_policies', 'rpc_signatures', 'rpc_grants'];
 const healthPath = '/health?services=auth,db,rest';
@@ -43,9 +43,11 @@ function nonnegativeInteger(value: unknown) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
-export function authReport(config: Settings, name: string, site?: string) {
+export function authReport(config: Settings, scheme: string | undefined, site?: string, googleClient?: string) {
   const template = (value: unknown) => typeof value === 'string' && /\{\{\s*\.Token\s*\}\}/.test(value);
   const sites = typeof config.uri_allow_list === 'string' ? config.uri_allow_list.split(',').map(s => s.trim()) : [];
+  const clients = [config.external_google_client_id, config.external_google_additional_client_ids]
+    .flatMap(value => typeof value === 'string' ? value.split(',').map(id => id.trim()) : []);
   const length = nonnegativeInteger(config.mailer_otp_length);
   const rotation = nonnegativeInteger(config.security_refresh_token_reuse_interval);
   const expires = nonnegativeInteger(config.mailer_otp_exp);
@@ -64,9 +66,10 @@ export function authReport(config: Settings, name: string, site?: string) {
       compatibleDigits: length !== null && length >= 6 && length <= 10,
       emailTimings: expires !== null && expires > 0 && resend !== null && limit !== null && limit > 0,
       turnstile: config.security_captcha_enabled === true && config.security_captcha_provider === 'turnstile',
-      google: config.external_google_enabled === true && config.external_google_skip_nonce_check === false,
+      google: config.external_google_enabled === true && config.external_google_skip_nonce_check === false
+        && (googleClient === undefined || clients.includes(googleClient)),
       webDestination: !!site && (config.site_url === site || config.site_url === site + '/'),
-      iPhoneCallback: sites.includes(name + '://auth-callback'),
+      iPhoneCallback: !!scheme && sites.includes(scheme + '://auth-callback'),
       refreshRotation: config.refresh_token_rotation_enabled === true && rotation !== null,
     },
     policy: { digits: length, expirySeconds: expires, resendSeconds: resend, emailsPerHour: limit, reuseSeconds: rotation },
@@ -75,7 +78,37 @@ export function authReport(config: Settings, name: string, site?: string) {
 
 export async function inspectHosted(ref: string, name: string, site: string | undefined, token: string) {
   target(ref, name, site);
+  validateToken(token);
+  return inspectMetadata({ ref, site, scheme: name, expectedName: name }, token);
+}
+
+function validateToken(token: string) {
   if (!/^sbp_fc[!-~]+$/.test(token)) throw new CheckError('A scoped Supabase access token is required on stdin.');
+}
+
+export async function inspectExisting(config: PublicSettings, scheme?: string, token?: string) {
+  if (token !== undefined) validateToken(token);
+  if (scheme !== undefined && !/^[a-z][a-z0-9+.-]*$/.test(scheme)) {
+    throw new CheckError('Expected an iPhone callback scheme without a path.');
+  }
+  const { ref, checks } = await checkDeployment(config);
+  if (token === undefined) return { managementChecked: false, checks };
+  const metadata = await inspectMetadata({ ref, site: webOrigin, scheme, googleClient: config.google }, token);
+  return {
+    managementChecked: true, callbackSchemeProvided: !!scheme,
+    ...metadata, checks: { ...checks, ...metadata.checks },
+  };
+}
+
+interface Target {
+  ref: string;
+  site?: string;
+  expectedName?: string;
+  scheme?: string;
+  googleClient?: string;
+}
+
+async function inspectMetadata({ ref, site, scheme, expectedName, googleClient }: Target, token: string) {
   async function read(path: '' | '/config/auth' | '/database/query/read-only' | typeof healthPath | typeof openApiPath) {
     const sql = path === '/database/query/read-only';
     const query = sql ? await readFile(new URL('./hosted.sql', import.meta.url), 'utf8') : undefined;
@@ -93,12 +126,14 @@ export async function inspectHosted(ref: string, name: string, site: string | un
     }
   }
   const project = await read('') as Settings;
-  if (project?.ref !== ref || project.name !== name || project.status !== 'ACTIVE_HEALTHY') {
-    throw new CheckError('The project identity or status did not match. No database or Auth query was sent.');
+  if (project?.ref !== ref || (expectedName !== undefined && project.name !== expectedName)
+    || project.status !== 'ACTIVE_HEALTHY') {
+    throw new CheckError('The project identity or status did not match. No database or Auth configuration query was sent.');
   }
   const health = await read(healthPath);
   for (const name of ['auth', 'db', 'rest']) {
-    if (!Array.isArray(health) || !health.some(service => service?.name === name && service.status === 'ACTIVE_HEALTHY')) {
+    if (!Array.isArray(health) || !health.some(service => service?.name === name && service.healthy !== false
+      && service.status === 'ACTIVE_HEALTHY')) {
       throw new CheckError(`Hosted ${name} service is not confirmed healthy.`);
     }
   }
@@ -108,24 +143,41 @@ export async function inspectHosted(ref: string, name: string, site: string | un
   }
   const schema = Object.fromEntries(schemaChecks.map(key => [key, rows[0][key] as boolean]));
   const missing = missingRoutes(await read(openApiPath));
-  const auth = authReport(await read('/config/auth') as Settings, name, site);
+  const auth = authReport(await read('/config/auth') as Settings, scheme, site, googleClient);
   return { checks: { ...schema, apiRoutes: missing.length === 0, ...auth.checks }, missing, policy: auth.policy };
+}
+
+async function readToken() {
+  if (process.stdin.isTTY) throw new CheckError('Pipe a short-lived, project-scoped read token through stdin.');
+  let token = '';
+  for await (const chunk of process.stdin) {
+    token += chunk;
+    if (token.length > 4096) throw new CheckError('Expected a single access token.');
+  }
+  return token.trim();
+}
+
+async function run() {
+  const [ref, name, site, ...extra] = process.argv.slice(2);
+  if (ref === '--existing-read-only') {
+    if (site !== undefined || (name !== undefined && name !== '--with-management')) {
+      throw new CheckError('Usage: pnpm ios:supabase:hosted --existing-read-only [--with-management]');
+    }
+    return inspectExisting({
+      url: process.env.VITE_SUPABASE_URL, key: process.env.VITE_SUPABASE_ANON_KEY,
+      turnstile: process.env.VITE_TURNSTILE_SITE_KEY, google: process.env.VITE_GOOGLE_CLIENT_ID,
+    }, process.env.WorkoutSyncCallbackScheme, name ? await readToken() : undefined);
+  }
+  if (!ref || !name || extra.length) {
+    throw new CheckError('Usage: pnpm ios:supabase:hosted <ref> <test-project-name> [https://test-host]');
+  }
+  target(ref, name, site);
+  return inspectHosted(ref, name, site, await readToken());
 }
 
 if (import.meta.main) {
   try {
-    const [ref, name, site, ...extra] = process.argv.slice(2);
-    if (!ref || !name || extra.length) {
-      throw new CheckError('Usage: pnpm ios:supabase:hosted <ref> <test-project-name> [https://test-host]');
-    }
-    target(ref, name, site);
-    if (process.stdin.isTTY) throw new CheckError('Pipe a short-lived, project-scoped read token through stdin.');
-    let token = '';
-    for await (const chunk of process.stdin) {
-      token += chunk;
-      if (token.length > 4096) throw new CheckError('Expected a single access token.');
-    }
-    const report = await inspectHosted(ref, name, site, token.trim());
+    const report = await run();
     console.log(JSON.stringify(report, null, 2));
     // A completed inspection with missing prerequisites is different from
     // an API failure. Neither result certifies an actual sign-in.
