@@ -173,14 +173,14 @@ struct GoalReviewForm: View {
                     Text("Nothing was replaced. You can keep training. Signing out before you sync deletes waiting changes on this iPhone.")
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    ForEach(conflict.groups.indices, id: \.self) { index in
-                        let group = conflict.groups[index]
-                        WorkoutCard {
-                            VStack(alignment: .leading, spacing: 12) {
-                                heading(group, index)
-                                option(.local, group, index)
-                                option(.incoming, group, index)
+                // Keep the first comparison in the same layout as the copy
+                // decision when Dynamic Type changes. Defer longer reviews.
+                if !conflict.groups.isEmpty {
+                    blockedComparison(0)
+                    if conflict.groups.count > 1 {
+                        LazyVStack(alignment: .leading, spacing: 12) {
+                            ForEach(conflict.groups.indices.dropFirst(), id: \.self) { index in
+                                blockedComparison(index)
                             }
                         }
                     }
@@ -191,6 +191,18 @@ struct GoalReviewForm: View {
             .frame(maxWidth: .infinity)
         }
         .background(.themeBase)
+    }
+
+    private func blockedComparison(_ index: Int) -> some View {
+        let group = conflict.groups[index]
+        return WorkoutCard {
+            VStack(alignment: .leading, spacing: 12) {
+                heading(group, index)
+                option(.local, group, index)
+                option(.incoming, group, index)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private func option(_ side: GoalSide, _ group: GoalConflict.Group, _ index: Int) -> some View {
