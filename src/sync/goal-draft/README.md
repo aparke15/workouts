@@ -35,6 +35,9 @@ run these on the desktop.
 ```sh
 pnpm typecheck
 pnpm exec vitest run src/sync/offline-goal.test.ts src/sync/restored-goals.test.ts src/sync/keep-both-copies.test.ts src/domain/deviceCopy.test.ts src/ui/components/GoalReview.test.ts
+pnpm exec vitest run --config fixtures/replication/restored-goals/vitest.config.ts --mode check
+pnpm replication:check
+pnpm parity:check
 pnpm e2e e2e/keep-both-copies.spec.ts e2e/local/goal-review.spec.ts e2e/restore.spec.ts
 ```
 
@@ -43,6 +46,10 @@ On the Mac, use the same checkout and an available Swift toolchain.
 ```sh
 swift test --package-path ios/WorkoutKit --filter 'ManualGoal|GoalReview|RestoredGoal|DeviceCopyHistory'
 WORKOUT_NATIVE_GOALS=1 pnpm exec vitest run src/sync/offline-goal.test.ts -t 'a real SQLite replica'
+ios/scripts/verify.sh \
+  -only-testing:WorkoutGuyUITests/AccountSyncTests/testBlockedRestoredGoalsExplainWhatToDoAndKeepTraining \
+  -only-testing:WorkoutGuyUITests/AccountSyncTests/testBlockedRestoredGoalsKeepBothAndSyncAfterRelaunch \
+  -only-testing:WorkoutGuyUITests/AccountSyncTests/testRestoredGoalsCancelRelaunchRefreshAndFinishSync
 ```
 
 [The web tests](../offline-goal.test.ts) use fake IndexedDB and the repo's
@@ -59,15 +66,30 @@ for each of ten cases. It covers known sets and clears, two disputed
 weeks, both trained-week choices in legacy and dated backups, incompatible
 programs and ordinary push and pull conflicts across a database reopen.
 
+The simulator journeys above use the app's synthetic account. They check
+the existing protocol's recovery UI, including the name of the saved copy
+after relaunch. The version 2 tests exercise the store and transport.
+
+## Expected outcomes
+
+| Case | Result |
+| --- | --- |
+| An open week earns a 50 lb base while another phone changes a 60 lb goal to 80 lb | The base stays at 50 lb. The manual goal is 80 lb. |
+| The other phone clears the manual goal | The earned 50 lb base applies. The next sync keeps the clear. |
+| Two choices disagree and a clock is missing or tied | The user can choose either. An interrupted comparison leaves both choices available. |
+| A week already contains logged sets | The review keeps all logged results and the chosen week's targets. A changed training record invalidates the review. |
+| The program structure makes that choice unsafe | An authorized owner can save the phone's program separately. The account's original stays in its lineup. |
+| A client on the prior protocol reconnects | The test service rejects its writes. The client still needs an upgrade path for unsent edits. |
+
 ## Failure behavior
 
 The first pull keeps incoming rows staged. The existing transaction
 rebuilds the review from the current owner, space, structure, training and
 revisions. A changed review or rejected regeneration rolls back the load.
-After settlement the device holds its previous manual choice until the
-service acknowledges the reviewed decision. If delivery fails, ordinary
-sync can reproduce the comparison. A new local edit cannot be replaced by
-a late acknowledgement.
+For choices with unknown or tied clocks, the device holds its previous
+manual value until the service acknowledges the reviewed decision. If
+delivery fails, ordinary sync can reproduce the comparison. A late reply
+cannot replace a newer local edit or a plan flagged as refused.
 
 The experimental RPC checks the complete submitted batch against the
 reviewed server rows and revisions. A mismatch rejects the whole batch.
