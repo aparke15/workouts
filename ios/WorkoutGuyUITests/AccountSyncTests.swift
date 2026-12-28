@@ -153,6 +153,7 @@ final class AccountSyncTests: XCTestCase {
 
         launch(flags)
         tap("tab.account")
+        see("Review both versions of this goal")
         tap("account.reviewGoals")
         let confirm = app.buttons["account.goals.confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 6))

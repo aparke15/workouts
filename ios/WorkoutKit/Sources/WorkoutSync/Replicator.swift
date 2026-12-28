@@ -31,6 +31,7 @@ package struct Replicator: Sendable {
     /// Confirms the space is still this account's after a refused push.
     private let recheck: @Sendable (ReplicationPass, isolated WorkoutStore) async throws -> Void
     private static let pushLimit = 400, pullLimit = 1_000
+    private static let goalVersion = RecordValue.integer(Int64(ManualGoals.protocolVersion))
 
     package init(store: WorkoutStore, transport: any SyncTransport, manualGoals: ManualGoals? = nil) {
         self.store = store
@@ -99,7 +100,7 @@ package struct Replicator: Sendable {
                          _ writer: isolated WorkoutStore) async throws -> RecordValue {
         guard manualGoals != nil else { throw GoalReviewError.changed }
         try writer.replicationCommand(pass) { try $0.checkManualReview(ticket) }
-        let request: RecordValue = ["rpc": "goal_context", "version": 2, "id": ticket.local["id"]]
+        let request: RecordValue = ["rpc": "goal_context", "version": Self.goalVersion, "id": ticket.local["id"]]
         let result = try await send(request, pass, writer, limit: 1)
         guard let latest = result.first else { throw GoalReviewError.changed }
         return latest
@@ -228,7 +229,7 @@ package struct Replicator: Sendable {
             }
             guard !sent.isEmpty else { continue }
             var fields: RecordValue.Fields = ["rpc": .string(pass.set.rpc), "rows": .array(sent.map { $0.request(kind) })]
-            if manualGoals != nil, pass.set == .space { fields["version"] = 2 }
+            if manualGoals != nil, pass.set == .space { fields["version"] = Self.goalVersion }
             let request = RecordValue.object(fields)
             let reply: [RecordValue]
             do {
@@ -325,7 +326,7 @@ package struct Replicator: Sendable {
                 "table": .string(set.table), "after": .integer(start.revision),
                 "limit": .integer(Int64(Self.pullLimit)), "kinds": .strings(kinds.map(\.rawValue)),
             ]
-            if manualGoals != nil, set == .space { request["version"] = 2 }
+            if manualGoals != nil, set == .space { request["version"] = Self.goalVersion }
             let rows = try await send(.object(request), pass, writer, limit: Self.pullLimit, loading: first)
             let page = try PullPage(rows, start: start)
             let (changes, confirmations) = try writer.replicationCommand(pass, loading: first) { tx in
@@ -417,7 +418,7 @@ extension Replicator {
         }
         let rows = choices.map { Sent(data: $0.review.local, pending: 0).request(.setPlans) }
         let request: RecordValue = [
-            "rpc": "push_records", "rows": .array(rows), "version": 2,
+            "rpc": "push_records", "rows": .array(rows), "version": Self.goalVersion,
             "review": .array(choices.map { $0.review.request($0.side) }),
         ]
         let reply = try await send(request, pass, writer, limit: rows.count)

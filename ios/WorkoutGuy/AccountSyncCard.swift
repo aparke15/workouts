@@ -82,7 +82,7 @@ struct AccountSyncCard: View {
         }
         if case .failed(let problem) = snapshot.activity {
             Text(snapshot.goalReview?.isOrdinary == true && problem == .goalReview
-                ? "Sync paused. Choose a goal to continue. Both versions are still available."
+                ? "Sync paused. Review both versions of this goal before continuing."
                 : Self.problemText(problem))
             .font(.footnote).foregroundStyle(theme.dim)
             .fixedSize(horizontal: false, vertical: true)
