@@ -49,6 +49,35 @@ it('offers no confirmation for an ambiguous history', () => {
   expect(render('cannot match')).not.toContain('confirm choices');
 });
 
+function ordinary(blocked: boolean) {
+  const local = { id: 'p', programId: 'a', exerciseId: 'b', week: 4, setNumber: 1, createdAt: 1, updatedAt: 2,
+    goalWeight: 45, goalReps: 5, override: { weight: 70, propagate: false } };
+  const incoming = { ...local, override: { weight: 80, propagate: false } };
+  const review = new GoalConflict([{
+    program: 'strength', exercise: 'press', week: 4, location: 'Monday', manualOnly: true,
+    unit: 'lb', incomingUnit: blocked ? 'kg' : 'lb', localSide: { weight: true }, incomingSide: blocked ? {} : { weight: true },
+    sets: [{ local, incoming }],
+  }], blocked ? 'units changed' : undefined, [], false, blocked ? 'owner' : 'client');
+  return renderToStaticMarkup(createElement(GoalReview, { review, source: 'server', busy: false, onCancel() {}, onConfirm() {} }));
+}
+
+it('keeps original and current units separate in a blocked ordinary comparison', () => {
+  const html = ordinary(true);
+  expect(html).toContain('70 lb / side');
+  expect(html).toContain('80 kg');
+  expect(html).not.toMatch(/70 kg|80 kg \/ side|type="radio"|confirm choices|keep both copies|sign out/);
+});
+
+it('lets a client review both goals but only select the trainer goal', () => {
+  const html = ordinary(false);
+  expect(html).toContain('manual 70 lb / side');
+  expect(html).toContain('manual 80 lb / side');
+  expect(html).toContain('use trainer’s goal');
+  expect(html.match(/type="radio"/g)).toHaveLength(1);
+  expect(html).not.toMatch(/keep this device|checked=/);
+  expect(html).toMatch(/<button[^>]*disabled[^>]*>confirm choices and sync/);
+});
+
 it('offers to keep both copies of a blocked first load, by name', () => {
   const html = render('cannot match', 'server', ['block (device copy 2026-12-25)']);
   expect(html).toMatch(/<button[^>]*>keep both copies and sync/);

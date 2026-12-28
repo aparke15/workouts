@@ -347,6 +347,12 @@ it.each([false, true])('only lets a current client adopt the trainer choice (rev
 it.each(['same', 'different unit', 'different set count', 'unknown'] as const)('recovers a disputed queued goal in its own account (%s)', async mode => {
   const { remote, space, user, slot, tick, spaces } = await fixture();
   await claimAccount(db, user);
+  if (mode === 'different unit') {
+    const { exerciseId } = await plan(db, slot);
+    await db.exercises.update(exerciseId, { perSide: { weight: true }, updatedAt: tick() });
+    await sync(db, remote);
+    await sync(peer, remote);
+  }
   const saved = { ...await plan(db, slot), override: choice(70), updatedAt: tick() };
   delete saved.overrideAt;
   await db.setPlans.put({ ...saved });
@@ -355,7 +361,7 @@ it.each(['same', 'different unit', 'different set count', 'unknown'] as const)('
   const other = await server.newUser('individual');
   expect(await claimAccount(db, other, mode === 'unknown' ? undefined : captureGoalSource)).toBe(true);
   if (mode === 'different unit') {
-    await peer.exercises.update(saved.exerciseId, { 'progression.unit': 'kg', updatedAt: tick() });
+    await peer.exercises.update(saved.exerciseId, { 'progression.unit': 'kg', perSide: {}, updatedAt: tick() });
     await sync(peer, remote);
   }
   if (mode === 'different set count') {
@@ -385,6 +391,14 @@ it.each(['same', 'different unit', 'different set count', 'unknown'] as const)('
   expect(warning).not.toHaveBeenCalled();
   if (mode !== 'same') {
     expect(review.blocked).toContain('unit could not be verified');
+    const group = review.groups[0]!;
+    expect(group.unit).toBe(mode === 'unknown' ? undefined : 'lb');
+    if (mode === 'different unit') {
+      expect(group.localSide).toEqual({ weight: true });
+      expect(group.incomingUnit).toBe('kg');
+      expect(group.incomingSide).toEqual({});
+    }
+    expect(review.copies).toEqual([]);
     expect(await db.settings.get('account.kept:' + user)).toBeDefined();
     expect((await plan(db, slot)).override).toEqual(choice(80));
     expect((await remote.context(slot)).plan.override).toEqual(choice(80));

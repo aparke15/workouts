@@ -1,5 +1,5 @@
 import { spaceIdentity, type LiftDB } from '../../db/db';
-import { GoalConflict } from '../../db/restoredGoals';
+import { GoalConflict, type GoalGroup } from '../../db/restoredGoals';
 import { isExerciseInWeek, setCountForWeek } from '../../domain/goals';
 import { perSideOf } from '../../domain/perSide';
 import type { BaseRecord, SetPlan } from '../../domain/types';
@@ -26,6 +26,20 @@ export async function captureGoalSource(d: LiftDB, row: BaseRecord) {
     name: e.name, metric: e.metric, unit: e.progression.unit, sides: perSideOf(e),
     sets: setCountForWeek(e, slot.week),
   };
+}
+
+// A missing or older marker must never borrow the current exercise's
+// units. These labels explain a blocked comparison and cannot approve it.
+function savedLabels(source: unknown): Pick<GoalGroup, 'unit' | 'localSide'> {
+  if (!source || typeof source !== 'object') return { localSide: {} };
+  const unit = 'unit' in source && (source.unit === 'lb' || source.unit === 'kg') ? source.unit : undefined;
+  const sides = 'sides' in source && source.sides;
+  const localSide: GoalGroup['localSide'] = {};
+  if (sides && typeof sides === 'object') {
+    if ('weight' in sides && sides.weight === true) localSide.weight = true;
+    if ('amount' in sides && sides.amount === true) localSide.amount = true;
+  }
+  return { unit, localSide };
 }
 
 // A returning owner can have unsent data set aside before an account
@@ -55,7 +69,7 @@ export function goalSpaces(remote: (space: string) => GoalRemote): Required<Spac
           throw new GoalConflict([{
             program: (await d.programs.get(pair.local.programId))?.name ?? 'unknown program',
             exercise: exercise?.name ?? 'unknown exercise', location: 'saved before switching accounts',
-            week: pair.local.week, manualOnly: true, localSide: {}, incomingSide: current?.sides ?? {},
+            week: pair.local.week, manualOnly: true, ...savedLabels(saved), incomingSide: current?.sides ?? {},
             incomingUnit: current?.unit, sets: [{ local: pair.local, incoming: pair.remote }],
           }], 'the original exercise or unit could not be verified. both goals have been kept.', [], false,
           client ? 'client' : 'owner');
