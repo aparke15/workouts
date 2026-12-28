@@ -2,6 +2,7 @@
 // rehearsal. Uses isolated Chromium profiles and in-memory PGlite only.
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
+import { isDeepStrictEqual } from 'node:util';
 import { signIn, check, withPeers } from './browser.ts';
 import { prepareGoals } from './goal-scenario.ts';
 
@@ -41,6 +42,31 @@ try {
     check(requests.length === 1 && requests[0] === '/rest/v1/rpc/goal_protocol', 'Read or write before compatibility');
     await web.unroute(endpoint);
     await goals.switchAccounts(owner => signIn(web, owner ? 'owner@example.invalid' : 'other@example.invalid', code));
+    // In this desktop rehearsal the second Chromium profile acts as the
+    // phone. Edit again while the user has the real comparison open.
+    await web.evaluate(slot => window.goalPeer.review(slot), goals.slot);
+    const open = web.getByRole('button', { name: 'review goals', exact: true });
+    const sheet = web.getByRole('dialog', { name: 'review goals' });
+    const confirm = sheet.getByRole('button', { name: 'confirm choices and sync' });
+    const local = sheet.getByRole('radio', { name: /keep this device.*manual 95 lb/ });
+    await open.click();
+    await local.check();
+    check(await confirm.isEnabled(), 'The original selection never became actionable');
+    await phone.evaluate(slot => window.goalPeer.change(slot, 85), goals.slot);
+    const read = () => phone.evaluate(({ space, slot }) => window.goalPeer.snapshot(space, slot),
+      { space: goals.space, slot: goals.slot });
+    const changed = await read();
+    check(changed.weight === 85, 'Missing peer edit');
+    await confirm.click();
+    await sheet.waitFor({ state: 'hidden' });
+    await open.click();
+    const updated = sheet.getByRole('radio', { name: /use server.*manual 85 lb/ });
+    check(await confirm.isDisabled() && !await local.isChecked() && !await updated.isChecked(),
+      'The stale answer carried into the replacement comparison');
+    check(isDeepStrictEqual(await read(), changed), 'A stale browser choice changed the training records');
+    await sheet.getByRole('button', { name: 'cancel' }).click();
+    console.log('A competing edit replaced the stale web comparison with both new choices unselected');
+    await phone.evaluate(slot => window.goalPeer.clear(slot), goals.slot);
     await goals.reviewClear();
     await goals.compare(null);
     await goals.keepBoth(page => signIn(page, 'owner@example.invalid', code));
