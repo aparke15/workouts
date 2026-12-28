@@ -8,7 +8,8 @@ import type { BodyEntry, ID } from '../domain/types';
 import { LIBRARY_FETCHED, readOutbox, storeShared, writeOutbox } from '../db/library';
 import { parseSharedEntry, type SharedEntry } from '../domain/library';
 import { syncConfigured } from './config';
-import { CLIENT_WRITABLE, pendingCount, spaceRecordSet, syncSpace } from './engine';
+import { CLIENT_WRITABLE, pendingCount, spaceRecordSet, syncSpace, type SpaceSyncOptions } from './engine';
+import { spaceProtocol } from './spaceProtocol';
 import { refusedRecords, withFirstPage } from './replicator';
 import { assignToSpaces, type AssignResult, type UnconfirmedCopies } from './assign';
 import { accountPendingCount, syncAccount } from './account';
@@ -135,14 +136,15 @@ async function run(confirmation?: Confirmation): Promise<void> {
   setSyncStatus({ phase: 'syncing', message: 'syncing' });
   let target: Pick<SyncReview, 'destination' | 'space'> | undefined;
   try {
+    const protocol = await spaceProtocol(user.id, checkAccount);
     await life.learnAccountType();
     // Which spaces the account is in, its own records (body weight, settings: they sync whichever
     // space is showing) and the shown space's first page are asked for at once. The page is used
     // only if the server says the space is still the account's; else it's never stored.
-    const early = known && !confirmation ? await withFirstPage(db, spaceRecordSet(known.id), sb.supabaseRemote(known.id)) : undefined;
+    const early = known && !confirmation && !protocol.sync ? await withFirstPage(db, spaceRecordSet(known.id), protocol.remote(known.id)) : undefined;
     const [{ space, spaces, destination }] = await together(life.refresh(), syncAccount(db, sb.accountRemote, user.id, checkAccount));
     // Before the shown space is pulled, so what was set aside for it comes back with it.
-    await sendKept(db, user.id, spaces, sb.supabaseRemote, checkAccount);
+    await sendKept(db, user.id, spaces, protocol.remote, checkAccount);
     if (spaces.some((s) => s.role === 'client')) {
       const [bodyShares, checkInShares] = await Promise.all([sb.myBodyShares(), sb.myCheckInShares()]);
       setSyncStatus({ bodyShares, checkInShares });
@@ -157,7 +159,7 @@ async function run(confirmation?: Confirmation): Promise<void> {
     if (space.id === known?.id && origin.token !== destination) throw new SpaceChanged();
     target = { destination, space: space.id };
     if (confirmation && confirmation.review.destination !== destination) throw new SpaceChanged();
-    await syncSpace(db, early && space.id === known?.id ? early : sb.supabaseRemote(space.id), space.id, {
+    const options: SpaceSyncOptions = {
       destination,
       checkAccount,
       resolution: confirmation && { review: confirmation.review.conflict, sides: confirmation.sides },
@@ -170,7 +172,9 @@ async function run(confirmation?: Confirmation): Promise<void> {
         // that still has the older per-phone setting turns it into the space's active program.
         if (r.pulled) await migrateActiveSetting();
       },
-    });
+    };
+    if (protocol.sync) await protocol.sync(db, space.id, options);
+    else await syncSpace(db, early && space.id === known?.id ? early : protocol.remote(space.id), space.id, options);
     setSyncStatus({ phase: 'idle', message: 'up to date', lastSyncedAt: await synced() });
     await refreshLibrary().catch((e: unknown) => console.warn('library refresh failed', e));
   } catch (e) {

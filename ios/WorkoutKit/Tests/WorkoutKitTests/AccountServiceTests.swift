@@ -435,6 +435,77 @@ final class AccountServiceTests: XCTestCase {
         }
     }
 
+    func testOrdinaryGoalsReopenRefuseStaleChoicesAndPreserveLoggedTraining() async throws {
+        for side in [GoalSide.local, .incoming] {
+            let dir = try folder(), url = dir.appending(path: "phone.sqlite")
+            let remote = server { $0.rehearseGoals = true }
+            try remote.seedPersonalSpace("restored@example.invalid", backup: goalRows(account: true))
+            let phone = service(try WorkoutStore(url: url), remote, folder: dir)
+            _ = await phone.start(online: true)
+            let first = try await signIn(phone, "restored@example.invalid")
+            let scope = try XCTUnwrap(first.trainingScope)
+            XCTAssertEqual(first.activity, .idle)
+            try remote.peerGoal(space: scope.shown.id, id: "e:w1:s1", weight: 60, at: 500)
+            let initial = await phone.sync(online: true)
+            let review = try XCTUnwrap(initial.goalReview)
+            XCTAssertEqual(initial.activity, .failed(.goalReview))
+            XCTAssertEqual(initial.trainingScope, scope)
+            XCTAssertTrue(review.isOrdinary)
+            XCTAssertFalse(review.trainerGoalOnly)
+            XCTAssertTrue(review.groups[0].manualOnly)
+            XCTAssertNil(review.keepBothCopies())
+            XCTAssertNil(review.resolution([:]))
+            let old = try XCTUnwrap(review.resolution([0: side]))
+            await fails(.offline) { _ = try await phone.resolveGoals(old, from: scope, online: false) }
+
+            let reopened = service(try WorkoutStore(url: url), remote, folder: dir)
+            _ = await reopened.start(online: true)
+            let again = await reopened.sync(online: true)
+            let pending = try XCTUnwrap(again.trainingScope)
+            XCTAssertEqual(again.goalReview?.groups, review.groups)
+            await refusesGoals(.changed) { _ = try await reopened.resolveGoals(old, from: pending, online: true) }
+            let fresh = await reopened.snapshot()
+            let stale = try XCTUnwrap(fresh.goalReview?.resolution([0: side]))
+            remote.peerRename(space: pending.shown.id, program: "p", name: "New name", at: 700)
+            await refusesGoals(.changed) { _ = try await reopened.resolveGoals(stale, from: pending, online: true) }
+            let latest = await reopened.snapshot()
+            let decision = try XCTUnwrap(latest.goalReview?.resolution([0: side]))
+            let before = try await goals(reopened, pending)
+            XCTAssertEqual(before, GoalState(first: 80, mine: nil, theirs: 22))
+            let done = try await reopened.resolveGoals(decision, from: pending, online: true)
+            XCTAssertEqual(done.activity, .idle)
+            XCTAssertNil(done.goalReview)
+            XCTAssertEqual(done.pending, 0)
+            let after = try await goals(reopened, pending)
+            XCTAssertEqual(after, GoalState(first: side == .local ? 80 : 60, mine: nil, theirs: 22))
+        }
+    }
+
+    func testOrdinaryGoalsTrainerValueIsTheOnlyClientChoice() async throws {
+        let dir = try folder()
+        let remote = server { $0.rehearseGoals = true }
+        let phone = service(try WorkoutStore(url: dir.appending(path: "phone.sqlite")), remote, folder: dir)
+        _ = await phone.start(online: true)
+        let first = try await signIn(phone, "client@example.invalid")
+        let scope = try XCTUnwrap(first.trainingScope)
+        let slot = "program-coach-row:w1:s1"
+        try remote.peerGoal(space: scope.shown.id, id: slot, weight: 75, at: 2_000)
+        let paused = await phone.sync(online: true)
+        let review = try XCTUnwrap(paused.goalReview)
+        XCTAssertTrue(review.trainerGoalOnly)
+        XCTAssertNil(review.resolution([0: .local]))
+        XCTAssertNil(review.keepBothCopies())
+        let current = try XCTUnwrap(review.resolution([0: .incoming]))
+        let before = remote.rows(in: scope.shown.id).first { $0.id == slot }?.rev
+        let done = try await phone.resolveGoals(current, from: scope, online: true)
+        XCTAssertNil(done.goalReview)
+        XCTAssertEqual(done.activity, .idle)
+        let stored = try await phone.perform(in: scope) { try payload($0, .setPlans, RecordKey(slot)) }
+        XCTAssertEqual(stored["override"]["weight"], 75)
+        XCTAssertEqual(stored["overrideAt"], 2_000)
+        XCTAssertEqual(remote.rows(in: scope.shown.id).first { $0.id == slot }?.rev, before)
+    }
+
     func testAccountGoalReviewRefusesChoicesAfterEitherSideChanges() async throws {
         let held = try await holdGoals(goalRows(account: true))
         let first = try XCTUnwrap(held.review.resolution([0: .incoming]))

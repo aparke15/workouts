@@ -1,5 +1,5 @@
 // #111 proof of concept. Only imported by synthetic tests.
-import { isDeepStrictEqual } from 'node:util';
+import { same } from '../replicator';
 import { db } from '../../db/db';
 import { clearGoalOverride, setGoalOverride, tx } from '../../db/repo';
 import { undoable } from '../../db/undo';
@@ -9,7 +9,8 @@ import type { GoalOverride, SetPlan } from '../../domain/types';
 export type Plan = SetPlan & { overrideAt?: number };
 export type Pair = { local: Plan; remote: Plan; rev: number };
 export type Review = Pair & { space: string; account: string; destination: string };
-export type Decision = Pair & { side: 'local' | 'remote' };
+export type Binding = { program: number; exercise: number; day: number; role: 'client' | 'trainer' };
+export type Decision = Pair & { side: 'local' | 'remote'; binding?: Binding };
 
 export class ReviewNeeded extends Error {
   constructor(readonly pair: Pair) { super('review manual goal'); }
@@ -17,7 +18,7 @@ export class ReviewNeeded extends Error {
 
 export function sameChoice(a: Plan, b: Plan): boolean {
   // Compare the payload on the wire, including any future override fields.
-  return isDeepStrictEqual(JSON.parse(JSON.stringify(a.override ?? null)), JSON.parse(JSON.stringify(b.override ?? null)));
+  return same(a.override ?? null, b.override ?? null);
 }
 
 export const version = (plan: Plan) => {

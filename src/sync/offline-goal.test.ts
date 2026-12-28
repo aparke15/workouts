@@ -14,6 +14,9 @@ import { edit, explicit, type Plan } from './goal-draft/choice';
 import { resolve, stagedReviews, sync } from './goal-draft/replica';
 import { confirmFirst, previewFirst, previewTraining, finishFirst } from './goal-draft/first-load';
 import { activate, updatedClient } from './goal-draft/server';
+import { GoalConflict, type GoalResolution } from '../db/restoredGoals';
+import { syncGoals } from './goal-draft/ordinary';
+import { requireCompatible, UpdateRequired, type GoalRemote } from './goal-draft/protocol';
 import type { PushRow } from './replicator';
 
 let server: TestServer;
@@ -170,6 +173,115 @@ it.each([
     expect(await plan(d, slot)).toEqual(settled);
     expect(await pendingCount(d)).toBe(0);
   }
+});
+
+const ordinary = (remote: GoalRemote, resolution?: GoalResolution) => syncGoals(db, remote, {
+  resolution, settle: async result => { for (const id of result.changedPrograms) await regenerate(id); },
+});
+
+async function conflict(remote: GoalRemote, resolution?: GoalResolution) {
+  try { await ordinary(remote, resolution); }
+  catch (error) {
+    if (error instanceof GoalConflict) return error;
+    throw error;
+  }
+  throw new Error('missing ordinary goal comparison');
+}
+
+it.each(['local', 'incoming'] as const)('shows an ordinary conflict again after closing the database and chooses %s', async side => {
+  const { remote, slot, review: pair } = await disagreement(false, side === 'incoming');
+  const held = await conflict(remote);
+  expect(held.ordinary).toBe('owner');
+  expect(held.groups).toMatchObject([{ manualOnly: true, program: 'synthetic', exercise: 'overhead press', week: 4,
+    sets: [{ local: pair.local, incoming: pair.remote }] }]);
+  expect(held.copies).toHaveLength(0);
+  expect(held.blocked).toBeUndefined();
+  db.close();
+  await db.open();
+  const review = await conflict(remote);
+  expect(review.groups).toEqual(held.groups);
+  const selected = side === 'local' ? pair.local : pair.remote;
+  // Presentation data cannot change the authorized decision.
+  review.groups[0]!.sets[0]!.local.override = choice(999);
+  await ordinary(remote, { review, sides: [side] });
+  const merged = await plan(db, slot);
+  expect(merged.override).toEqual(selected.override);
+  expect(merged.goalWeight).toBe(50);
+  expect(merged.overrideAt).toBeGreaterThan(pair.remote.overrideAt!);
+  expect(await db.setLogs.count()).toBe(3);
+  expect(await pendingCount(db)).toBe(0);
+  expect(await sync(peer, remote)).toBeUndefined();
+  expect(await plan(peer, slot)).toEqual(merged);
+});
+
+it.each(['local', 'remote', 'units', 'day', 'scoped', 'invalid'] as const)(
+  'refreshes a stale ordinary review without applying the old decision after %s changes', async change => {
+    const { remote, slot, ex, tick } = await disagreement();
+    const review = await conflict(remote);
+    const here = await plan(db, slot);
+    if (change === 'local') await db.setPlans.update(slot, { goalWeight: 55, updatedAt: tick() });
+    if (change === 'remote') await peer.setPlans.put(explicit(await plan(peer, slot), choice(97), tick()));
+    if (change === 'day') await db.days.update((await db.exercises.get(ex))!.dayId, { name: 'new day', updatedAt: tick() });
+    if (change === 'units') await peer.exercises.update(ex, { 'progression.unit': 'kg', updatedAt: tick() });
+    if (change === 'scoped') {
+      await expect(ordinary({ ...remote, account: 'other' }, { review, sides: ['local'] })).rejects.toThrow('space changed');
+      return;
+    }
+    await sync(peer, remote);
+    const decide = vi.spyOn(remote, 'decide');
+    const next = await conflict(remote, { review, sides: change === 'invalid' ? 'copy' : ['local'] });
+    expect(next.message).toContain('review again');
+    expect(await plan(db, slot)).toMatchObject({ override: here.override });
+    if (change === 'remote') expect(next.groups[0]?.sets[0]?.incoming.override?.weight).toBe(97);
+    if (change === 'day') expect(next.groups[0]?.location).toBe('new day');
+    if (change === 'units') expect(next.blocked).toContain('units changed');
+    if (change !== 'remote' && change !== 'units') expect(decide).not.toHaveBeenCalled();
+    expect((await remote.context(slot)).plan.override?.weight).toBe(change === 'remote' ? 97 : 80);
+  },
+);
+
+it('waits for both releases and resumes an old device with its original cursor, choice and training', async () => {
+  const { remote, user, space, slot } = await disagreement();
+  const prior = await db.recordTable('setPlans').get(slot);
+  const cursor = await db.settings.get(cursorKey(space));
+  const v1 = server.remote(user, space);
+  await expect(v1.pull(0, 10, ['setPlans'])).rejects.toMatchObject({ code: '42501' });
+  for (const v of [0, 1, 3]) {
+    const other = updatedClient(server, user, space, v);
+    await expect(ordinary(other)).rejects.toBeInstanceOf(UpdateRequired);
+    await expect(other.push([push(await plan(db, slot))])).rejects.toBeInstanceOf(UpdateRequired);
+    await expect(other.pull(0, 10, ['setPlans'])).rejects.toBeInstanceOf(UpdateRequired);
+  }
+  await expect(asUser(server.pg, user, tx => tx.query('delete from workout_draft.releases')))
+    .rejects.toMatchObject({ code: '42501' });
+  const review = await conflict(remote);
+  for (const platform of ['web', 'iphone']) {
+    await server.pg.query('update workout_draft.releases set version = 1 where client = $1', [platform]);
+    try {
+      await expect(ordinary(remote, { review, sides: ['local'] })).rejects.toBeInstanceOf(UpdateRequired);
+      await expect(remote.pull(0, 1, ['setPlans'])).rejects.toBeInstanceOf(UpdateRequired);
+      await expect(remote.push([])).rejects.toBeInstanceOf(UpdateRequired);
+    } finally {
+      await server.pg.query('update workout_draft.releases set version = 2 where client = $1', [platform]);
+    }
+  }
+  expect(await db.recordTable('setPlans').get(slot)).toEqual(prior);
+  expect(await db.settings.get(cursorKey(space))).toEqual(cursor);
+  expect(await db.setLogs.count()).toBe(3);
+  const fresh = await conflict(remote);
+  expect(fresh.groups).toEqual(review.groups);
+  await ordinary(remote, { review: fresh, sides: ['incoming'] });
+  expect((await plan(db, slot)).override?.weight).toBe(80);
+  expect(await pendingCount(db)).toBe(0);
+});
+
+it('fails closed with no, malformed or newer service capabilities', async () => {
+  for (const response of [null, {}, { web: 2, iphone: 2 }, { web: 2, iphone: 2, server: 3 },
+    { web: 2, iphone: '2', server: 2 }]) {
+    await expect(requireCompatible(async () => response)).rejects.toBeInstanceOf(UpdateRequired);
+  }
+  await expect(requireCompatible(async () => { throw { code: 'PGRST202' }; })).rejects.toBeInstanceOf(UpdateRequired);
+  await expect(requireCompatible(async () => { throw new Error('offline'); })).rejects.toThrow('offline');
 });
 
 it('rejects an obsolete choice after another device edits the slot', async () => {

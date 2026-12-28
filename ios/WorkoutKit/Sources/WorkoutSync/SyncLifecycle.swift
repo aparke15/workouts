@@ -1,4 +1,5 @@
 import Foundation
+import WorkoutDomain
 import WorkoutStore
 
 package enum SpaceRole: Sendable { case personal, trainer, client }
@@ -169,10 +170,28 @@ package struct SyncLifecycle: Sendable {
         return try await store.withSyncRun(binding) { writer, pass in
             let list = try await memberships(writer, pass)
             let role = list.first { $0.id.utf8.elementsEqual(pass.space.id.utf8) }?.role
-            try await Replicator(store: store, lifecycle: self).syncBound(writer, pass, client: role == .client,
-                                                                          resolution: resolution, stamp: stamp)
+            let rules = try await goalRules(writer, pass)
+            try await Replicator(store: store, lifecycle: self, manualGoals: rules)
+                .syncBound(writer, pass, client: role == .client, resolution: resolution, stamp: stamp)
             return list
         }
+    }
+
+    // Only a synthetic or loopback Debug transport can request the draft.
+    // A missing capability is never permission to fall back to v1.
+    private func goalRules(_ writer: isolated WorkoutStore, _ pass: ReplicationPass) async throws -> ManualGoals? {
+        #if DEBUG
+        if let session = transport as? AuthorizedTransport, let version = session.remote.goalRehearsalVersion {
+            guard version == ManualGoals.protocolVersion else { throw SessionError.updateRequired }
+            let probe: RecordValue = ["rpc": "goal_protocol"]
+            let result = try await send(.records(.account, probe.jsonData()), pass, writer)
+            guard case .records(let bytes) = result, let contract = try? RecordValue(json: bytes),
+                  contract.fields?.count == 3, let web = contract["web"].int, let iphone = contract["iphone"].int,
+                  let server = contract["server"].int else { throw SessionError.updateRequired }
+            return try ManualGoals.rehearsal(web: web, iphone: iphone, server: server)
+        }
+        #endif
+        return nil
     }
 
     package func switchTo(_ id: String) async throws -> ShownSpace {

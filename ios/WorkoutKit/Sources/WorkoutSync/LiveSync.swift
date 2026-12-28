@@ -88,13 +88,26 @@ package struct URLSessionExchange: HTTPExchange {
 }
 
 /// GoTrue and PostgREST calls the web client already makes through
-/// supabase-js (src/sync/supabase.ts). No new endpoint, RPC or field.
+/// supabase-js (src/sync/supabase.ts). The opt-in Debug rehearsal is
+/// restricted to a disposable loopback service.
 /// Departures have no exact-replay contract yet and stay unavailable.
 package struct SupabaseSessionTransport: SessionTransport {
     let base: URL
     let key: String
     let http: any HTTPExchange
     let now: @Sendable () -> Int64
+    #if DEBUG
+    package private(set) var goalRehearsalVersion: Int?
+
+    package func testingGoals(version: Int = ManualGoals.protocolVersion) throws -> Self {
+        guard base.scheme == "http", base.host == "127.0.0.1", let port = base.port, (1024...65535).contains(port),
+              base.user == nil, base.password == nil, base.path.isEmpty || base.path == "/",
+              base.query == nil, base.fragment == nil else { throw SessionError.unavailable }
+        var copy = self
+        copy.goalRehearsalVersion = version
+        return copy
+    }
+    #endif
 
     package init(base: URL, key: String, http: any HTTPExchange, now: @escaping @Sendable () -> Int64) {
         self.base = base
@@ -308,6 +321,12 @@ package struct SupabaseSessionTransport: SessionTransport {
     /// space call never takes its destination from the payload.
     func records(_ set: RecordSet, _ data: Data, space: ShownSpace, access: String) async throws -> Data {
         let call = try RecordValue(json: data)
+        #if DEBUG
+        if let version = goalRehearsalVersion, set == .space || call["rpc"] == "goal_protocol" {
+            return try await goalRecords(call, set: set, version: version, space: space, access: access)
+        }
+        #endif
+        guard !call.has("version"), !call.has("review") else { throw SessionError.updateRequired }
         let reply: (value: RecordValue, data: Data)
         if let rpc = call["rpc"].text {
             guard let rows = call["rows"].elements else { throw SessionError.unavailable }

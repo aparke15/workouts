@@ -64,7 +64,7 @@ extension StoreCommand {
         return Dictionary(uniqueKeysWithValues: entries)
     }
 
-    private func goalRow(_ kind: RecordKind, _ id: RecordKey) throws -> RecordValue? {
+    func goalRow(_ kind: RecordKind, _ id: RecordKey) throws -> RecordValue? {
         try record(kind, key: id).map { try RecordValue(json: Data($0.payload.utf8)) }
     }
 
@@ -157,6 +157,9 @@ public struct GoalConflict: Error, Equatable {
     public enum Block: Sendable { case ownership, incompatible, perSide }
     public let groups: [Group]
     public let blocked: Block?
+    package fileprivate(set) var ordinary: ManualGoalReview?
+    public var isOrdinary: Bool { ordinary != nil }
+    public var trainerGoalOnly: Bool { ordinary?.context?["binding"]["role"] == "client" }
     public fileprivate(set) var copyNames: [String] = []
 
     /// This is only offered for an owner's blocked first sync. File restores
@@ -171,7 +174,7 @@ public struct GoalConflict: Error, Equatable {
     public func resolution(_ choices: [Int: GoalSide]) -> GoalResolution? {
         guard blocked == nil, !groups.isEmpty, choices.count == groups.count else { return nil }
         let sides = groups.indices.compactMap { choices[$0] }
-        guard sides.count == groups.count else { return nil }
+        guard sides.count == groups.count, !trainerGoalOnly || sides == [.incoming] else { return nil }
         return GoalResolution(review: self, sides: sides)
     }
 
@@ -186,6 +189,11 @@ public struct GoalResolution: Sendable {
     let review: GoalConflict
     let sides: [GoalSide]
     fileprivate let copying: Bool
+
+    package var ordinary: (ticket: ManualGoalReview, side: GoalSide)? {
+        guard let ticket = review.ordinary, review.blocked == nil, !copying, sides.count == 1 else { return nil }
+        return (ticket, sides[0])
+    }
 
     package init(review: GoalConflict, sides: [GoalSide]) {
         self.review = review
@@ -327,10 +335,37 @@ extension StoreCommand {
     }
 }
 
-private extension StoreCommand {
-    func reviewTraining(_ frozen: [GoalConflict.Pair], _ records: RecordValue, _ logs: [RecordValue],
+extension StoreCommand {
+    /// The comparison is about one override only. Neither side supplies a
+    /// replacement workout, log or generated set. Reuse the same structural
+    /// checks and day positions as the first-load comparison.
+    package func ordinaryConflict(_ ticket: ManualGoalReview, context: RecordValue, client: Bool) throws -> GoalConflict {
+        try checkManualReview(ticket)
+        let binding = context["binding"]
+        guard context["plan"] == ticket.remote, context["rev"] == .integer(ticket.revision),
+              binding["role"] == (client ? "client" : "trainer"),
+              let id = ticket.local["programId"].key else { throw ManualGoals.Failure.changed }
+        var progress = [RecordKey: ProgramProgress]()
+        if let program = try goalRow(.programs, id), program.liveGoalRow {
+            progress[id] = try trainingProgram(id).progress
+        }
+        func rows(_ name: String, _ kind: RecordKind) -> RecordValue {
+            let row = context[name]
+            guard kind.isValid(row), (binding[name].int ?? 0) > 0 else { return .array([]) }
+            return .array([row])
+        }
+        let records: RecordValue = [
+            "programs": rows("program", .programs), "days": rows("day", .days),
+            "exercises": rows("exercise", .exercises), "setPlans": .array([ticket.remote])
+        ]
+        let bound = try ticket.bound(to: context, displaying: manualContext(ticket.local))
+        return try reviewTraining([.init(local: ticket.local, incoming: ticket.remote)], records, [],
+                                  db.connectionID, true, progress: progress, open: [ticket.local.id], ordinary: bound)
+    }
+
+    private func reviewTraining(_ frozen: [GoalConflict.Pair], _ records: RecordValue, _ logs: [RecordValue],
                         _ source: UUID, _ writable: Bool, progress: [RecordKey: ProgramProgress],
-                        open: Set<RecordKey>) throws -> GoalConflict {
+                        open: Set<RecordKey>, ordinary: ManualGoalReview? = nil) throws -> GoalConflict {
         // Use the same local projection as TrainingDay, including swap visibility.
         // Index each reviewed day/week once, independently of file and group order.
         var locations = [RecordValue: [RecordKey: GoalConflict.Location]]()
@@ -400,6 +435,18 @@ private extension StoreCommand {
 
         // A choice can only resolve a goal difference. It cannot select a
         // parent, reassign a log, collapse two slots or combine log versions.
+        if let ordinary {
+            guard let group = groups.first, let number = ordinary.local["setNumber"].int else {
+                throw ManualGoals.Failure.changed
+            }
+            let count = ordinary.context?["exercise"].setCount(week: group.week) ?? 0
+            let block: GoalConflict.Block? = unsafe || number > count ? .incompatible :
+                (group.localSide == group.incomingSide ? nil : .perSide)
+            var result = GoalConflict(groups: groups, blocked: block, connection: db.connectionID,
+                                      source: source, space: space, version: version)
+            result.ordinary = ordinary
+            return result
+        }
         var local = [RecordKey: RecordValue](), history = [RecordKey: RecordValue]()
         var dirty = Set<RecordKey>()
         _ = try db.rows("""

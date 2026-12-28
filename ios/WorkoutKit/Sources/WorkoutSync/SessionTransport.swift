@@ -12,6 +12,7 @@ package enum SessionError: Error, Equatable {
     /// The server knows this session but does not allow the request, for
     /// example a client pushing a new program. The session stays valid.
     case denied
+    case updateRequired, goalChanged
 }
 
 package struct SessionCredentials: Codable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
@@ -34,6 +35,9 @@ package struct SessionCredentials: Codable, Sendable, CustomStringConvertible, C
 /// owner online and rotate expired credentials. signOut must be replayable
 /// for exactly this session, even if the previous acknowledgement was lost.
 package protocol SessionTransport: Sendable {
+    #if DEBUG
+    var goalRehearsalVersion: Int? { get }
+    #endif
     func sendCode(email: String, captcha: String?) async throws
     func verify(email: String, code: String, captcha: String?) async throws -> SessionCredentials
     func exchangeGoogle(code: String, verifier: String) async throws -> SessionCredentials
@@ -51,6 +55,9 @@ package protocol SessionTransport: Sendable {
 }
 
 extension SessionTransport {
+    #if DEBUG
+    package var goalRehearsalVersion: Int? { nil }
+    #endif
     package func account(_ request: AccountRequest, for binding: SyncBinding, access: String) async throws -> AccountReply {
         throw SessionError.unavailable
     }

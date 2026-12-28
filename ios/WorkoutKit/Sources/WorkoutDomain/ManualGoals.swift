@@ -2,11 +2,12 @@
 /// about an override have independent histories. No production caller can
 /// opt in. The synthetic transport also checks the protocol at write time.
 package struct ManualGoals: Sendable, Equatable {
+    package static let protocolVersion: Int = 2
     private init() {}
 
     #if DEBUG
     package static func rehearsal(web: Int, iphone: Int, server: Int) throws -> Self {
-        guard web == 2, iphone == 2, server == 2 else { throw Failure.updateRequired }
+        guard web == protocolVersion, iphone == protocolVersion, server == protocolVersion else { throw Failure.updateRequired }
         return Self()
     }
     #endif

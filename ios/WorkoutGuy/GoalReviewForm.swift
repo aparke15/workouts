@@ -37,7 +37,7 @@ enum GoalReviewSource {
     }
 }
 
-/// Compares goals for one restored backup or one paused first sync.
+/// Compares goals for a backup, a paused first load or an ordinary sync.
 /// Choices belong to the exact review shown. A new one starts empty.
 struct GoalReviewForm: View {
     let conflict: GoalConflict
@@ -85,7 +85,13 @@ struct GoalReviewForm: View {
                         Text("Confirming also restores the other changes in the preview, including any deletions. This can’t be undone.")
                         Text(includesAccount ? "Account records included" : "Account records excluded")
                     case .account:
-                        Text("Choose one version for each exercise and week. Logged sets are kept.")
+                        if conflict.trainerGoalOnly {
+                            Text("Only your trainer can change this goal. Use their current goal here or cancel to check with them.")
+                        } else if conflict.isOrdinary {
+                            Text("Choose a goal for this set. Your logged sets stay the same.")
+                        } else {
+                            Text("Choose one version for each exercise and week. Logged sets are kept.")
+                        }
                     }
                 }
             }
@@ -105,8 +111,14 @@ struct GoalReviewForm: View {
             // After the comparison, so it's on screen when the review opens.
             if case .account = source, conflict.blocked == nil {
                 Section {
-                    Text("Keeping this iPhone’s goals saves a new edit. Using your account’s goals replaces the listed goals here. Later open weeks may change. If a set has two results, the workout shows the newer one.")
-                    Text("Your account’s workouts then join this iPhone and waiting changes are sent. If you cancel, both versions stay as they are.")
+                    if conflict.isOrdinary {
+                        Text(conflict.trainerGoalOnly
+                             ? "Your trainer’s goal replaces this goal on your iPhone. Sync resumes. Cancel keeps both versions."
+                             : "Confirming saves the chosen goal as a new edit and resumes sync. Cancel keeps both versions.")
+                    } else {
+                        Text("Keeping this iPhone’s goals saves a new edit. Using your account’s goals replaces the listed goals here. Later open weeks may change. If a set has two results, the workout shows the newer one.")
+                        Text("Your account’s workouts then join this iPhone and waiting changes are sent. If you cancel, both versions stay as they are.")
+                    }
                 } header: {
                     Text("When you confirm").foregroundStyle(.themeDim)
                 }
@@ -214,11 +226,11 @@ struct GoalReviewForm: View {
     private func option(_ side: GoalSide, _ group: GoalConflict.Group, _ index: Int) -> some View {
         let local = side == .local
         let selected = choices[index] == side
-        let title = local ? "Keep this iPhone’s goals" : source.choice
+        let title = local ? "Keep this iPhone’s goals" : conflict.trainerGoalOnly ? "Use trainer’s goal" : source.choice
         let version = local ? "This iPhone" : source.name
         let key = "\(source.id).\(index)." + (local ? "local" : "incoming")
         return VStack(alignment: .leading, spacing: 8) {
-            if conflict.blocked == nil {
+            if conflict.blocked == nil && !(local && conflict.trainerGoalOnly) {
                 Button {
                     choices[index] = side
                 } label: {

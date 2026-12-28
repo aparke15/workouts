@@ -107,6 +107,8 @@ final class AccountModel {
             options.google = !arguments.contains("-syntheticNoGoogle")
             if arguments.contains("-syntheticShortSession") { options.sessionLifetime = 8_000 }
             options.refuseSettings = arguments.contains("-syntheticRefuseSettings")
+            options.rehearseGoals = arguments.contains("-syntheticManualGoals")
+            options.olderGoalService = arguments.contains("-olderGoalService")
             let server = SyntheticAccountServer(options: options, file: directory.appending(path: "server.json"),
                                                 now: { TrainingModel.now })
             if arguments.contains("-syntheticServerOffline") { server.setOnline(false) }
@@ -116,6 +118,9 @@ final class AccountModel {
             }
             if arguments.contains("-syntheticRestoredGoals"), let programs = try? BackupTestFiles.accountGoals() {
                 try? server.seedPersonalSpace("restored@example.invalid", backup: programs)
+            }
+            if options.rehearseGoals, arguments.contains("-peerChangesGoal") {
+                try? server.peerGoal(space: "space-synthetic-restored", id: "Press:w1:s1", weight: 60, at: TrainingModel.now)
             }
             staleGoalReview = arguments.contains("-staleGoalReview")
             synthetic = server
@@ -182,7 +187,7 @@ final class AccountModel {
         run { service, online in await service.sync(online: online) }
     }
 
-    /// Save the choices for restored goals and finish the first sync.
+    /// Recheck the reviewed goals and resume sync.
     func resolveGoals(_ resolution: GoalResolution) {
         guard let scope = snapshot.context?.scope else { return }
         #if DEBUG

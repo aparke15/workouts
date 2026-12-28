@@ -99,20 +99,7 @@ export async function syncSpace(d: LiftDB, remote: Remote<RecordKind>, space: ID
   let loading = await d.loadingNow();
   if (opts.resolution && (!loading || !stagesPages(loading))) throw new GoalsChanged();
   // Another space's load (or one not yet given its space) isn't this one's to carry on.
-  if (loading && loading.space !== space) throw new Error("this phone is still loading another space. it'll carry on with that one first.");
-  if (!loading) {
-    // The programs here are read in the transaction that starts the load, so one made just then
-    // is either among them or made during the load, never neither (and unwritable till it ends).
-    await d.syncWrite(async () => {
-      await checkDestination();
-      if ((await d.loadingNow()) || (await getSetting(cursorKey(space), d)) !== undefined) return;
-      const here = (await d.programs.toCollection().primaryKeys()).map(String);
-      await d.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ space, ...(here.length ? { local: here } : {}) } satisfies Loading) });
-    });
-    await d.readLoading();
-    loading = await d.loadingNow();
-    if (loading && loading.space !== space) throw new Error("this phone is still loading another space. it'll carry on with that one first.");
-  }
+  loading = await beginSpaceLoad(d, space, checkDestination, loading);
   if (loading) {
     const r = await syncOnce(d, remote, space, { checkDestination, pullOnly: true, staged: stagesPages(loading) });
     await d.transaction('rw', [...TABLES], async () => {
@@ -136,6 +123,22 @@ export async function syncSpace(d: LiftDB, remote: Remote<RecordKind>, space: ID
     if ((await pendingCount(d)) === 0) break;
   }
   await d.readLoading();
+}
+
+/** Bind the space and the local programs atomically, before requesting any first-load pages. */
+export async function beginSpaceLoad(d: LiftDB, space: ID, checkDestination: () => Promise<void>, loading?: Loading) {
+  if (!loading) {
+    await d.syncWrite(async () => {
+      await checkDestination();
+      if ((await d.loadingNow()) || (await getSetting(cursorKey(space), d)) !== undefined) return;
+      const here = (await d.programs.toCollection().primaryKeys()).map(String);
+      await d.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ space, ...(here.length ? { local: here } : {}) } satisfies Loading) });
+    });
+    await d.readLoading();
+    loading = await d.loadingNow();
+  }
+  if (loading && loading.space !== space) throw new Error("this phone is still loading another space. it'll carry on with that one first.");
+  return loading;
 }
 
 /**

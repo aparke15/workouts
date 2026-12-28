@@ -42,9 +42,9 @@ package struct Replicator: Sendable {
         self.recheck = { _, _ in }
     }
 
-    init(store: WorkoutStore, lifecycle: SyncLifecycle) {
+    init(store: WorkoutStore, lifecycle: SyncLifecycle, manualGoals: ManualGoals? = nil) {
         self.store = store
-        self.manualGoals = nil
+        self.manualGoals = manualGoals
         self.dispatch = { bytes, pass, writer, loading in
             let response = try await lifecycle.send(.records(pass.set, bytes), pass, writer, loading: loading)
             guard case .records(let data) = response else { throw ReplicationError.invalidResponse }
@@ -59,8 +59,50 @@ package struct Replicator: Sendable {
         _ = try await round(RecordSet.account.kinds, pass, writer, pullOnly: false, writable: nil)
         guard pass.space.id != ShownSpace.local.id else { return }
         let writable: Set<RecordKind>? = client ? Set(RecordSet.space.kinds).subtracting([.noteReplies]) : nil
-        try await runSpace(writer, pass.spacePass(), writable: writable, client: client,
-                           resolution: resolution, stamp: stamp)
+        let space = try pass.spacePass()
+        do {
+            if let selection = resolution?.ordinary {
+                guard let manualGoals else { throw GoalReviewError.changed }
+                if client {
+                    guard selection.side == .incoming else { throw GoalReviewError.changed }
+                    let latest = try await context(selection.ticket, space, writer)
+                    try writer.replicationCommand(space) { tx in
+                        try tx.useTrainerGoal(manualGoals, review: selection.ticket, current: latest)
+                    }
+                } else {
+                    guard selection.ticket.request(selection.side)["binding"]["role"] == "trainer"
+                    else { throw GoalReviewError.changed }
+                    try await confirmManual([ManualChoice(review: selection.ticket, side: selection.side)], space, writer)
+                }
+            }
+            do {
+                try await runSpace(writer, space, writable: writable, client: client,
+                                   resolution: resolution?.ordinary == nil ? resolution : nil, stamp: stamp)
+            } catch let ticket as ManualGoalReview {
+                let latest = try await context(ticket, space, writer)
+                let comparison = try writer.replicationCommand(space) { tx in
+                    try tx.ordinaryConflict(ticket, context: latest, client: client)
+                }
+                throw comparison
+            }
+        } catch ManualGoals.Failure.changed {
+            throw GoalReviewError.changed
+        } catch SessionError.goalChanged {
+            throw GoalReviewError.changed
+        } catch SessionError.denied {
+            try await recheck(space, writer)
+            throw SessionError.denied
+        }
+    }
+
+    private func context(_ ticket: ManualGoalReview, _ pass: ReplicationPass,
+                         _ writer: isolated WorkoutStore) async throws -> RecordValue {
+        guard manualGoals != nil else { throw GoalReviewError.changed }
+        try writer.replicationCommand(pass) { try $0.checkManualReview(ticket) }
+        let request: RecordValue = ["rpc": "goal_context", "version": 2, "id": ticket.local["id"]]
+        let result = try await send(request, pass, writer, limit: 1)
+        guard let latest = result.first else { throw GoalReviewError.changed }
+        return latest
     }
 
     package func replicate(
@@ -279,11 +321,12 @@ package struct Replicator: Sendable {
         var cursor = SyncCursor.start(saved, kinds: kinds)
         while true {
             let previous = saved, start = cursor
-            let request: RecordValue = [
+            var request: RecordValue.Fields = [
                 "table": .string(set.table), "after": .integer(start.revision),
                 "limit": .integer(Int64(Self.pullLimit)), "kinds": .strings(kinds.map(\.rawValue)),
             ]
-            let rows = try await send(request, pass, writer, limit: Self.pullLimit, loading: first)
+            if manualGoals != nil, set == .space { request["version"] = 2 }
+            let rows = try await send(.object(request), pass, writer, limit: Self.pullLimit, loading: first)
             let page = try PullPage(rows, start: start)
             let (changes, confirmations) = try writer.replicationCommand(pass, loading: first) { tx in
                 guard try tx.cursor(set) == previous else { throw ReplicationError.staleCursor }

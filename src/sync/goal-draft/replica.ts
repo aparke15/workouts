@@ -1,14 +1,11 @@
 // #111 ordinary-sync experiment. Keep the shipping first-load workflow separate.
-import { isDeepStrictEqual } from 'node:util';
 import { SpaceChanged, spaceIdentity, withoutSyncMark, type LiftDB, type RecordKind } from '../../db/db';
 import { isValidRecord } from '../../domain/validate';
 import { changedPrograms, MAX_ROUNDS, pendingCount, spaceRecordSet } from '../engine';
-import { mergeAll, readRefused, replicate, type RemoteRow, type Replicated } from '../replicator';
+import { mergeAll, readRefused, replicate, same as equal, type RemoteRow, type Replicated } from '../replicator';
 import { combine, ReviewNeeded, sameChoice, version, type Decision, type Plan, type Review } from './choice';
-import type { GoalRemote } from './server';
+import { ReviewChanged, type GoalRemote } from './protocol';
 
-// Ignore dirty flags, undefined properties omitted on the wire and JSON key order.
-const equal = (a: Plan, b: Plan) => isDeepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)));
 type Settle = (program: string) => Promise<void>;
 
 // Preflight only, before reconcileRestoredGoals or any upload. The complete
@@ -36,7 +33,9 @@ export async function stagedReviews(d: LiftDB, remote: GoalRemote) {
   });
 }
 
-async function check(d: LiftDB, space: string, destination: string, slots?: ReadonlySet<string>) {
+export async function check(d: LiftDB, remote: GoalRemote, destination: string, slots?: ReadonlySet<string>) {
+  remote.checkAccount();
+  const { space } = remote;
   const shown = await spaceIdentity(d);
   if (space !== shown.id || destination !== shown.token) throw new SpaceChanged();
   if (await d.loadingNow()) throw new Error('finish first load first');
@@ -69,10 +68,12 @@ async function apply(d: LiftDB, space: string, rows: readonly RemoteRow<RecordKi
   await mergeAll(d, spaceRecordSet(space), ordinary, out);
 }
 
-export async function sync(d: LiftDB, remote: GoalRemote, settle?: Settle, pullOnly = false): Promise<Review | undefined> {
+export async function sync(d: LiftDB, remote: GoalRemote, settle?: Settle, pullOnly = false,
+                           writable?: readonly RecordKind[]): Promise<Review | undefined> {
   const { space, account } = remote;
   const destination = (await spaceIdentity(d)).token;
-  const checkDestination = () => check(d, space, destination);
+  const checkDestination = () => check(d, remote, destination);
+  await remote.compatible();
   await checkDestination();
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const pages: Replicated<RecordKind> = { changed: [], pushed: 0, refused: 0, pulled: 0 };
@@ -80,7 +81,7 @@ export async function sync(d: LiftDB, remote: GoalRemote, settle?: Settle, pullO
       const sent = await replicate(d, {
         ...spaceRecordSet(space), checkDestination,
         stage: (store, rows) => apply(store, space, rows, pages),
-      }, remote, { staged: true, pullOnly });
+      }, remote, { staged: true, pullOnly, writable });
       if (sent.refused) throw new Error('records refused');
       const updates = [...sent.changed, ...pages.changed];
       const programs = changedPrograms(updates);
@@ -103,7 +104,8 @@ export async function resolve(d: LiftDB, remote: GoalRemote, review: Review, sid
   return resolveBatch(d, remote, [{ ...review, side }], settle);
 }
 
-export async function resolveBatch(d: LiftDB, remote: GoalRemote, choices: (Review & Decision)[], settle?: Settle) {
+export async function resolveBatch(d: LiftDB, remote: GoalRemote, choices: (Review & Decision)[], settle?: Settle,
+                                   verify?: () => Promise<void>) {
   const { account, space } = remote;
   const destination = choices[0]?.destination;
   if (!destination || choices.some(c => c.account !== account || c.space !== space || c.destination !== destination)) {
@@ -113,15 +115,17 @@ export async function resolveBatch(d: LiftDB, remote: GoalRemote, choices: (Revi
   if (expected.size !== choices.length || expected.size > 500) throw new Error('invalid goal review');
   const slots = new Set(expected.keys());
   const recheck = async () => {
-    await check(d, space, destination, slots);
+    await check(d, remote, destination, slots);
+    await verify?.();
     const current = await d.setPlans.bulkGet(choices.map(c => c.local.id));
     for (const [index, row] of current.entries()) {
-      if (!row || !equal(withoutSyncMark(row) as Plan, choices[index]!.local)) throw new Error('review changed');
+      if (!row || !equal(withoutSyncMark(row) as Plan, choices[index]!.local)) throw new ReviewChanged();
     }
   };
+  await remote.compatible();
   await d.syncWrite(recheck);
   const rows = choices.map(({ local }) => ({ kind: 'setPlans' as const, id: local.id, data: local, updated_at: local.updatedAt }));
-  const decisions = choices.map(({ local, remote, rev, side }) => ({ local, remote, rev, side }));
+  const decisions = choices.map(({ local, remote, rev, side, binding }) => ({ local, remote, rev, side, ...(binding && { binding }) }));
   const response = choices.length === 1
     ? await remote.decide(rows[0]!, decisions[0]!)
     : await remote.decideAll(rows, decisions);
@@ -143,7 +147,7 @@ export async function resolveBatch(d: LiftDB, remote: GoalRemote, choices: (Revi
     await d.setPlans.bulkPut(response.map(row => row.data as Plan));
   });
   if (settle) await d.asSyncRun(async () => {
-    await check(d, space, destination, slots);
+    await check(d, remote, destination, slots);
     for (const id of new Set(choices.map(c => c.local.programId))) await settle(id);
   });
 }

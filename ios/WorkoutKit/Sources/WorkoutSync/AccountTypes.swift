@@ -142,7 +142,8 @@ public struct AccountSnapshot: Sendable, Equatable {
 
     public enum SyncProblem: Sendable, Equatable {
         case unavailable
-        /// Restored goals disagree with the server (#109, #111). No workout was pushed.
+        case updateRequired
+        /// Goals disagree with the server (#109, #111). The disputed value is held.
         /// See `AccountSnapshot.goalReview`.
         case goalReview
         /// Finish or discard the workout in progress, then sync again.
@@ -262,7 +263,7 @@ public enum AccountError: Error, Equatable, Sendable {
             case .offline: AccountError.offline
             case .unauthorized: AccountError.signInAgain
             case .expired: AccountError.expired
-            case .unavailable: AccountError.unavailable
+            case .unavailable, .updateRequired, .goalChanged: AccountError.unavailable
             case .storage: AccountError.storage
             case .locked: AccountError.locked
             case .pendingSignOut: AccountError.pendingSignOut

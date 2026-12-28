@@ -109,8 +109,10 @@ export class GoalConflict extends Error {
    * `blocked`: why picking sides can't settle it. `copies`: what "keep both copies" would save this
    * phone's version of each program as; without any, it isn't offered.
    */
-  constructor(readonly groups: GoalGroup[], readonly blocked?: string, readonly copies: readonly string[] = [], stale = false) {
-    super(stale ? CHANGED : 'restored goal conflict. review the goals before continuing.');
+  constructor(readonly groups: GoalGroup[], readonly blocked?: string, readonly copies: readonly string[] = [], stale = false,
+              readonly ordinary?: 'owner' | 'client') {
+    super(stale ? CHANGED : ordinary ? 'sync paused. review the conflicting goal to continue.'
+      : 'restored goal conflict. review the goals before continuing.');
   }
 }
 

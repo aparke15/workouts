@@ -81,7 +81,9 @@ struct AccountSyncCard: View {
                 .accessibilityIdentifier("account.refused")
         }
         if case .failed(let problem) = snapshot.activity {
-            Text(Self.problemText(problem))
+            Text(snapshot.goalReview?.isOrdinary == true && problem == .goalReview
+                ? "Sync paused. Choose a goal to continue. Both versions are still available."
+                : Self.problemText(problem))
             .font(.footnote).foregroundStyle(theme.dim)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("account.syncProblem")
@@ -104,6 +106,7 @@ struct AccountSyncCard: View {
 extension AccountSyncCard {
     static func problemText(_ problem: AccountSnapshot.SyncProblem) -> String {
         switch problem {
+        case .updateRequired: "Update Workout Guy before syncing again. Unsent changes are saved on this iPhone."
         case .goalReview: "Restored goals need a decision before your workouts sync. They’re still on this iPhone."
         case .activeWorkout: "Finish or discard the workout in progress, then sync again."
         case .scopeChanged: "Your spaces changed. Sync again to see the latest."

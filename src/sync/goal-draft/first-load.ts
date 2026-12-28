@@ -1,15 +1,14 @@
 // #109/#111 synthetic personal-space rehearsal. All choices go through the
 // normal first-load transaction, including trained weeks and blocked copies.
-import { isDeepStrictEqual } from 'node:util';
 import { getSetting, SPACE_LOADING, spaceIdentity, SpaceChanged, TABLES, withoutSyncMark, type LiftDB } from '../../db/db';
 import { SESSION_KEY } from '../../db/workout';
 import { GoalConflict, GoalsChanged, reconcileRestoredGoals, verifyResolution, type GoalResolution } from '../../db/restoredGoals';
 import type { SetLog } from '../../domain/types';
 import { cursorKey, spaceRecordSet, syncOnce } from '../engine';
-import { mergeAll, refusedRecords } from '../replicator';
+import { mergeAll, refusedRecords, same } from '../replicator';
 import { combine, explicit, sameChoice, withChoice, type Decision, type Plan, type Review } from './choice';
 import { resolveBatch, stagedReviews, sync } from './replica';
-import type { GoalRemote } from './server';
+import type { GoalRemote } from './protocol';
 
 // Like the shipped trained-week review, re-read on restart. Tests use tiny
 // synthetic histories. No comparison or record is written to a log or URL.
@@ -17,6 +16,7 @@ const receipts = new WeakMap<GoalConflict, { account: string; space: string; tok
 const single = new WeakMap<Review, { receipt: string; review: GoalConflict }>();
 
 async function guardLoad(d: LiftDB, remote: GoalRemote, destination: string) {
+  remote.checkAccount();
   const shown = await spaceIdentity(d);
   const loading = await d.loadingNow();
   if (shown.id !== remote.space || shown.token !== destination || !shown.personal || shown.role !== 'trainer' ||
@@ -24,6 +24,7 @@ async function guardLoad(d: LiftDB, remote: GoalRemote, destination: string) {
 }
 
 async function refresh(d: LiftDB, remote: GoalRemote, destination: string) {
+  await remote.compatible();
   const checkDestination = () => guardLoad(d, remote, destination);
   await checkDestination();
   await syncOnce(d, remote, remote.space, { pullOnly: true, staged: true, checkDestination });
@@ -42,7 +43,7 @@ async function inspect(d: LiftDB, remote: GoalRemote) {
   for (const [kind, id] of [['programs', local.programId], ['days', links.dayId], ['exercises', links.id]] as const) {
     const here = await d.recordTable(kind).get(id);
     const there = rows.find(r => r.kind === kind && r.id === id)?.data;
-    if (!here || here.deletedAt != null || !isDeepStrictEqual(JSON.parse(JSON.stringify(withoutSyncMark(here))), there)) {
+    if (!here || here.deletedAt != null || !same(withoutSyncMark(here), there)) {
       throw new Error('structure changed');
     }
   }
@@ -79,7 +80,7 @@ export async function confirmFirst(d: LiftDB, remote: GoalRemote, shown: Review,
   return finishFirst(d, remote, settle, { review: first.review, sides: [side === 'local' ? 'local' : 'incoming'] },
     async () => {
       const { review, receipt } = await inspect(d, remote);
-      if (!isDeepStrictEqual(review, shown) || first.receipt !== receipt) throw new Error('review changed');
+      if (!same(review, shown) || first.receipt !== receipt) throw new Error('review changed');
     });
 }
 
@@ -160,7 +161,7 @@ export async function finishFirst(d: LiftDB, remote: GoalRemote, settle: (progra
           const chosen = side === 'local' ? local : incoming;
           if (!sameChoice(next, chosen)) next = explicit(next, chosen.override, Date.now());
         }
-        await table.put(held || !isDeepStrictEqual(next, incoming) ? { ...next, dirty: 1 } : next);
+        await table.put(held || !same(next, incoming) ? { ...next, dirty: 1 } : next);
       }
       await d.staged.clear();
     });

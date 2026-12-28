@@ -26,6 +26,7 @@ function goal(plan: SetPlan, perSide: PerSide, unit?: Unit, manualOnly?: boolean
 
 /** What can be done about a review that picking sides can't settle: only what this sheet or the app really has. */
 function Blocked({ review, source }: { review: GoalConflict; source: 'backup' | 'server' }) {
+  if (review.ordinary) return <p>both goals are still saved. check the exercise details on both devices, then try sync again.</p>;
   if (source === 'backup') return <p>nothing from the file was restored. cancel keeps everything here as it is.</p>;
   if (review.copies.length === 0) {
     return (
@@ -57,11 +58,15 @@ export function GoalReview({ review, source, busy, onCancel, onConfirm }: {
   const [choices, setChoices] = useState<GoalSide[]>([]);
   const ready = review.groups.every((_, i) => choices[i] !== undefined);
   const open = review.groups.some(group => group.manualOnly);
+  const client = review.ordinary === 'client';
   return (
     <>
       <p>{open ? 'we can’t tell which goal was changed last.' : 'these goals differ for a week you trained.'}{!review.blocked && ` your choice changes goals only.
         if two results exist for the same set, the workout shows the newer one.`}</p>
-      {!review.blocked && <>
+      {!review.blocked && review.ordinary && <p>{client
+        ? 'only your trainer can change this goal. use their current goal here, or cancel to keep both choices and ask them to check it.'
+        : 'choose a goal for this set. confirming saves that choice as a new edit and resumes sync. your logged sets stay the same.'}</p>}
+      {!review.blocked && !review.ordinary && <>
         <p>choose one version for each exercise and week.</p>
         <p className="text-sm text-dim">
           keeping this device saves a new edit. using the {source} replaces the listed goals here. later open weeks may change.
@@ -76,14 +81,15 @@ export function GoalReview({ review, source, busy, onCancel, onConfirm }: {
           {group.manualOnly && !review.blocked && <p>choose the manual goal for this week. your logged sets still determine automatic progression.</p>}
           {(['local', 'incoming'] as const).map(side => (
             <label key={side} className="flex items-start gap-3 rounded-xl border border-line p-3">
-              {!review.blocked && <input type="radio" className="mt-1 h-5 w-5 shrink-0" name={`goals-${i}`} checked={choices[i] === side}
+              {!review.blocked && !(client && side === 'local') && <input type="radio" className="mt-1 h-5 w-5 shrink-0" name={`goals-${i}`} checked={choices[i] === side}
                 onChange={() => {
                   const next = [...choices];
                   next[i] = side;
                   setChoices(next);
                 }} />}
               <span>
-                <span className="block font-semibold">{review.blocked ? (side === 'local' ? 'this device' : source) : side === 'local' ? 'keep this device' : `use ${source}`}</span>
+                <span className="block font-semibold">{review.blocked ? (side === 'local' ? 'this device' : source) :
+                  client ? (side === 'local' ? 'this device' : 'use trainer’s goal') : side === 'local' ? 'keep this device' : `use ${source}`}</span>
                 <span className="sr-only">{group.exercise} · {group.location} · week {group.week}</span>
                 {group.sets.map(pair => (
                   <span className="block text-sm" key={pair.local.id}>set {pair.local.setNumber} · {side === 'local'

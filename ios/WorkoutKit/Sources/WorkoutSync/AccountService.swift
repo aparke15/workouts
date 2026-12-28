@@ -1,4 +1,5 @@
 import Foundation
+import WorkoutDomain
 import WorkoutStore
 
 /// Everything a build needs to reach an identity provider and the record
@@ -220,7 +221,7 @@ public actor AccountService {
         pending = backlog.pending
         refused = backlog.refused
         waitingForSpace = backlog.availability == .locked
-        if backlog.availability == .ready { goalReview = nil }
+        if backlog.availability == .ready && goalReview?.isOrdinary != true { goalReview = nil }
     }
 
     // MARK: sign-in
@@ -383,9 +384,8 @@ public actor AccountService {
         return await sync(online: true, refreshed: true)
     }
 
-    /// Save the person's choices from `AccountSnapshot.goalReview` and finish
-    /// the first load. The writer rebuilds the comparison and refuses the
-    /// choices if anything changed since. Throws only when nothing was saved.
+    /// Save the person's choices and resume sync. The writer rechecks the
+    /// comparison and refuses a choice when its context has changed.
     /// The next snapshot then has the current review.
     public func resolveGoals(_ resolution: GoalResolution, from scope: ScopeToken,
                              online: Bool) async throws -> AccountSnapshot {
@@ -398,8 +398,12 @@ public actor AccountService {
         guard result.context?.scope == scope else { throw AccountError.scopeChanged }
         // The choices are saved once the first load settles, even if the
         // connection drops before the push that follows.
-        guard result.goalReview != nil else { return result }
+        guard let comparison = result.goalReview else { return result }
         if let goalRefusal { throw goalRefusal }
+        // One ordinary choice can reveal the next disputed slot. Do not
+        // label the previous decision stale when it actually succeeded.
+        if let prior = resolution.ordinary, comparison.ordinary?.local.id != prior.ticket.local.id,
+           result.activity == .failed(.goalReview) { return result }
         switch result.activity {
         case .failed(.goalReview): throw GoalReviewError.changed
         case .failed(.activeWorkout): throw AccountError.activeWorkout
@@ -431,10 +435,18 @@ public actor AccountService {
         if let review = error as? GoalConflict {
             goalReview = review
             activity = .failed(.goalReview)
-        } else if let refusal = error as? GoalReviewError {
+        } else if error as? SessionError == .updateRequired || error as? ManualGoals.Failure == .updateRequired {
+            goalReview = nil
+            activity = .failed(.updateRequired)
+        } else if let refusal = error as? GoalReviewError, resolution != nil {
             // Nothing was saved. Compare again without the refused choices.
             goalRefusal = refusal
             return await sync(online: true, refreshed: refreshed)
+        } else if error is GoalReviewError {
+            // Another writer is still changing the context. Never recurse
+            // on stale previews or leave obsolete choices available.
+            goalReview = nil
+            activity = .failed(.unavailable)
         } else if let failure = error as? SessionError {
             switch failure {
             case .unauthorized:

@@ -25,6 +25,8 @@ public final class SyntheticAccountServer: Sendable {
         public var google = true
         /// Refuse account settings pushes, to show refused edits.
         public var refuseSettings = false
+        public var rehearseGoals = false
+        public var olderGoalService = false
         public var sessionLifetime: Int64 = 3_600_000
         public init() {}
     }
@@ -72,6 +74,7 @@ public final class SyntheticAccountServer: Sendable {
     public static let callbackScheme = "workoutguy-synthetic"
 
     public let options: Options
+    package var goalRehearsalVersion: Int? { options.rehearseGoals ? ManualGoals.protocolVersion : nil }
     let now: @Sendable () -> Int64
     private let file: URL?
     private let state: OSAllocatedUnfairLock<State>
@@ -388,6 +391,14 @@ extension SyntheticAccountServer: SessionTransport {
             }
         case .records(let set, let data):
             let call = try RecordValue(json: data)
+            if options.rehearseGoals, call["rpc"] == "goal_protocol", set == .account {
+                let contract: RecordValue = try mutate("goal protocol") { current in
+                    try requireOnline(current)
+                    _ = try owner(access, binding, current)
+                    return ["web": options.olderGoalService ? 1 : 2, "iphone": 2, "server": 2]
+                }
+                return .records(try contract.jsonData())
+            }
             let refuse = options.refuseSettings
             let rows = try mutate(call["rpc"].text != nil ? "push" : "pull") { current -> [RecordValue] in
                 try requireOnline(current)
@@ -398,6 +409,15 @@ extension SyntheticAccountServer: SessionTransport {
                 }
                 if current.expireRecords == true { throw SessionError.expired }
                 let ownerKey = set == .account ? account : ""
+                if options.rehearseGoals, let space {
+                    guard call["version"] == 2 else { throw SessionError.updateRequired }
+                    if call["rpc"] == "goal_context", let id = call["id"].text {
+                        return [try Self.goalContext(space, account, id, current)]
+                    }
+                    if let pushed = call["rows"].elements, pushed.first?["kind"] == "setPlans" {
+                        return try Self.goalPush(pushed, call, space, account, now(), &current)
+                    }
+                }
                 if let pushed = call["rows"].elements {
                     // push_records refuses the whole push when a client sends a new program.
                     let client = current.memberships[account]?.contains { $0.id == space && $0.role == "client" } == true

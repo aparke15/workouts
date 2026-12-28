@@ -131,6 +131,64 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["Set 3 · 40 kg × 8"].exists, !merged, "logged in the account")
     }
 
+    func testOrdinaryGoalReviewDuringSyncAfterUpdateAndRelaunch() {
+        let flags = ["-syntheticRestoredGoals", "-syntheticManualGoals"]
+        launch(flags)
+        signIn("restored@example.invalid")
+        tap("tab.account")
+        let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
+        XCTAssertTrue(status.wait(for: \.label, toEqual: "Sync: synced", timeout: 10))
+        app.terminate()
+
+        // A mismatched release pauses the download. The app can still
+        // show the original 80 kg on the phone.
+        launch(flags + ["-peerChangesGoal", "-olderGoalService"])
+        tap("tab.account")
+        see("Update Workout Guy")
+        XCTAssertFalse(app.buttons["account.reviewGoals"].exists)
+        tap("tab.workout")
+        app.expandWorkoutDay("Monday")
+        see("Set 1 · 80 kg")
+        app.terminate()
+
+        launch(flags)
+        tap("tab.account")
+        tap("account.reviewGoals")
+        let confirm = app.buttons["account.goals.confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        XCTAssertFalse(confirm.isEnabled)
+        XCTAssertFalse(app.buttons["account.goals.keepBoth"].exists)
+        for (side, weight) in [("local", "80 kg"), ("incoming", "60 kg")] {
+            _ = goalRow(side, above: confirm)
+            let detail = app.descendants(matching: .any)["account.goals.0.\(side).set.1"].firstMatch
+            XCTAssertTrue(detail.waitForExistence(timeout: 5))
+            XCTAssertTrue(detail.label.contains(weight), detail.label)
+        }
+        chooseAccountGoals(confirm)
+        tap("account.goals.close")
+        app.terminate()
+
+        launch(flags + ["-staleGoalReview"])
+        tap("tab.account")
+        tap("account.reviewGoals")
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        XCTAssertFalse(confirm.isEnabled)
+        chooseAccountGoals(confirm)
+        confirm.tap()
+        let alert = app.alerts["Goals changed"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        alert.buttons["OK"].tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        XCTAssertFalse(confirm.isEnabled)
+        chooseAccountGoals(confirm)
+        confirm.tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(status.wait(for: \.label, toEqual: "Sync: synced", timeout: 10))
+        tap("tab.workout")
+        app.expandWorkoutDay("Monday")
+        see("Set 1 · 60 kg")
+    }
+
     func testRestoredGoalsCancelRelaunchRefreshAndFinishSync() {
         signInWithRestoredGoals()
         XCTAssertTrue(app.buttons["account.reviewGoals"].waitForExistence(timeout: 8))
