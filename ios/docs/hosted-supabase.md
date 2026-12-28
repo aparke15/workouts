@@ -55,9 +55,7 @@ correctly exited with code 2.
 
 The `ios/120-sign-in-recovery` preview served all three files from
 `eea3b4d` with matching contents and the expected Turnstile script and
-frame permissions. Its public client settings matched production. Repeat
-the check on the intended release host after deployment. A matching
-preview alone does not verify email delivery or a Google callback.
+frame permissions. Its public client settings matched production.
 
 On Gaius, fresh iPhone 17 simulators running iOS 26.3.1 and 27.3 both
 read the public Auth settings over HTTPS and reached the ready state
@@ -83,7 +81,9 @@ For the subsequent hands-on check, a disposable iOS 27.3 simulator
 launched a temporary Debug email tester based on `8004a7c`. It uses
 the verified preview page for both email steps and attempts to close
 only the test session after a successful exchange. The tester is outside
-the shipped app. The tester reported a successful email sign-in.
+the shipped app. The tester reported a successful email sign-in. The
+outcome marker confirmed that the test session closed. The disposable
+simulator and scratch build were removed.
 
 ### Native callback registration on 2026-12-28
 
@@ -93,6 +93,30 @@ redirect list. A fresh read confirmed one exact entry and all existing
 redirects, the web Site URL and the previous provider settings intact.
 The iPhone target declares the same scheme in Debug and Release. This
 registration does not enable sync or prove a live Google exchange.
+
+Gaius checked `31a7892` with Xcode 27.3. The Debug and unsigned Release
+plists each contained the single registered scheme and kept the generated
+app keys. Neither build included live service configuration. All 19
+focused Swift tests passed on macOS. On each of iOS 26.3.1 and 27.3,
+19 unit and five UI checks passed. Opening the cancellation callback
+returned to Workout Guy without signing anyone in. The synthetic
+browser and Swift rehearsal passed. A real Google login remains untested.
+
+### Production page on 2026-12-28
+
+[PR #254](https://github.com/aparke15/workouts/pull/254) shipped the
+verification page in `cf4f520`. After rollout, the public command exited
+with code 0. The three production resources returned HTTP 200 and matched
+the reviewed files byte for byte. The deployed headers allowed the
+Turnstile script and frame. The service worker kept the page and its
+assets out of the offline install. The iOS 27.3 simulator reached the
+ready state in the nonpersistent verification sheet on the production
+host without sending an email. The web revision's Swift parity replay
+covered 20 fixtures and 439 steps with no exceptions.
+
+Set `WorkoutSyncVerificationHost` to `workout-guy.pages.dev` when testing
+the release host. Keep the matching public site key in the build settings.
+The page stays inactive when opened outside the iPhone verification sheet.
 
 ## Disposable project for isolated exercises
 
