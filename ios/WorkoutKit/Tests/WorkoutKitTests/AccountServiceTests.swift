@@ -604,6 +604,43 @@ final class AccountServiceTests: XCTestCase {
         }
     }
 
+    func testAccountGoalReviewKeepBothTargetsUndoAtOnlyTheCopiedWorkout() async throws {
+        let held = try await holdGoals(goalRows(account: true, perSide: true))
+        let start = write(), log = write()
+        try await held.account.perform(in: held.scope) { tx in
+            try tx.startWorkout(program: "p", day: "d", week: 1, start)
+            try tx.logSet(plan: "e:w1:s2", weight: 21, reps: 8, log)
+            XCTAssertNotNil(try tx.session()?.undoSequence)
+        }
+        let updated = await held.account.sync(online: true)
+        let keep = try XCTUnwrap(updated.goalReview?.keepBothCopies())
+        let done = try await held.account.resolveGoals(keep, from: held.scope, online: true)
+        XCTAssertNil(done.goalReview)
+        XCTAssertEqual(done.pending, 0)
+        let reopened = service(try WorkoutStore(url: held.url), held.remote, folder: held.dir)
+        let ready = await reopened.start(online: true)
+        let scope = try XCTUnwrap(ready.trainingScope)
+        let undo = write()
+        try await reopened.perform(in: scope) { tx in
+            let session = try XCTUnwrap(tx.session())
+            let copy = RecordKey(session.programId)
+            XCTAssertTrue(copy.isDeviceCopy)
+            let original = try tx.liveRows(.setLogs, program: "p")
+            XCTAssertEqual(original.map { $0["actualWeight"] }, [22])
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: copy).count, 2)
+            try tx.undoLastSet(sequence: XCTUnwrap(session.undoSequence), undo)
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: "p"), original)
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: copy).map { $0["actualWeight"] }, [60])
+        }
+        await synced(reopened)
+        let (peer, seen) = try await openSpace("restored@example.invalid", "space-synthetic-restored", held.remote)
+        try await peer.perform(in: seen) { tx in
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: "p").map { $0["actualWeight"] }, [22])
+            let copy = try XCTUnwrap(tx.programSchedule().entries.first { $0.id.isDeviceCopy })
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: copy.id).map { $0["actualWeight"] }, [60])
+        }
+    }
+
     func testAccountBlockedGoalReviewKeepsBothVersionsAndMatchingSidesUnblocksIt() async throws {
         let competing = try await holdGoals(goalRows(account: true, competing: true))
         XCTAssertEqual(competing.review.blocked, .incompatible)
