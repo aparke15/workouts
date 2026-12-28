@@ -13,6 +13,11 @@ const CODE = '123456';
 const GOOGLE_CLIENT_ID = 'fake-client-id.apps.googleusercontent.com';
 
 const pg = await startServer();
+if (process.env.FAKE_SUPABASE_GOAL_REHEARSAL === '1') {
+  if (PORT !== 0 || !process.connected) throw new Error('Goal tests require a private child server');
+  const { goalMigration } = await import('../scripts/ios-supabase/stack.ts');
+  await pg.exec(await goalMigration());
+}
 
 const b64url = (s: string) => Buffer.from(s).toString('base64url');
 const sessions = new Map<string, { id: string; email: string }>();

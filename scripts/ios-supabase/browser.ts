@@ -2,15 +2,17 @@ import { isDeepStrictEqual } from 'node:util';
 import { resolve } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { build } from 'vite';
-import { localOrigin, repo, TestFailure, type LocalStack } from './stack.ts';
+import { localOrigin, repo, TestFailure, type LocalStack, type Scenario } from './stack.ts';
 
 export function check(ok: unknown, reason: string): asserts ok {
   if (!ok) throw new TestFailure(reason); // No raw rows, credentials or browser messages in output.
 }
 
-export async function webBundle({ api, publicKey }: Pick<LocalStack, 'api' | 'publicKey'>) {
+export async function webBundle({ api, publicKey }: Pick<LocalStack, 'api' | 'publicKey'>, scenario: Scenario = 'workouts') {
+  const goals = scenario === 'goals';
   const result = await build({
     root: repo, configFile: false, envDir: false, publicDir: false, logLevel: 'silent',
+    resolve: { alias: goals ? [{ find: /^\.\/spaceProtocol$/, replacement: resolve(repo, 'src/sync/goal-draft/browser.ts') }] : [] },
     define: {
       'process.env.NODE_ENV': JSON.stringify('production'),
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(localOrigin(api)),
@@ -18,7 +20,7 @@ export async function webBundle({ api, publicKey }: Pick<LocalStack, 'api' | 'pu
     },
     build: {
       target: 'es2022', write: false,
-      lib: { entry: resolve(repo, 'scripts/ios-supabase/peer.ts'), formats: ['iife'], name: 'TestPeer' },
+      lib: { entry: resolve(repo, 'scripts/ios-supabase', goals ? 'goal-peer.tsx' : 'peer.ts'), formats: ['iife'], name: 'TestPeer' },
     },
   });
   const output = Array.isArray(result) ? result[0] : result;
@@ -47,8 +49,8 @@ export async function openPeer(browser: Browser, api: string, script: string) {
   return page;
 }
 
-export async function withPeers(stack: LocalStack, test: (owner: Page, trainer: Page) => Promise<void>) {
-  const script = await webBundle(stack);
+export async function withPeers(stack: LocalStack, test: (owner: Page, trainer: Page) => Promise<void>, scenario: Scenario = 'workouts') {
+  const script = await webBundle(stack, scenario);
   const browser = await chromium.launch();
   try {
     await test(await openPeer(browser, stack.api, script), await openPeer(browser, stack.api, script));

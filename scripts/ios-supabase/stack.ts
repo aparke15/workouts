@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { copyFile, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -16,6 +16,7 @@ export class TestFailure extends Error {}
 // No project ref, server URL or key is an input. The only supported
 // destination is a new CLI stack with a private home and captured mail.
 export interface LocalStack { api: string; mail: string; publicKey: string }
+export type Scenario = 'workouts' | 'goals';
 
 export function localOrigin(raw: string | undefined): string {
   const match = /^http:\/\/(?:127\.0\.0\.1|localhost):([1-9][0-9]{0,4})\/?$/.exec(raw ?? '');
@@ -61,7 +62,18 @@ export function cliEnvironment(home: string): NodeJS.ProcessEnv {
   };
 }
 
-export async function withStack(run: (stack: LocalStack, scratch: string) => Promise<void>) {
+// Derive readiness from the two clients in this checkout. A flag stating
+// that a version is ready cannot substitute for a missing or older client.
+export async function goalMigration() {
+  const { rehearsalSQL } = await import('../../src/sync/goal-draft/install.ts');
+  const { webProtocol } = await import('../../src/sync/goal-draft/version.ts');
+  const swift = await readFile(join(repo, 'ios/WorkoutKit/Sources/WorkoutDomain/ManualGoals.swift'), 'utf8');
+  const versions = [...swift.matchAll(/^\s*package static let protocolVersion: Int = ([0-9]+)\s*$/gm)];
+  if (versions.length !== 1) throw new TestFailure('Missing iPhone goal protocol');
+  return rehearsalSQL({ web: webProtocol, iphone: Number(versions[0]![1]) });
+}
+
+export async function withStack(run: (stack: LocalStack, scratch: string) => Promise<void>, scenario: Scenario = 'workouts') {
   const cli = process.env.WORKOUT_SUPABASE_CLI || 'supabase';
   if (cli !== 'supabase' && !isAbsolute(cli)) throw new TestFailure('Set WORKOUT_SUPABASE_CLI to an absolute executable path');
   const scratch = await mkdtemp(join(tmpdir(), 'workout-isolated-'));
@@ -94,6 +106,9 @@ export async function withStack(run: (stack: LocalStack, scratch: string) => Pro
     await writeFile(join(dir, 'config.jsonc'), JSON.stringify(config(name)));
     await writeFile(join(dir, 'templates', 'code.html'), '<p>Workout code {{ .Token }}</p>');
     await copyFile(join(repo, 'supabase/schema.sql'), join(dir, 'migrations/20261227000000_workouts.sql'));
+    if (scenario === 'goals') {
+      await writeFile(join(dir, 'migrations/20261227000001_goals.sql'), await goalMigration());
+    }
     const scope = ['--stack', name, '--workdir', scratch];
     console.log('Starting a fresh local Supabase stack with captured email');
     started = true;

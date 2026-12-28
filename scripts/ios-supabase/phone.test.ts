@@ -33,7 +33,18 @@ it('fails on an empty simulator selection even when Xcode exits successfully', a
   expect(args).toContain('DEVELOPMENT_TEAM=');
   expect(env.TEST_RUNNER_WORKOUT_TEST_DRIVER_PORT).not.toBe('1');
   expect(env.TEST_RUNNER_WORKOUT_TEST_PUBLIC_KEY).toBe(stack.publicKey);
+  expect(env).not.toHaveProperty('TEST_RUNNER_WORKOUT_TEST_GOALS');
   expect(env).not.toHaveProperty('SUPABASE_ACCESS_TOKEN');
+});
+
+it('explicitly selects the goal scenario on the host and in the disposable test app', async () => {
+  execute.mockImplementation((_file, _args, _options, done) => done(null, {}));
+  for (const device of [undefined, simulator]) {
+    await expect(runPhone(stack, 'scratch', device, owner, other, { code: vi.fn() }, 'goals'))
+      .rejects.toThrow('Swift did not execute every expected checkpoint');
+    const env = execute.mock.calls.at(-1)![2].env;
+    expect(env[(device ? 'TEST_RUNNER_' : '') + 'WORKOUT_TEST_GOALS']).toBe('1');
+  }
 });
 
 it('only serves the requested steps once each, in order, for this run', async () => {

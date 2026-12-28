@@ -5,14 +5,14 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import { check } from './browser.ts';
-import { localOrigin, repo, TestFailure, type LocalStack } from './stack.ts';
+import { localOrigin, repo, TestFailure, type LocalStack, type Scenario } from './stack.ts';
 
 type Steps = Record<string, (body: string) => Promise<string | void>>;
 
 // The Swift process asks for a fresh code or a specific action by its web
 // peer. No database or mail credentials are needed by either client.
 export async function runPhone(stack: LocalStack, scratch: string, simulator: string | undefined,
-                               owner: string, other: string, steps: Steps) {
+                               owner: string, other: string, steps: Steps, scenario: Scenario = 'workouts') {
   const token = randomUUID();
   const sequence = Object.entries(steps);
   let next = 0;
@@ -57,6 +57,7 @@ export async function runPhone(stack: LocalStack, scratch: string, simulator: st
       WORKOUT_TEST_PUBLIC_KEY: stack.publicKey,
       WORKOUT_TEST_DRIVER_PORT: String(address.port), WORKOUT_TEST_DRIVER_TOKEN: token,
       WORKOUT_TEST_OWNER: owner, WORKOUT_TEST_OTHER: other,
+      ...(scenario === 'goals' && { WORKOUT_TEST_GOALS: '1' }),
     };
     for (const [name, value] of Object.entries(fixture)) {
       env[(simulator ? 'TEST_RUNNER_' : '') + name] = value;

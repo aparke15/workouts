@@ -1,0 +1,33 @@
+// A fast desktop check of the real UI bundle before the Swift/Supabase
+// rehearsal. Uses isolated Chromium profiles and in-memory PGlite only.
+import { fork } from 'node:child_process';
+import { once } from 'node:events';
+import { signIn, check, withPeers } from './browser.ts';
+import { prepareGoals } from './goal-scenario.ts';
+
+const child = fork(new URL('../../e2e/fake-supabase.ts', import.meta.url), [], {
+  execArgv: [], env: { PATH: process.env.PATH, FAKE_SUPABASE_PORT: '0', FAKE_SUPABASE_GOAL_REHEARSAL: '1' },
+});
+try {
+  const [port] = await Promise.race([
+    once(child, 'message', { signal: AbortSignal.timeout(60_000) }),
+    once(child, 'exit').then(() => { throw new Error('Private rehearsal server did not start'); }),
+  ]);
+  check(Number.isSafeInteger(port) && port >= 1024 && port < 65536, 'Invalid local port');
+  const stack = { api: 'http://127.0.0.1:' + port, publicKey: 'fake-anon-key', mail: '' };
+  const code = async () => '123456'; // e2e/fake-supabase.ts
+  await withPeers(stack, async (web, phone) => {
+    await signIn(web, 'owner@example.invalid', code);
+    await signIn(phone, 'other@example.invalid', code);
+    const goals = await prepareGoals(web, phone, stack);
+    await phone.evaluate(() => window.workoutPeer.signOut());
+    await signIn(phone, 'owner@example.invalid', code);
+    await phone.evaluate(({ space, slot }) => window.goalPeer.snapshot(space, slot), { space: goals.space, slot: goals.slot });
+    await goals.legacy();
+    await phone.evaluate(slot => window.goalPeer.clear(slot), goals.slot);
+    await goals.reviewClear();
+    await goals.compare(null);
+  }, 'goals');
+} finally {
+  if (child.connected) child.disconnect();
+}

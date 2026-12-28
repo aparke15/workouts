@@ -7,6 +7,11 @@ import supabase_check
 
 
 class SupabaseRunnerTests(unittest.TestCase):
+    def test_goals_are_opt_in(self):
+        with patch.object(supabase_check.subprocess, "call", return_value=0) as invoke:
+            self.assertEqual(supabase_check.run(False, goals=True), 0)
+        invoke.assert_called_once_with(["node", "scripts/ios-supabase/goal-run.ts"])
+
     def test_host_does_not_touch_simulators(self):
         with patch.object(supabase_check, "template") as select, patch.object(
                 supabase_check.subprocess, "call", return_value=0) as invoke:

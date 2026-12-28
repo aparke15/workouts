@@ -255,7 +255,7 @@ function StorageLine() {
   );
 }
 
-function SyncGoals({ review }: { review: SyncReview }) {
+export function SyncGoals({ review }: { review: SyncReview }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => setOpen(false), [review]);

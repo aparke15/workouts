@@ -1,6 +1,6 @@
 #if DEBUG && WORKOUT_ISOLATED_SUPABASE && (os(macOS) || targetEnvironment(simulator))
 import Foundation
-import WorkoutDomain
+@testable import WorkoutDomain
 import XCTest
 @testable import WorkoutStore
 @testable import WorkoutSync
@@ -14,7 +14,7 @@ private func fixtureWrite(_ id: String = "new", _ at: Int64 = 100) -> TrainingWr
     return TrainingWrite(at: at, ids: FixedID(id: id))
 }
 
-/// Only scripts/ios-supabase/run.ts runs this fixture. It starts an empty
+/// Only the local scripts/ios-supabase runners use this fixture. Each starts an empty
 /// database and two independent browser sessions. The transport below can
 /// drop replies, but never supplies a row, an auth answer or a status code.
 final class IsolatedSupabaseTests: XCTestCase {
@@ -262,6 +262,143 @@ final class IsolatedSupabaseTests: XCTestCase {
         try await driver.step("adopted")
     }
 
+    /// Only the interrupted acknowledgement is simulated. Auth, versions,
+    /// review receipts, decisions and all record traffic use local PostgREST.
+    private actor GoalNetwork: HTTPExchange {
+        let base: URL
+        private let network = URLSessionExchange()
+        private(set) var decisionDropped = false
+        private(set) var decisions = 0
+
+        init(base: URL) { self.base = base }
+
+        func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            guard let url = request.url, url.scheme == base.scheme, url.host == base.host, url.port == base.port,
+                  url.path.hasPrefix("/auth/v1/") || url.path.hasPrefix("/rest/v1/")
+            else { throw URLError(.badURL) }
+            let result = try await network.send(request)
+            if url.path == "/rest/v1/rpc/push_records", let body = request.httpBody,
+               try RecordValue(json: body).has("p_review") {
+                decisions += 1
+                if (200..<300).contains(result.1.statusCode), !decisionDropped {
+                    decisionDropped = true
+                    throw URLError(.networkConnectionLost)
+                }
+            }
+            return result
+        }
+    }
+
+    private func checkGoals(_ driver: Driver, url: URL, vault: any SessionVault) async throws {
+        let network = GoalNetwork(base: driver.api)
+        let now: @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1_000) }
+        let transport = SupabaseSessionTransport(base: driver.api, key: driver.key, http: network, now: now)
+        func open(version: Int = 2) throws -> AccountService {
+            let environment = try AccountEnvironment(remote: transport.testingGoals(version: version), vault: vault,
+                                                     captchaRequired: false, google: nil, now: now)
+            return AccountService(store: try WorkoutStore(url: url), environment: environment, stamp: { fixtureWrite() })
+        }
+
+        let first = try open()
+        let start = await first.start(online: true)
+        XCTAssertEqual(start.phase, .signedOut)
+        try await confirm(first, driver, at: "code")
+        let initial = await first.sync(online: true)
+        let slot = try await driver.step("loaded", snapshot(first, initial))
+        let scope = try XCTUnwrap(initial.trainingScope)
+        _ = await first.sync(online: false)
+        let program = try await first.perform(in: scope) { tx in
+            let stored = try XCTUnwrap(tx.record(.setPlans, id: slot))
+            let row = try RecordValue(json: Data(stored.payload.utf8))
+            XCTAssertEqual(row["override"]["weight"], 60)
+            XCTAssertGreaterThan(try XCTUnwrap(row["overrideAt"].int), 0)
+            // A pending manual value imported from a client without the
+            // separate clock. Do not infer a date from the generated row.
+            var fields = try XCTUnwrap(row.fields)
+            fields["override"] = ["weight": 70, "reps": 5, "propagate": false]
+            fields["overrideAt"] = nil
+            let data = try RecordValue.object(fields).jsonData()
+            XCTAssertTrue(try tx.put(.setPlans, payload: String(decoding: data, as: UTF8.self)))
+            XCTAssertEqual(try tx.syncBacklog().pending, 1)
+            return try XCTUnwrap(row["programId"].key)
+        }
+        try await driver.step("competing")
+
+        let old = try open(version: 1)
+        _ = await old.start(online: true)
+        let stopped = await old.sync(online: true)
+        XCTAssertEqual(stopped.activity, .failed(.updateRequired))
+        XCTAssertEqual(stopped.pending, 1)
+        XCTAssertNil(stopped.goalReview)
+        try await old.perform(in: XCTUnwrap(stopped.trainingScope)) { tx in
+            let stored = try XCTUnwrap(tx.record(.setPlans, id: slot))
+            let row = try RecordValue(json: Data(stored.payload.utf8))
+            XCTAssertEqual(row["override"]["weight"], 70)
+            XCTAssertFalse(row.has("overrideAt"))
+            XCTAssertNotNil(stored.pending)
+        }
+        try await driver.step("paused")
+
+        func inspect(_ state: AccountSnapshot, incoming: Double) throws -> GoalResolution {
+            XCTAssertEqual(state.activity, .failed(.goalReview))
+            XCTAssertEqual(state.pending, 1)
+            XCTAssertEqual(state.refused, 0)
+            let conflict = try XCTUnwrap(state.goalReview)
+            XCTAssertTrue(conflict.isOrdinary)
+            XCTAssertNil(conflict.blocked)
+            XCTAssertNil(conflict.keepBothCopies())
+            XCTAssertNil(conflict.resolution([:]))
+            XCTAssertEqual(conflict.groups.count, 1)
+            let group = try XCTUnwrap(conflict.groups.first)
+            XCTAssertTrue(group.manualOnly)
+            XCTAssertEqual(group.week, 4)
+            XCTAssertEqual(group.goals(for: .local).first?.manual?.weight, 70)
+            XCTAssertEqual(group.goals(for: .incoming).first?.manual?.weight, incoming)
+            return try XCTUnwrap(conflict.resolution([0: .local]))
+        }
+        let phone = try open()
+        _ = await phone.start(online: true)
+        let pending = await phone.sync(online: true)
+        let ready = try XCTUnwrap(pending.trainingScope)
+        let stale = try inspect(pending, incoming: 80)
+        try await driver.step("stale")
+        do {
+            _ = try await phone.resolveGoals(stale, from: ready, online: true)
+            XCTFail("Accepted an outdated goal")
+        } catch GoalReviewError.changed {}
+        let fresh = try inspect(await phone.snapshot(), incoming: 85)
+        try await driver.step("rejected")
+
+        do {
+            let interrupted = try await phone.resolveGoals(fresh, from: ready, online: true)
+            XCTAssertEqual(interrupted.activity, .offline)
+        } catch AccountError.offline {}
+        let dropped = await network.decisionDropped
+        XCTAssertTrue(dropped)
+        let interrupted = await phone.snapshot()
+        XCTAssertEqual(interrupted.pending, 1)
+        try await driver.step("delivered")
+        let reopened = try open()
+        _ = await reopened.start(online: true)
+        let recovered = await reopened.sync(online: true)
+        try await driver.step("recovered", snapshot(reopened, recovered))
+        let decisions = await network.decisions
+        XCTAssertEqual(decisions, 2, "One stale request and one confirmed decision, with no duplicate on recovery")
+
+        let updated = try XCTUnwrap(recovered.trainingScope)
+        let rules = try ManualGoals.rehearsal(web: 2, iphone: 2, server: 2)
+        try await reopened.perform(in: updated) { tx in
+            try tx.clearGoal(program: program, plan: RecordKey(slot), metric: .weighted,
+                             fixtureWrite("clear", now()).rehearsing(rules))
+        }
+        let cleared = await reopened.sync(online: true)
+        XCTAssertEqual(cleared.activity, .idle)
+        XCTAssertEqual(cleared.pending, 0)
+        try await driver.step("cleared")
+        let final = await reopened.sync(online: true)
+        try await driver.step("complete", snapshot(reopened, final))
+    }
+
     func testBrowserAndSwiftOnFreshSupabase() async throws {
         let driver = try Driver()
         XCTAssertFalse(LiveSync.isEnabled)
@@ -287,6 +424,10 @@ final class IsolatedSupabaseTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         addTeardownBlock { try FileManager.default.removeItem(at: folder) }
+        if ProcessInfo.processInfo.environment["WORKOUT_TEST_GOALS"] == "1" {
+            try await checkGoals(driver, url: folder.appending(path: "goals.sqlite"), vault: vault)
+            return
+        }
         func open() throws -> AccountService {
             let store = try WorkoutStore(url: folder.appending(path: "phone.sqlite"))
             return AccountService(store: store, environment: environment, stamp: { fixtureWrite() })

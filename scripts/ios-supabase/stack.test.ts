@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cliEnvironment, cliVersion, config, inbox, localConnection, localOrigin, repo, withStack } from './stack.ts';
@@ -37,6 +37,7 @@ it('owns only its named stack and removes the temporary project after a client f
     expect(name).toMatch(/^wg-[0-9a-f-]{36}$/);
     expect(await readFile(join(dir, 'migrations/20261227000000_workouts.sql')))
       .toEqual(await readFile(join(repo, 'supabase/schema.sql')));
+    expect(await readdir(join(dir, 'migrations'))).toEqual(['20261227000000_workouts.sql']);
     throw new Error('test interrupted');
   })).rejects.toThrow('test interrupted');
   expect(commands.map(args => args[0])).toEqual(['--version', 'start', 'status', 'stack']);
@@ -46,6 +47,20 @@ it('owns only its named stack and removes the temporary project after a client f
   }
   expect(commands[3]?.[1]).toBe('destroy');
   await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('installs the draft only on a disposable goal stack using the checked-out web and Swift versions', async () => {
+  vi.stubEnv('WORKOUT_SUPABASE_CLI', undefined);
+  vi.stubEnv('WORKOUT_SUPABASE_CACHE', undefined);
+  execute.mockImplementation((_file, args: string[], _options, callback) =>
+    callback(null, { stdout: args[0] === '--version' ? cliVersion : endpoints + '\nANON_KEY="fixture"' }));
+  await withStack(async (_, scratch) => {
+    const dir = join(scratch, 'supabase/migrations');
+    expect((await readdir(dir)).sort()).toEqual(['20261227000000_workouts.sql', '20261227000001_goals.sql']);
+    const migration = await readFile(join(dir, '20261227000001_goals.sql'), 'utf8');
+    expect(migration).toContain("('web', 2), ('iphone', 2)");
+    expect(migration).toContain(await readFile(join(repo, 'src/sync/goal-draft/protocol.sql'), 'utf8'));
+  }, 'goals');
 });
 
 it('redacts CLI errors and cleans up even if startup only partially succeeds', async () => {
