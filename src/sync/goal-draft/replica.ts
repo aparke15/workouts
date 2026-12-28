@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { SpaceChanged, spaceIdentity, withoutSyncMark, type LiftDB, type RecordKind } from '../../db/db';
 import { isValidRecord } from '../../domain/validate';
 import { changedPrograms, MAX_ROUNDS, pendingCount, spaceRecordSet } from '../engine';
-import { mergeAll, readRefused, refusedRecords, replicate, type RemoteRow, type Replicated } from '../replicator';
+import { mergeAll, readRefused, replicate, type RemoteRow, type Replicated } from '../replicator';
 import { combine, ReviewNeeded, sameChoice, version, type Decision, type Plan, type Review } from './choice';
 import type { GoalRemote } from './server';
 
@@ -36,10 +36,14 @@ export async function stagedReviews(d: LiftDB, remote: GoalRemote) {
   });
 }
 
-async function check(d: LiftDB, space: string, destination: string) {
+async function check(d: LiftDB, space: string, destination: string, slots?: ReadonlySet<string>) {
   const shown = await spaceIdentity(d);
   if (space !== shown.id || destination !== shown.token) throw new SpaceChanged();
   if (await d.loadingNow()) throw new Error('finish first load first');
+  // Another pass can mark the same payload refused during a pull or
+  // decision request. Check again inside the cursor/receipt transaction.
+  const refused = await readRefused(d, spaceRecordSet(space).refusedKey);
+  if (refused.some(r => r.kind === 'setPlans' && (!slots || slots.has(r.id)))) throw new Error('review refused plans first');
 }
 
 // The replicator calls stage inside the transaction advancing the cursor.
@@ -70,8 +74,6 @@ export async function sync(d: LiftDB, remote: GoalRemote, settle?: Settle, pullO
   const destination = (await spaceIdentity(d)).token;
   const checkDestination = () => check(d, space, destination);
   await checkDestination();
-  // This prototype deliberately refuses to discard a previously refused plan.
-  if ((await refusedRecords(d)).some(r => r.kind === 'setPlans')) throw new Error('review refused plans first');
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const pages: Replicated<RecordKind> = { changed: [], pushed: 0, refused: 0, pulled: 0 };
     try {
@@ -111,11 +113,7 @@ export async function resolveBatch(d: LiftDB, remote: GoalRemote, choices: (Revi
   if (expected.size !== choices.length || expected.size > 500) throw new Error('invalid goal review');
   const slots = new Set(expected.keys());
   const recheck = async () => {
-    await check(d, space, destination);
-    // A different pass can mark the same payload refused while the
-    // comparison is open or the request is in flight.
-    const refused = await readRefused(d, spaceRecordSet(space).refusedKey);
-    if (refused.some(r => r.kind === 'setPlans' && slots.has(r.id))) throw new Error('review refused plans first');
+    await check(d, space, destination, slots);
     const current = await d.setPlans.bulkGet(choices.map(c => c.local.id));
     for (const [index, row] of current.entries()) {
       if (!row || !equal(withoutSyncMark(row) as Plan, choices[index]!.local)) throw new Error('review changed');
@@ -145,7 +143,7 @@ export async function resolveBatch(d: LiftDB, remote: GoalRemote, choices: (Revi
     await d.setPlans.bulkPut(response.map(row => row.data as Plan));
   });
   if (settle) await d.asSyncRun(async () => {
-    await check(d, space, destination);
+    await check(d, space, destination, slots);
     for (const id of new Set(choices.map(c => c.local.programId))) await settle(id);
   });
 }

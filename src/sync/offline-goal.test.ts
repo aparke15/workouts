@@ -292,6 +292,26 @@ it.each(['before', 'during'])('does not confirm over a plan refused %s the decis
   expect(await db.settings.get(key)).toBeDefined();
 });
 
+it('retains a refused plan and the original cursor when a refusal arrives during a pull', async () => {
+  const { remote, slot, tick } = await fixture();
+  const here = await plan(db, slot);
+  const { refusedKey, cursorKey } = spaceRecordSet(remote.space);
+  const before = await db.settings.get(cursorKey);
+  await peer.setPlans.put(explicit(await plan(peer, slot), choice(85), tick()));
+  expect(await sync(peer, remote)).toBeUndefined();
+  const pull = remote.pull;
+  vi.spyOn(remote, 'pull').mockImplementationOnce(async (...args) => {
+    const page = await pull(...args);
+    expect(page.some(row => row.id === slot)).toBe(true);
+    await db.settings.put({ key: refusedKey, value: JSON.stringify([{ kind: 'setPlans', id: slot, reason: 'invalid' }]) });
+    return page;
+  });
+  await expect(sync(db, remote, regenerate, true)).rejects.toThrow('refused');
+  expect(await plan(db, slot)).toEqual(here);
+  expect(await db.settings.get(cursorKey)).toEqual(before);
+  expect(await db.settings.get(refusedKey)).toBeDefined();
+});
+
 it('a plan-only change propagates through later weeks but leaves frozen goals alone', async () => {
   const { ex, tick, remote } = await fixture();
   const frozen = ex + ':w1:s1';
