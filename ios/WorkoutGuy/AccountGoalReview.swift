@@ -13,10 +13,23 @@ struct AccountGoalReview: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            VStack(spacing: 0) {
                 if let conflict {
                     GoalReviewForm(conflict: conflict, source: .account(waiting: account.snapshot.pending),
                                    busy: busy) { account.resolveGoals($0) }
+                }
+                if busy {
+                    ProgressView("Syncing…").padding().frame(maxWidth: .infinity).background(.themeBase)
+                } else if let conflict, conflict.blocked != nil {
+                    Button("Check again") { account.checkGoals() }
+                        .buttonStyle(WorkoutButtonStyle(variant: conflict.copyNames.isEmpty ? .primary : .ghost))
+                        .overlay {
+                            if !conflict.copyNames.isEmpty {
+                                RoundedRectangle(cornerRadius: 12).strokeBorder(.themeInk)
+                            }
+                        }
+                        .padding().frame(maxWidth: .infinity).background(.themeBase)
+                        .accessibilityIdentifier("account.goals.checkAgain")
                 }
             }
             .navigationTitle("Review goals")
@@ -32,16 +45,6 @@ struct AccountGoalReview: View {
                     }
                     .disabled(busy)
                     .accessibilityIdentifier("account.goals.close")
-                }
-            }
-            .safeAreaInset(edge: .bottom) {
-                if busy {
-                    ProgressView("Syncing…").padding().frame(maxWidth: .infinity).background(.themeBase)
-                } else if conflict?.blocked != nil {
-                    Button("Check again") { account.checkGoals() }
-                        .buttonStyle(WorkoutButtonStyle(variant: conflict?.copyNames.isEmpty == false ? .secondary : .primary))
-                        .padding().frame(maxWidth: .infinity).background(.themeBase)
-                        .accessibilityIdentifier("account.goals.checkAgain")
                 }
             }
         }
