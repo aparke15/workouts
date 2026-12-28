@@ -226,6 +226,10 @@ final class AccountSyncTests: XCTestCase {
         }
         chooseAccountGoals(confirm)
         XCTAssertTrue(confirm.isEnabled)
+        let cancel = app.buttons["account.goals.close"]
+        XCTAssertEqual(cancel.label, "Cancel")
+        XCTAssertGreaterThanOrEqual(cancel.frame.height, 44 - 0.001)
+        XCTAssertGreaterThanOrEqual(cancel.frame.width, 44 - 0.001)
         tap("account.goals.close")
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 6))
         XCTAssertTrue(review.waitForExistence(timeout: 6))

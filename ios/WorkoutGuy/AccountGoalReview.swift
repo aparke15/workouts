@@ -36,15 +36,29 @@ struct AccountGoalReview: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: {
-                        if conflict?.blocked != nil {
-                            Label("Close", systemImage: "xmark")
-                                .labelStyle(.iconOnly)
-                                .frame(minWidth: 44, minHeight: 44)
-                        } else { Text("Cancel") }
+                    if conflict?.isOrdinary == true {
+                        HStack {
+                            Button { dismiss() } label: {
+                                Label("Cancel", systemImage: "xmark")
+                                    .labelStyle(.iconOnly)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(busy)
+                            .accessibilityIdentifier("account.goals.close")
+                        }
+                    } else {
+                        Button { dismiss() } label: {
+                            if conflict?.blocked != nil {
+                                Label("Close", systemImage: "xmark")
+                                    .labelStyle(.iconOnly)
+                                    .frame(minWidth: 44, minHeight: 44)
+                            } else { Text("Cancel") }
+                        }
+                        .disabled(busy)
+                        .accessibilityIdentifier("account.goals.close")
                     }
-                    .disabled(busy)
-                    .accessibilityIdentifier("account.goals.close")
                 }
             }
         }
