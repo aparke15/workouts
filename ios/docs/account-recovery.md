@@ -220,6 +220,37 @@ swift test --package-path ios/WorkoutKit --filter 'GoalReview|testRestoredGoal'
 ios/scripts/verify.sh -only-testing:WorkoutGuyUITests/AccountSyncTests
 ```
 
+### Keeping both copies
+
+During a blocked first sync, an owner who can publish the whole program
+can keep both versions. The app previews the same dated names as the web
+flow in #223. If a day or exercise moved between programs, the review
+includes each affected program, following chains of moves. A new local
+write, an incoming change, a different destination, reopening the database
+or a change to the previewed date requires a fresh comparison.
+
+[KeepBothCopies.swift](../WorkoutKit/Sources/WorkoutStore/KeepBothCopies.swift)
+copies the device history under new IDs, checks for existing and staged
+references and installs the account's version in one SQLite transaction.
+A failure leaves the review and both histories intact. The account's
+lineup takes precedence. The copy has no active or queued state of its own.
+[DeviceWorkout.swift](../WorkoutKit/Sources/WorkoutStore/DeviceWorkout.swift)
+moves a running session and its local references, including the last-set
+Undo, to the copy. A retry after a committed save sends the pending records
+without making another program. The copy's program row goes up last.
+
+The workout history retains both records. Calendar and Progress count
+shared training once using the [web copy ID convention](../../src/domain/deviceCopy.ts).
+An independently entered log on the same plan inherits the account winner's
+origin for that purpose. An overlong ID that cannot retain its origin gets
+a fresh ID, just as it does on web. Such records cannot be deduplicated by
+ID. Review and copying never authorize an anonymous file restore or a
+client to write someone else's program.
+
+For the separate manual-edit time and unknown-time review, see the
+[isolated goal experiment](../../src/sync/goal-draft/README.md). The normal
+account transport continues to use the existing protocol.
+
 ### Offline Files goal review
 
 The app handles a thrown `GoalConflict` using its read-only groups and

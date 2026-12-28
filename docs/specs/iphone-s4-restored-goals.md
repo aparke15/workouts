@@ -1,6 +1,14 @@
 # S4 restored goals on desktop web
 
-At deee07c, logging during either space discovery or first pull can replace a newer manual goal on the server. A retry leaves the loss in place. Keep this part of [S4](iphone-transfer-sync.md) blocked for [#120](https://github.com/aparke15/workouts/issues/120) pending a decision on [#109](https://github.com/aparke15/workouts/issues/109) and [#111](https://github.com/aparke15/workouts/issues/111) and verification on both clients.
+At deee07c, logging during either space discovery or first pull could replace a newer manual goal on the server. A retry left the loss in place. This part of [S4](iphone-transfer-sync.md) remains gated for [#120](https://github.com/aparke15/workouts/issues/120) while the compatibility work for [#109](https://github.com/aparke15/workouts/issues/109) and [#111](https://github.com/aparke15/workouts/issues/111) is isolated.
+
+## Compatibility decision and draft
+
+Keep training available. Compare explicit manual choices independently of the generated target. When the choices differ and an older backup or client gives no reliable order, keep both values available for review. Tied edits with different choices also need review. Require updated clients before activating the new protocol. A timestamp on the whole plan is never evidence of an explicit choice.
+
+On the existing protocol the iPhone can now [keep both programs](../../ios/docs/account-recovery.md#keeping-both-copies) when choosing individual goals would mix incompatible histories. Only the owner can confirm that operation during a staged first sync. It does not extend the permissions of a file restore.
+
+The [isolated draft](../../src/sync/goal-draft/README.md) exercises a separate manual timestamp, explicit clears and review under version 2. The test service uses disposable PGlite. No deployed schema, hosted account or live transport participates. Leave live sync disabled while writers, the upgrade policy and recovery on the actual service are outstanding.
 
 ## Web candidate after #144
 
@@ -55,10 +63,10 @@ Cursors below are the committed staged revision and final revision in full-suite
 
 The three failures and progression control log all three week 1 sets at 45 for twelve. That earns a 5 lb bump. Regeneration updates the base beneath the week 4 override and stamps the entire row at +4 s. The dirty row now beats the +2 s server row under ADR 0006. All three logs survive each failure. Both swap cases log all replacement sets at 35 for ten and advance to week 2 before merge. A blanket preference for server plans risks losing the earned bump and the second swap's goals because settlement preserves frozen weeks. Deferring all regeneration would also leave the first swap without sets to log.
 
-## Proposed contract for review
+## Historical proposal and rollout questions
 
 - Track the last explicit choice per slot independently of generated values, including an explicit clear. Preserve that history through backup, restore and regeneration. A generated timestamp alone conveys no manual intent. In these ordered examples 80 supersedes 60 or absence, and a subsequent deliberate clear wins under the proposed rule.
 - Keep structural regeneration and logging available together (ADR 0002). Merge structure, logs, deletions and manual decisions before recomputing open goals. Preserve the goals actually trained against in frozen weeks, including replacement slots. Settle and clear loading atomically before uploading (ADR 0006). Cover discovery from the start of restore, since a loading marker can arrive too late.
 - Where intent cannot be determined, retain both versions for resolution and prevent destructive upload. Keep the affected flow gated until web and iPhone agree on these cases, retry and recovery.
 
-Open decisions include how to order concurrent choices, ties and skewed clocks, whether clearing an unseen newer choice requires confirmation, and how a late manual edit should affect frozen history. Decide how propagated edits, undo and reused or deleted slots carry intent. Choose whether restored programs need temporary write restrictions or an online reconciliation step, including an offline recovery path. ADR 0009 keeps the existing protocol and v1 files for initial rollout. Any separate intent timestamp or clear marker needs a compatibility decision, legacy fallback and mixed-version round-trip tests before adoption.
+The draft keeps generated data and manual edits separate, treats an explicit clear as an edit and holds unknown or tied choices for review. Rollout still requires a policy for clock skew and offline clients returning with unsent edits. ADR 0009 keeps the existing protocol and v1 files for initial rollout. Verify compatible writers, backup round trips, mixed versions and recovery before adopting a new protocol.

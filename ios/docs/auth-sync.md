@@ -180,13 +180,16 @@ operation (S4).
     doesn't refuse them.
   - `resolveGoals` throws only when nothing was saved. If the connection
     drops after the load settled, the review is gone and the push waits.
-  - A blocked review has no choices. It says what differs, that nothing was
-    replaced, and that signing out deletes unsent changes. Different Sides
-    can be matched in the exercise's settings here or on another device,
-    then "Check again" compares once more. A difference nobody can match,
-    such as two versions of one logged set, has no way out in the app yet
-    except signing out and discarding. Web now offers to keep both copies
-    (#223). Native recovery must also preserve both before live use.
+  - If the programs or their histories are incompatible, the owner can
+    choose **Keep both copies and sync**. The review names each dated
+    device copy before writing anything. The account keeps its program
+    and lineup. The iPhone's goals, sets, notes and current workout move
+    together into a separate program. Shared training counts once in
+    Calendar and Progress. See [copy recovery](account-recovery.md#keeping-both-copies).
+  - Closing the sheet leaves sync paused. A client or a person without
+    permission to write the whole program cannot create a copy here.
+    Matching per-side settings and checking again can allow a regular
+    choice. Signing out and discarding still deletes unsent changes.
 - **Refused edits.** A permission error (42501, HTTP 403) never ends the
   session. The phone checks its membership again, marks only the row the
   server won't take as refused and sends the rest. A client isn't offered
@@ -267,10 +270,12 @@ decides whether the account may use it.
 
 Work needed before opening the gate:
 
-1. **Goals that review can't settle.** The iPhone can read existing device
-   copies. It still needs a way to keep both programs from a blocked
-   review (#223). A goal regenerated outside a first load can still
-   replace one set by hand on another device (#109, #111).
+1. **Manual goals across devices.** Keep Both covers a blocked first
+   load (#223). The deployed protocol can still let automatic progression
+   replace a manual edit on another device (#109, #111). The
+   [compatibility experiment](../../src/sync/goal-draft/README.md) requires
+   updated web, iPhone and service writers. Its separate clock and review
+   protocol run only against synthetic test data.
 2. **Leaving and deleting.** Coaching runs through the session, but a
    signed-in person can't leave a trainer or delete a client's space on
    iPhone until the server contract in
