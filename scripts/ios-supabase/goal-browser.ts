@@ -25,6 +25,21 @@ try {
     await phone.evaluate(({ space, slot }) => window.goalPeer.snapshot(space, slot), { space: goals.space, slot: goals.slot });
     await goals.legacy();
     await phone.evaluate(slot => window.goalPeer.clear(slot), goals.slot);
+    // Simulate an incompatible service only in the desktop stand-in.
+    // The native-stack scenario never replaces a PostgREST answer.
+    const requests: string[] = [];
+    const endpoint = stack.api + '/rest/v1/**';
+    await web.route(endpoint, async route => {
+      const path = new URL(route.request().url()).pathname;
+      requests.push(path);
+      if (path === '/rest/v1/rpc/goal_protocol') {
+        return route.fulfill({ json: { web: 2, iphone: 1, server: 2 } });
+      }
+      return route.abort();
+    });
+    await web.evaluate(({ space, slot }) => window.goalPeer.paused(space, slot), { space: goals.space, slot: goals.slot });
+    check(requests.length === 1 && requests[0] === '/rest/v1/rpc/goal_protocol', 'Read or write before compatibility');
+    await web.unroute(endpoint);
     await goals.reviewClear();
     await goals.compare(null);
     await goals.keepBoth(page => signIn(page, 'owner@example.invalid', code));

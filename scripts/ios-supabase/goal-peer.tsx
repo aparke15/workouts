@@ -105,6 +105,16 @@ const peer = {
     await db.setPlans.put(plan);
     check(await unsyncedCount() > 0);
   },
+  async paused(space: string, slot: string) {
+    const pending = await db.setPlans.get(slot);
+    const cursor = await getSetting(cursorKey(space));
+    check(pending?.override?.weight === 95 && await unsyncedCount() === 1 && cursor);
+    await syncNow();
+    const status = getSyncStatus();
+    check(status.phase === 'error' && !status.goalReview && status.message.includes('update Workout Guy'));
+    check(await getSetting(cursorKey(space)) === cursor && same(pending, await db.setPlans.get(slot)));
+    check(await unsyncedCount() === 1);
+  },
   async review(slot: string) {
     await sync(true);
     const pair = getSyncStatus().goalReview?.conflict.groups[0]?.sets[0];
