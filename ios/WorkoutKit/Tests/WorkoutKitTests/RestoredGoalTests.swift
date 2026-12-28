@@ -626,6 +626,60 @@ extension WorkoutStoreTests {
         XCTAssertEqual(fresh.filter { $0.id.isDeviceCopy }.count, 1)
     }
 
+    func testRestoredGoalCopyFollowsMovedRecordsAcrossProgramsAndRejectsStagedCollisions() async throws {
+        let run = try await trainedWeek(file: false)
+        let source = try await run.store.command(in: run.space) { tx -> String in
+            let program = try XCTUnwrap(tx.historyRows(.programs).first?["id"].text)
+            // The next two programs have no conflicting goals themselves.
+            // Moving A's day into B, then B's day into C, puts both at risk.
+            for id in ["side-b", "side-c"] { try tx.insert(.programs, block(id)) }
+            try tx.write(.days, day("moved-a", program))
+            try tx.write(.days, day("moved-b", "side-b"))
+            try tx.db.execute("DELETE FROM staged WHERE kind = 'days'")
+            let moved = [day("moved-a", "side-b"), day("moved-b", "side-c")]
+            for (index, row) in moved.enumerated() {
+                try tx.stage(.days, payload: String(decoding: row.jsonData(), as: UTF8.self), revision: Int64(200 + index))
+            }
+            return program
+        }
+        let blocked = try await run.conflict(nil)
+        XCTAssertEqual(blocked.copyNames.count, 3)
+        XCTAssertTrue(blocked.copyNames.contains { $0.hasPrefix("side-c (device copy ") })
+        let original = try await run.snapshot()
+        let staged = try XCTUnwrap(original["staged"].elements)
+        let first = try XCTUnwrap([source, "side-b", "side-c"].sorted().first)
+        let orphan = day("outsider", "devcopy-fixed-" + first)
+        try await run.store.command(in: run.space) { tx in
+            try tx.stage(.days, payload: String(decoding: orphan.jsonData(), as: UTF8.self), revision: 203)
+        }
+        let changed = try await run.conflict(nil)
+        let keep = try XCTUnwrap(changed.keepBothCopies())
+        let before = try await run.snapshot()
+        XCTAssertEqual(before["staged"].elements?.count, staged.count + 1)
+        do {
+            try await run.sync(stamp("fixed", decisionTime), resolution: keep)
+            XCTFail("a staged orphan would attach to the new program")
+        } catch ProgramFileError.collision {}
+        let after = try await run.snapshot()
+        XCTAssertEqual(after, before)
+        let pushes = await run.server.pushes
+        XCTAssertEqual(pushes, 0)
+        let ids = try Draws((0..<400).map { .string("fresh\($0)") })
+        try await run.sync(TrainingWrite(at: decisionTime, ids: ids), resolution: keep)
+        try await run.store.command(in: run.space) { tx in
+            let copies = try tx.historyRows(.programs).filter { $0.id.isDeviceCopy }
+            XCTAssertEqual(copies.count, 3)
+            let days = try tx.historyRows(.days)
+            for (key, owner) in [("moved-a", source), ("moved-b", "side-b")] {
+                let child = try XCTUnwrap(days.first { $0.id.isDeviceCopy && $0["name"] == "A" &&
+                    $0["id"].text?.hasSuffix("-" + key) == true })
+                XCTAssertTrue(child["programId"].text?.hasSuffix("-" + owner) == true)
+            }
+            XCTAssertEqual(days.first { $0["id"] == "moved-a" }?["programId"], "side-b")
+            XCTAssertEqual(days.first { $0["id"] == "moved-b" }?["programId"], "side-c")
+        }
+    }
+
     func testRestoredGoalStaleAndIncompatibleReviewNeverAuthorizesMerge() async throws {
         let run = try await trainedWeek(file: false)
         let first = try await run.conflict(nil)
