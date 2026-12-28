@@ -107,7 +107,11 @@ export function GoalReview({ review, source, busy, onCancel, onConfirm }: {
         </Button>
       )}
       {review.blocked && review.copies.length > 0 && (
-        <Button variant="primary" size="lg" disabled={busy} onClick={() => onConfirm('copy')}>
+        <Button variant="primary" size="lg" disabled={busy} onClick={() => {
+          if (window.confirm('keep both copies and sync? the original programs will use the server’s version. this device’s goals, sets, workouts and notes will sync as separate copies.')) {
+            onConfirm('copy');
+          }
+        }}>
           keep both copies and sync
         </Button>
       )}

@@ -71,7 +71,17 @@ export async function prepareGoals(web: Page, other: Page, stack: LocalStack) {
       await fresh.getByRole('button', { name: 'review goals', exact: true }).click();
       const sheet = fresh.getByRole('dialog', { name: 'review goals' });
       check(await sheet.getByRole('radio').count() === 0, 'Unsafe goal choices on a changed exercise');
-      await sheet.getByRole('button', { name: 'keep both copies and sync' }).click();
+      const copy = sheet.getByRole('button', { name: 'keep both copies and sync' });
+      let cancelled = false;
+      fresh.once('dialog', dialog => {
+        cancelled = dialog.type() === 'confirm' && dialog.message().includes('keep both copies and sync?');
+        void dialog.dismiss();
+      });
+      await copy.click();
+      check(cancelled && await copy.isVisible(), 'Keep Both needs a separate decision before syncing');
+      check(isDeepStrictEqual(before, await compare(null)), 'Cancelling Keep Both changed the original or created a copy');
+      fresh.once('dialog', dialog => void dialog.accept());
+      await copy.click();
       await fresh.locator('main[data-phase="idle"]').waitFor({ state: 'attached' });
       const restored = await fresh.evaluate(({ space, slot }) => window.goalPeer.snapshot(space, slot, true), target);
       copied = true;

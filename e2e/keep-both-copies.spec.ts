@@ -103,7 +103,18 @@ test('a stuck first load: keep both copies, and sync carries on, here and on ano
     await review.getByRole('button', { name: 'cancel' }).click({ timeout: 2_000 });
   });
   await page.getByRole('button', { name: 'sync now' }).click();
-  await inReview(() => review.getByRole('button', { name: 'keep both copies and sync' }).click({ timeout: 2_000 }));
+  const keepBoth = () => review.getByRole('button', { name: 'keep both copies and sync' }).click({ timeout: 2_000 });
+  let question = '';
+  page.once('dialog', dialog => {
+    question = dialog.message();
+    void dialog.dismiss();
+  });
+  await inReview(keepBoth);
+  expect(question).toContain('keep both copies and sync?');
+  await expect(review).toContainText('device copy');
+  await expect(review.getByRole('button', { name: 'keep both copies and sync' })).toBeEnabled();
+  page.once('dialog', dialog => void dialog.accept());
+  await inReview(keepBoth);
 
   await expect(page.getByText('up to date')).toBeVisible();
   await expect(page.getByText('nothing waiting')).toBeVisible();

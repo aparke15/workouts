@@ -330,6 +330,16 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(copy.frame.height, 44 - 0.01)
         XCTAssertLessThanOrEqual(copy.frame.maxY, check.frame.minY + 0.01)
         copy.tap()
+        let question = app.alerts["Keep both copies and sync?"]
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        question.buttons["Cancel"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(copy.isHittable)
+        XCTAssertEqual(name.label, expected)
+        XCTAssertTrue(check.isEnabled)
+        copy.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        question.buttons["Create Copies and Sync"].tap()
         XCTAssertTrue(copy.waitForNonExistence(timeout: 10))
         let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
         XCTAssertTrue(status.wait(for: \.label, toEqual: "Sync: synced", timeout: 12), status.label)
