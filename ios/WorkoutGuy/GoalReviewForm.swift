@@ -49,6 +49,19 @@ struct GoalReviewForm: View {
     @AccessibilityFocusState private var focused: Bool
 
     var body: some View {
+        Group {
+            if case .account(let waiting) = source, let block = conflict.blocked {
+                blockedAccount(block, waiting: waiting)
+            } else {
+                comparison
+            }
+        }
+        .disabled(busy)
+        .onAppear { focused = true }
+        .onChange(of: conflict) { choices = [:] }
+    }
+
+    private var comparison: some View {
         ThemedForm {
             Section {
                 Text("Goals differ for a week you trained.")
@@ -61,7 +74,7 @@ struct GoalReviewForm: View {
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(message)
                         .accessibilityIdentifier("\(source.id).blocked")
-                    blockedHelp(block)
+                    Text("Nothing was restored. Cancel to return to Backups.")
                 } else {
                     switch source {
                     case .backup(let includesAccount):
@@ -80,11 +93,7 @@ struct GoalReviewForm: View {
                     option(.local, group, index)
                     option(.incoming, group, index)
                 } header: {
-                    Text("\(group.programName) · \(group.exerciseName) · Week \(group.week)\n\(group.locationText)")
-                        .textCase(nil).font(.headline).foregroundStyle(.themeInk)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("\(source.id).\(index).header")
-                        .accessibilityAddTraits(.isHeader)
+                    heading(group, index)
                 }
             }
             // After the comparison, so it's on screen when the review opens.
@@ -97,9 +106,6 @@ struct GoalReviewForm: View {
                 }
             }
         }
-        .disabled(busy)
-        .onAppear { focused = true }
-        .onChange(of: conflict) { choices = [:] }
         .safeAreaInset(edge: .bottom) {
             if conflict.blocked == nil && !busy {
                 let decision = conflict.resolution(choices)
@@ -118,36 +124,73 @@ struct GoalReviewForm: View {
         }
     }
 
-    @ViewBuilder private func blockedHelp(_ block: GoalConflict.Block) -> some View {
-        switch source {
-        case .backup:
-            Text("Nothing was restored. Cancel to return to Backups.")
-        case .account(let waiting):
-            Text("Nothing was replaced on this iPhone or in your account.")
-            switch block {
-            case .ownership: EmptyView()
-            case .perSide:
-                Text("To continue, make Sides match in the exercise’s settings here or on another device. Then check again.")
-            case .incompatible:
-                Text("If you know what differs, such as a removed day or a different unit, make both versions match here or on another device. Then check again.")
-            }
-            if let decision = conflict.keepBothCopies() {
-                Text("Or save this iPhone’s goals, sets, workouts and notes in separate programs. Your account keeps the originals.")
-                ForEach(conflict.copyNames.indices, id: \.self) { index in
-                    Text(conflict.copyNames[index])
-                        .font(.headline)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("account.goals.copy.\(index)")
+    private func heading(_ group: GoalConflict.Group, _ index: Int) -> some View {
+        Text("\(group.programName) · \(group.exerciseName) · Week \(group.week)\n\(group.locationText)")
+            .textCase(nil).font(.headline).foregroundStyle(.themeInk)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("\(source.id).\(index).header")
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    // Keep the copy names, consequences and action together as text sizes increase.
+    private func blockedAccount(_ block: GoalConflict.Block, waiting: Int) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(block.message(source))
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($focused)
+                    .accessibilityIdentifier("account.goals.blocked")
+                switch block {
+                case .ownership: EmptyView()
+                case .perSide:
+                    Text("To compare goals, make Sides match in the exercise settings here or on another device. Then check again.")
+                case .incompatible:
+                    Text("If a day, exercise or unit changed, make both versions match and check again.")
                 }
-                Text("Training in both copies counts once in Calendar and Progress.")
-                Button("Keep both copies and sync") { confirm(decision) }
-                    .buttonStyle(WorkoutButtonStyle(variant: .primary))
-                    .accessibilityIdentifier("account.goals.keepBoth")
+                if let decision = conflict.keepBothCopies() {
+                    WorkoutCard {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Keep both versions").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                            Text("Your account keeps the originals. This iPhone’s goals, sets, workouts and notes sync as separate programs.")
+                            ForEach(conflict.copyNames.indices, id: \.self) { index in
+                                Text(conflict.copyNames[index])
+                                    .font(.headline)
+                                    .accessibilityIdentifier("account.goals.copy.\(index)")
+                            }
+                            Text("Calendar and Progress count shared training once.")
+                            Button("Keep both copies and sync") { confirm(decision) }
+                                .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                                .accessibilityIdentifier("account.goals.keepBoth")
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(waiting == 1 ? "1 change waiting" : "\(waiting) changes waiting")
+                        .font(.headline)
+                        .accessibilityIdentifier("account.goals.waiting")
+                    Text("Nothing was replaced. You can keep training. Signing out before you sync deletes waiting changes on this iPhone.")
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    ForEach(conflict.groups.indices, id: \.self) { index in
+                        let group = conflict.groups[index]
+                        WorkoutCard {
+                            VStack(alignment: .leading, spacing: 12) {
+                                heading(group, index)
+                                option(.local, group, index)
+                                option(.incoming, group, index)
+                            }
+                        }
+                    }
+                }
             }
-            Text("You can keep training. Changes wait on this iPhone until this is settled. Signing out before then deletes them.")
-            Text(waiting == 1 ? "1 change waiting" : "\(waiting) changes waiting")
-                .accessibilityIdentifier("account.goals.waiting")
+            .padding()
+            .frame(maxWidth: 560, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
+        .background(.themeBase)
     }
 
     private func option(_ side: GoalSide, _ group: GoalConflict.Group, _ index: Int) -> some View {

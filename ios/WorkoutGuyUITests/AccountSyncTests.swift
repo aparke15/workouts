@@ -197,6 +197,7 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(message.waitForExistence(timeout: 6))
         XCTAssertTrue(message.label.contains("Per-side settings differ"), message.label)
         see("make Sides match")
+        XCTAssertEqual(app.buttons["account.goals.close"].label, "Close")
         XCTAssertTrue(app.buttons["account.goals.keepBoth"].exists)
         XCTAssertFalse(app.buttons["account.goals.confirm"].exists)
         XCTAssertFalse(app.buttons["account.goals.0.local"].exists)
@@ -217,10 +218,13 @@ final class AccountSyncTests: XCTestCase {
         let expected = name.label
         XCTAssertTrue(expected.contains(" (device copy "), expected)
         let copy = app.buttons["account.goals.keepBoth"]
-        for _ in 0..<4 where !copy.isHittable || copy.frame.maxY > app.buttons["account.goals.checkAgain"].frame.minY {
+        let check = app.buttons["account.goals.checkAgain"]
+        for _ in 0..<4 where !copy.isHittable || copy.frame.maxY > check.frame.minY {
             app.swipeUp(velocity: .slow)
         }
         XCTAssertTrue(copy.isHittable)
+        XCTAssertGreaterThanOrEqual(copy.frame.height, 44 - 0.01)
+        XCTAssertLessThanOrEqual(copy.frame.maxY, check.frame.minY + 0.01)
         copy.tap()
         XCTAssertTrue(copy.waitForNonExistence(timeout: 10))
         let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
