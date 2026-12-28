@@ -24,6 +24,7 @@ extension RecordSet {
 /// The package boundary keeps this unavailable to the offline app.
 package struct Replicator: Sendable {
     private let store: WorkoutStore
+    private let manualGoals: ManualGoals?
     private let dispatch: @Sendable (
         Data, ReplicationPass, isolated WorkoutStore, FirstLoad?
     ) async throws -> Data
@@ -31,8 +32,9 @@ package struct Replicator: Sendable {
     private let recheck: @Sendable (ReplicationPass, isolated WorkoutStore) async throws -> Void
     private static let pushLimit = 400, pullLimit = 1_000
 
-    package init(store: WorkoutStore, transport: any SyncTransport) {
+    package init(store: WorkoutStore, transport: any SyncTransport, manualGoals: ManualGoals? = nil) {
         self.store = store
+        self.manualGoals = manualGoals
         self.dispatch = { bytes, pass, writer, loading in
             try writer.replicationCommand(pass, loading: loading) { _ in }
             return try await transport.send(bytes, in: pass.space, set: pass.set)
@@ -42,6 +44,7 @@ package struct Replicator: Sendable {
 
     init(store: WorkoutStore, lifecycle: SyncLifecycle) {
         self.store = store
+        self.manualGoals = nil
         self.dispatch = { bytes, pass, writer, loading in
             let response = try await lifecycle.send(.records(pass.set, bytes), pass, writer, loading: loading)
             guard case .records(let data) = response else { throw ReplicationError.invalidResponse }
@@ -182,7 +185,9 @@ package struct Replicator: Sendable {
                 return try (rows, tx.cursor(pass.set))
             }
             guard !sent.isEmpty else { continue }
-            let request: RecordValue = ["rpc": .string(pass.set.rpc), "rows": .array(sent.map { $0.request(kind) })]
+            var fields: RecordValue.Fields = ["rpc": .string(pass.set.rpc), "rows": .array(sent.map { $0.request(kind) })]
+            if manualGoals != nil, pass.set == .space { fields["version"] = 2 }
+            let request = RecordValue.object(fields)
             let reply: [RecordValue]
             do {
                 reply = try await send(request, pass, writer, limit: sent.count)
@@ -201,6 +206,21 @@ package struct Replicator: Sendable {
                 reply = [["kind": .string(kind.rawValue), "id": sent[0].data["id"], "rev": 0,
                           "refused": "not allowed for this role"]]
             }
+            if let comparison = reply.first(where: { $0["review"] != .null }) {
+                guard let manualGoals, kind == .setPlans, reply.count == 1, comparison["kind"] == "setPlans",
+                      let rev = comparison["review"]["rev"].int, rev > 0,
+                      comparison["id"] == comparison["review"]["remote"]["id"],
+                      let item = sent.first(where: { $0.data == comparison["review"]["local"] })
+                else { throw ReplicationError.invalidResponse }
+                let review = try writer.replicationCommand(pass) { tx in
+                    guard try tx.cursor(pass.set) == cursor,
+                          try tx.record(.setPlans, key: item.data.id)?.pending == item.pending
+                    else { throw ManualGoals.Failure.changed }
+                    return try tx.manualReview(manualGoals, remote: comparison["review"]["remote"], revision: Int64(rev))
+                }
+                guard review.local == item.data else { throw ManualGoals.Failure.changed }
+                throw review
+            }
             let decisions = try PushReply(reply, kind: kind, sent: sent)
             let changes = try writer.replicationCommand(pass) { tx in
                 guard try tx.cursor(pass.set) == cursor else { throw ReplicationError.staleCursor }
@@ -213,6 +233,7 @@ package struct Replicator: Sendable {
                           try RecordValue(json: Data(current.payload.utf8)) == item.data else { continue }
                     if let winner = decisions.winners[id] {
                         try tx.acceptRemote(kind, data: winner, replacing: current)
+                        if manualGoals != nil, kind == .setPlans { try tx.scheduleGoalChange(winner) }
                         changed.append(.init(kind: kind, data: winner))
                     } else {
                         try tx.settle(kind, key: id, pending: item.pending, refused: decisions.refused[id])
@@ -264,20 +285,32 @@ package struct Replicator: Sendable {
             ]
             let rows = try await send(request, pass, writer, limit: Self.pullLimit, loading: first)
             let page = try PullPage(rows, start: start)
-            let changes = try writer.replicationCommand(pass, loading: first) { tx in
+            let (changes, confirmations) = try writer.replicationCommand(pass, loading: first) { tx in
                 guard try tx.cursor(set) == previous else { throw ReplicationError.staleCursor }
-                let changes = try page.apply(tx, catchUp: start.catchUp, loading: first)
+                let changes = try page.apply(tx, catchUp: start.catchUp, loading: first, manualGoals: manualGoals)
+                var confirmations = [ManualChoice]()
                 if previous != page.cursor {
                     try tx.setCursor(set, revision: page.cursor.revision, knownKinds: kinds, catchUp: page.cursor.catchUp)
                 }
                 if rows.isEmpty, let settlement {
+                    var held = [RecordKey: GoalSide]()
+                    var pending = [(RecordValue, Int64, GoalSide)]()
                     if first?.staged == true {
-                        let incoming = try tx.reconcileStagedGoals(
+                        let decisions = try tx.reconcileStagedGoals(
                             writable: settlement.mayWritePlans && !settlement.client,
-                            mayCopy: settlement.mayCopy,
+                            mayCopy: settlement.mayCopy, manualGoals: manualGoals,
                             resolution: settlement.resolution, stamp: settlement.stamp)
+                        held = decisions.held
                         try tx.mergeStaged { kind, data in
-                            if kind == .setPlans, incoming.contains(data.id) {
+                            let preferred = kind == .setPlans && decisions.incoming.contains(data.id)
+                            if kind == .setPlans, let manualGoals {
+                                let revision = try tx.stagedPlanRevision(data.id)
+                                let side = held[data.id]
+                                if let side { pending.append((data, revision, side)) }
+                                if try tx.mergeManualPlan(manualGoals, remote: data, revision: revision,
+                                                          preferred: preferred, holding: side != nil) != nil { return }
+                            }
+                            if preferred {
                                 try tx.acceptRemote(kind, data: data, replacing: tx.record(kind, key: data.id))
                             } else {
                                 _ = try PullPage.merge(tx, kind, data)
@@ -285,10 +318,20 @@ package struct Replicator: Sendable {
                         }
                     }
                     try tx.settlePull(mayWritePlans: settlement.mayWritePlans, stamp: settlement.stamp)
-                    if first?.staged == true { try tx.verifyGoals(settlement.resolution) }
+                    if first?.staged == true {
+                        try tx.verifyGoals(settlement.resolution, held: held)
+                        guard pending.count == held.count, pending.count <= 500 else { throw GoalReviewError.changed }
+                        if let manualGoals {
+                            for (remote, revision, side) in pending {
+                                let review = try tx.manualReview(manualGoals, remote: remote, revision: revision)
+                                confirmations.append(ManualChoice(review: review, side: side))
+                            }
+                        }
+                    }
                 }
-                return changes
+                return (changes, confirmations)
             }
+            if !confirmations.isEmpty { try await confirmManual(confirmations, pass, writer) }
             if settlement == nil {
                 result.pulled += changes.count
                 result.changed += changes
@@ -297,6 +340,53 @@ package struct Replicator: Sendable {
             if rows.isEmpty { return }
             saved = page.cursor
             cursor = page.cursor
+        }
+    }
+}
+
+extension Replicator {
+    package struct ManualChoice: Sendable {
+        package let review: ManualGoalReview
+        package let side: GoalSide
+
+        package init(review: ManualGoalReview, side: GoalSide) {
+            self.review = review
+            self.side = side
+        }
+    }
+
+    /// Ordinary conflicts can also reappear after a lost first-load reply.
+    /// A review is private to the store and the current owner and generation.
+    package func confirmManual(_ choices: [ManualChoice], in space: ShownSpace) async throws {
+        try await store.withReplication(in: space, set: .space) { writer, pass in
+            try await confirmManual(choices, pass, writer)
+        }
+    }
+
+    private func confirmManual(_ choices: [ManualChoice], _ pass: ReplicationPass,
+                               _ writer: isolated WorkoutStore) async throws {
+        guard let manualGoals, pass.set == .space, !choices.isEmpty, choices.count <= 500,
+              Set(choices.map { $0.review.local.id }).count == choices.count
+        else { throw ManualGoals.Failure.changed }
+        try writer.replicationCommand(pass) { tx in
+            for choice in choices { try tx.checkManualReview(choice.review) }
+        }
+        let rows = choices.map { Sent(data: $0.review.local, pending: 0).request(.setPlans) }
+        let request: RecordValue = [
+            "rpc": "push_records", "rows": .array(rows), "version": 2,
+            "review": .array(choices.map { $0.review.request($0.side) }),
+        ]
+        let reply = try await send(request, pass, writer, limit: rows.count)
+        guard reply.count == rows.count else { throw ReplicationError.invalidResponse }
+        try writer.replicationCommand(pass) { tx in
+            var expected = Dictionary(uniqueKeysWithValues: choices.map { ($0.review.local.id, $0) })
+            for row in reply {
+                guard row["kind"] == "setPlans", row["refused"] == .null, row["review"] == .null,
+                      let rev = row["rev"].int, let data = row.storable(.setPlans),
+                      let choice = expected.removeValue(forKey: data.id) else { throw ReplicationError.invalidResponse }
+                try tx.acceptManualDecision(manualGoals, review: choice.review, side: choice.side,
+                                            data: data, revision: Int64(rev))
+            }
         }
     }
 }

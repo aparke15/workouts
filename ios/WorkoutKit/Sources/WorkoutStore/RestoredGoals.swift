@@ -136,6 +136,7 @@ public struct GoalConflict: Error, Equatable {
         let localSide, incomingSide: PerSide
         package let program, exercise, unit, incomingUnit: RecordValue
         public let week: Int
+        public fileprivate(set) var manualOnly = false
         package fileprivate(set) var sets: [Pair]
 
         public var programName: String { program.text ?? "Unknown program" }
@@ -199,16 +200,17 @@ public struct GoalResolution: Sendable {
     }
 }
 
-struct GoalDecisions {
-    var incoming = Set<RecordKey>()
+package struct GoalDecisions {
+    package var incoming = Set<RecordKey>()
     var retained = Set<RecordKey>()
+    package var held = [RecordKey: GoalSide]()
 }
 
 extension StoreCommand {
     // Called before any incoming logs or structure are visible in records.
     func decideGoals(records: RecordValue, plans: [RecordValue], logs: [RecordValue],
                      saved: [RecordKey: RecordValue], source: UUID, writable: Bool,
-                     mayCopy: Bool = false,
+                     mayCopy: Bool = false, manualGoals: ManualGoals? = nil,
                      resolution: GoalResolution?, stamp: () -> TrainingWrite) throws -> GoalDecisions {
         var decisions = GoalDecisions()
         let selection = try goalSelection(saved, logs: logs)
@@ -216,11 +218,17 @@ extension StoreCommand {
         var weeks = [RecordKey: Int]()
         var progress = [RecordKey: ProgramProgress]()
         var logged = Set<RecordValue>()
-        for row in plans where saved[row.id] != nil {
+        var manual = Set<RecordKey>()
+        var open = Set<RecordKey>()
+        for row in plans where saved[row.id] != nil || manualGoals != nil {
             try Task.checkCancellation()
-            guard let local = try goalRow(.setPlans, row.id), selection.prefers(local, row),
-                  let id = local["programId"].key, let week = local["week"].int else { continue }
-            decisions.incoming.insert(row.id)
+            guard let local = try goalRow(.setPlans, row.id), let id = local["programId"].key,
+                  let week = local["week"].int else { continue }
+            if let manualGoals, try manualGoals.combine(local: local, remote: row, keepLocalRow: false) == .review {
+                manual.insert(row.id)
+            }
+            let preferred = selection.prefers(local, row)
+            guard preferred || manual.contains(row.id) else { continue }
             if weeks[id] == nil {
                 if let program = try record(.programs, key: id), program.deletedAt == nil {
                     let local = try trainingProgram(id).progress
@@ -232,14 +240,22 @@ extension StoreCommand {
                 logged.formUnion(try liveRows(.setLogs, program: id).map(\.weekKey))
             }
             if week < (weeks[id] ?? 1) || logged.contains(local.weekKey) {
+                decisions.incoming.insert(row.id)
                 frozen.append(.init(local: local, incoming: row))
+            } else if manual.contains(row.id) {
+                // Unknown or tied clocks require a choice even in a week
+                // nobody has logged. Keep the generated progression intact.
+                open.insert(row.id)
+                frozen.append(.init(local: local, incoming: row))
+            } else {
+                decisions.incoming.insert(row.id)
             }
         }
         guard !frozen.isEmpty else {
             if resolution != nil { throw GoalReviewError.changed }
             return decisions
         }
-        var review = try reviewTraining(frozen, records, logs, source, writable, progress: progress)
+        var review = try reviewTraining(frozen, records, logs, source, writable, progress: progress, open: open)
         if review.blocked != nil, writable, mayCopy, receiving?.staged == true {
             let write = stamp()
             let versions = try deviceVersions(for: Set(frozen.compactMap { $0.local["programId"].key }),
@@ -253,7 +269,11 @@ extension StoreCommand {
         guard let resolution, !resolution.copying, review.blocked == nil else { throw review }
         guard resolution.review == review, resolution.sides.count == review.groups.count
         else { throw GoalReviewError.changed }
-        for (group, side) in zip(review.groups, resolution.sides) where side == .local {
+        for (group, side) in zip(review.groups, resolution.sides) {
+            for pair in group.sets where manual.contains(pair.local.id) {
+                decisions.held[pair.local.id] = side
+            }
+            guard side == .local, !group.manualOnly else { continue }
             let write = stamp()
             for pair in group.sets {
                 guard let remote = pair.incoming["updatedAt"].number, let local = pair.local["updatedAt"].number,
@@ -267,25 +287,27 @@ extension StoreCommand {
         return decisions
     }
 
-    package func verifyGoals(_ resolution: GoalResolution?) throws {
-        guard let resolution else { return }
+    package func verifyGoals(_ resolution: GoalResolution?, held: [RecordKey: GoalSide] = [:]) throws {
+        guard let resolution, !resolution.copying else { return }
         for (group, side) in zip(resolution.review.groups, resolution.sides) {
             for pair in group.sets {
                 let wanted = side == .local ? pair.local : pair.incoming
+                let original = held[wanted.id] == nil ? wanted : pair.local
                 guard let actual = try goalRow(.setPlans, wanted.id), actual.liveGoalRow,
-                      actual.slot == wanted.slot, actual.generated == wanted.generated, actual.choice == wanted.choice
+                      actual.slot == wanted.slot, group.manualOnly || actual.generated == wanted.generated,
+                      actual.choice == original.choice, held[wanted.id] == nil || actual["overrideAt"] == original["overrideAt"]
                 else { throw GoalReviewError.changed }
             }
         }
     }
 
-    package func reconcileStagedGoals(writable: Bool, mayCopy: Bool = false, resolution: GoalResolution?,
-                                      stamp: () -> TrainingWrite) throws -> Set<RecordKey> {
+    package func reconcileStagedGoals(writable: Bool, mayCopy: Bool = false, manualGoals: ManualGoals? = nil,
+                                      resolution: GoalResolution?, stamp: () -> TrainingWrite) throws -> GoalDecisions {
         guard let source = receiving?.id else { throw ReplicationError.loading }
         let saved = try savedGoals()
-        guard !saved.isEmpty else {
+        guard !saved.isEmpty || manualGoals != nil else {
             if resolution != nil { throw GoalReviewError.changed }
-            return []
+            return GoalDecisions()
         }
         var rows = [RecordKey: [RecordValue]]()
         try mergeStaged { kind, data in
@@ -294,15 +316,16 @@ extension StoreCommand {
         let decisions = try decideGoals(records: .object(rows.mapValues(RecordValue.array)),
                                         plans: rows["setPlans"] ?? [], logs: rows["setLogs"] ?? [],
                                         saved: saved, source: source, writable: writable, mayCopy: mayCopy,
-                                        resolution: resolution, stamp: stamp)
+                                        manualGoals: manualGoals, resolution: resolution, stamp: stamp)
         try db.execute("DELETE FROM restored_goals WHERE owner = ? AND space = ?", space.bindings)
-        return decisions.incoming
+        return decisions
     }
 }
 
 private extension StoreCommand {
     func reviewTraining(_ frozen: [GoalConflict.Pair], _ records: RecordValue, _ logs: [RecordValue],
-                        _ source: UUID, _ writable: Bool, progress: [RecordKey: ProgramProgress]) throws -> GoalConflict {
+                        _ source: UUID, _ writable: Bool, progress: [RecordKey: ProgramProgress],
+                        open: Set<RecordKey>) throws -> GoalConflict {
         // Use the same local projection as TrainingDay, including swap visibility.
         // Index each reviewed day/week once, independently of file and group order.
         var locations = [RecordValue: [RecordKey: GoalConflict.Location]]()
@@ -350,7 +373,7 @@ private extension StoreCommand {
                                 exercise: exercise?["name"] ?? "unknown exercise",
                                 unit: exercise?["progression"]["unit"] ?? .null,
                                 incomingUnit: other?["progression"]["unit"] ?? .null,
-                                week: week, sets: [pair]))
+                                week: week, manualOnly: open.contains(plan.id), sets: [pair]))
             func active(_ ex: RecordValue, _ parent: RecordValue) -> Bool {
                 week >= (ex["activeFromWeek"].int ?? 1) && week <= (parent["weeks"].int ?? 0)
                     && week <= (ex["activeUntilWeek"].int ?? Int.max)

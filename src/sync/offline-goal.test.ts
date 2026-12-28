@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
-import { LiftDB, db, restoredGoalKey, SHOWN_SPACE, withoutSyncMark } from '../db/db';
+import { LiftDB, db, RECORD_KINDS, restoredGoalKey, SHOWN_SPACE, withoutSyncMark } from '../db/db';
 import { createFromTemplate } from '../db/templates';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { logSet, regenerate } from '../db/repo';
@@ -12,7 +12,7 @@ import { TestServer } from './testRemote';
 import { START_TIMEOUT_MS, asUser } from './testServer';
 import { edit, explicit, type Plan } from './goal-draft/choice';
 import { resolve, stagedReviews, sync } from './goal-draft/replica';
-import { confirmFirst, previewFirst } from './goal-draft/first-load';
+import { confirmFirst, previewFirst, previewTraining, finishFirst } from './goal-draft/first-load';
 import { activate, updatedClient } from './goal-draft/server';
 import type { PushRow } from './replicator';
 
@@ -24,10 +24,11 @@ beforeAll(async () => {
 afterAll(async () => { await server.pg.close(); });
 const peer = new LiftDB('goal-probe-peer');
 const check = new LiftDB('goal-probe-observer');
-afterEach(async () => {
+async function resetPhones() {
   vi.restoreAllMocks();
   for (const d of [db, peer, check]) await d.delete();
-});
+}
+afterEach(resetPhones);
 
 const plan = async (d: LiftDB, id: string) => withoutSyncMark((await d.setPlans.get(id))!) as Plan;
 const push = (data: Plan): PushRow<'setPlans'> => ({ kind: 'setPlans', id: data.id, data, updated_at: data.updatedAt });
@@ -559,3 +560,170 @@ it('a lost acknowledgement after the first review neither repeats the edit nor l
   }
   expect(send).toHaveBeenCalledTimes(1);
 });
+
+it('reviews multiple weeks together, preserving the earned goals and the selected manual values', async () => {
+  const { remote, slot, ex, tick, join } = await stagedBackup('staged');
+  const third = ex + ':w3:s1';
+  await db.setPlans.update(third, { override: choice(65), updatedAt: tick() });
+  const review = await previewTraining(db, remote);
+  expect(review.blocked).toBeUndefined();
+  expect(review.groups.map(g => g.week).sort()).toEqual([3, 4]);
+  expect(review.groups.every(g => g.manualOnly)).toBe(true);
+  const send = vi.spyOn(remote, 'decideAll');
+  await expect(finishFirst(db, remote, regenerate, { review, sides: ['local'] })).rejects.toThrow();
+  expect(send).not.toHaveBeenCalled();
+  expect(await db.loadingNow()).toBeDefined();
+  const sides = review.groups.map(g => g.week === 3 ? 'local' as const : 'incoming' as const);
+  expect(await finishFirst(db, remote, regenerate, { review, sides })).toBeUndefined();
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls[0]![1]).toHaveLength(2);
+  expect(await sync(peer, remote)).toBeUndefined();
+  await join(check);
+  for (const phone of [db, peer, check]) {
+    expect(await plan(phone, third)).toMatchObject({ goalWeight: 50, override: choice(65) });
+    expect(await plan(phone, slot)).toMatchObject({ goalWeight: 50, override: choice(80) });
+    expect(await phone.setLogs.count()).toBe(3);
+    expect(await pendingCount(phone)).toBe(0);
+  }
+});
+
+it('rejects the whole decision if another phone changes the last slot while the batch is in flight', async () => {
+  const { remote, slot, ex, tick } = await stagedBackup('offline');
+  const third = ex + ':w3:s1';
+  await db.setPlans.update(third, { override: choice(65), updatedAt: tick() });
+  const review = await previewTraining(db, remote);
+  const before = await plan(peer, third);
+  const send = remote.decideAll;
+  vi.spyOn(remote, 'decideAll').mockImplementationOnce(async (rows, decisions) => {
+    await peer.setPlans.put(explicit(await plan(peer, slot), choice(97), tick()));
+    expect(await sync(peer, remote)).toBeUndefined();
+    return send(rows, decisions);
+  });
+  await expect(finishFirst(db, remote, regenerate, { review, sides: ['local', 'local'] }))
+    .rejects.toThrow('review changed');
+  const stored = await remote.pull(0, 100, ['setPlans']);
+  expect(stored.find(r => r.id === third)?.data).toEqual(before);
+  expect(stored.find(r => r.id === slot)?.data).toMatchObject({ override: choice(97) });
+  db.close();
+  await db.open();
+  expect((await plan(db, third)).override).toEqual(choice(65));
+  expect((await plan(db, slot)).override).toEqual(choice(60));
+  expect(await pendingCount(db)).toBeGreaterThan(0);
+  expect(await sync(db, remote, regenerate)).toBeDefined();
+});
+
+it.each(['local', 'incoming'] as const)('the full review retains trained sets when choosing %s', async side => {
+  const { remote, slot, tick } = await stagedBackup('offline');
+  tick();
+  await logSet(slot, { weight: 60, reps: 5 });
+  const review = await previewTraining(db, remote);
+  expect(review.blocked).toBeUndefined();
+  expect(review.groups).toHaveLength(1);
+  expect(review.groups[0]!.manualOnly).toBeUndefined();
+  tick();
+  expect(await finishFirst(db, remote, regenerate, { review, sides: [side] })).toBeUndefined();
+  expect(await sync(peer, remote)).toBeUndefined();
+  for (const phone of [db, peer]) {
+    expect((await plan(phone, slot)).override).toEqual(choice(side === 'local' ? 60 : 80));
+    expect(await phone.setLogs.count()).toBe(4);
+    expect(await pendingCount(phone)).toBe(0);
+  }
+});
+
+it('rolls the whole load back if settling a trained goal rewrites the reviewed target', async () => {
+  const { remote, slot, tick, send } = await stagedBackup('offline');
+  tick();
+  await logSet(slot, { weight: 60, reps: 5 });
+  const original = await plan(db, slot);
+  const review = await previewTraining(db, remote);
+  const confirm = vi.spyOn(remote, 'decide');
+  tick();
+  await expect(finishFirst(db, remote, async program => {
+    await regenerate(program);
+    await db.setPlans.update(slot, { goalWeight: 101 });
+  }, { review, sides: ['incoming'] })).rejects.toThrow('goals or training changed');
+  expect(confirm).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+  expect(await db.loadingNow()).toBeDefined();
+  expect(await plan(db, slot)).toEqual(original);
+  expect(await db.setLogs.count()).toBe(4);
+  expect((await previewTraining(db, remote)).groups).toEqual(review.groups);
+});
+
+it('an incompatible legacy comparison can keep the whole program and never writes a goal decision', async () => {
+  const { remote, slot, ex, tick, join } = await stagedBackup('offline');
+  await db.exercises.update(ex, { name: 'Changed here', updatedAt: tick() });
+  const review = await previewTraining(db, remote);
+  expect(review.blocked).toBeTruthy();
+  expect(review.copies).toHaveLength(1);
+  const single = vi.spyOn(remote, 'decide'), batch = vi.spyOn(remote, 'decideAll');
+  await expect(finishFirst(db, remote, regenerate, { review, sides: ['local'] })).rejects.toThrow();
+  expect(await db.loadingNow()).toBeDefined();
+  expect(await finishFirst(db, remote, regenerate, { review, sides: 'copy' })).toBeUndefined();
+  expect(single).not.toHaveBeenCalled();
+  expect(batch).not.toHaveBeenCalled();
+  await join(check);
+  for (const phone of [db, check]) {
+    expect(await phone.programs.count()).toBe(2);
+    expect((await plan(phone, slot)).override).toEqual(choice(80));
+    const copy = (await phone.programs.toArray()).find(p => p.name === review.copies[0])!;
+    expect(copy.id).toMatch(/^devcopy-/);
+    const copied = await phone.setPlans.where('programId').equals(copy.id).toArray();
+    expect(copied.find(p => p.week === 4 && p.setNumber === 1)?.override).toEqual(choice(60));
+    expect(await pendingCount(phone)).toBe(0);
+  }
+});
+
+if (process.env.WORKOUT_NATIVE_GOALS === '1') {
+  it('a real SQLite replica and the browser agree on all space records after a goal conflict', async () => {
+    const { runNative } = await import('./goal-draft/native');
+    async function records(phone: LiftDB) {
+      return Object.fromEntries(await Promise.all(RECORD_KINDS.map(async kind =>
+        [kind, (await phone.recordTable(kind).toArray()).map(withoutSyncMark)] as const)));
+    }
+    async function known(clear: boolean) {
+      const input = await fixture();
+      const { remote, ex, slot, tick } = input;
+      await peer.setPlans.put(explicit(await plan(peer, slot), clear ? undefined : choice(80), tick()));
+      expect(await sync(peer, remote)).toBeUndefined();
+      tick();
+      for (const n of [1, 2, 3]) await logSet(ex + ':w1:s' + n, { weight: 45, reps: 12 });
+      return input;
+    }
+    await runNative(['set', 'clear', 'multiple', 'trained-local', 'trained-remote', 'copy', 'push', 'pull'], async mode => {
+      await resetPhones();
+      const { remote, slot, ex, tick, join } = mode === 'set' || mode === 'clear'
+        ? await known(mode === 'clear') : await stagedBackup('offline');
+      if (mode.startsWith('trained-')) {
+        tick();
+        await logSet(slot, { weight: 60, reps: 5 });
+      }
+      if (mode === 'multiple') await db.setPlans.update(ex + ':w3:s1', { override: choice(65), updatedAt: tick() });
+      if (mode === 'copy') await db.exercises.update(ex, { name: 'Changed here', updatedAt: tick() });
+      const confirmations = vi.spyOn(remote, 'decideAll');
+      return {
+        remote,
+        fixture: { slot, at: tick(), records: await records(db) },
+        async verify(snapshot) {
+          expect(confirmations).toHaveBeenCalledTimes(['copy', 'set', 'clear'].includes(mode) ? 0 : 1);
+          if (mode === 'multiple') expect(confirmations.mock.calls[0]![1]).toHaveLength(2);
+          await join(check);
+          expect(snapshot, mode).toEqual(JSON.parse(JSON.stringify(await records(check))));
+          const settled = await plan(check, slot);
+          const local = mode === 'trained-local' || mode === 'push';
+          expect(settled.override).toEqual(mode === 'clear' ? undefined : choice(local ? 60 : 80));
+          if (mode !== 'copy' && !mode.startsWith('trained-')) expect(settled.goalWeight).toBe(50);
+          expect(await check.setLogs.count()).toBe(mode.startsWith('trained-') ? 4 : 3);
+          expect(await pendingCount(check)).toBe(0);
+          if (mode === 'multiple') expect((await plan(check, ex + ':w3:s1')).override).toEqual(choice(65));
+          if (mode === 'copy') {
+            expect(await check.programs.count()).toBe(2);
+            const duplicate = (await check.programs.toArray()).find(p => p.id.startsWith('devcopy-'))!;
+            const copied = await check.setPlans.where('programId').equals(duplicate.id).toArray();
+            expect(copied.find(p => p.week === 4 && p.setNumber === 1)?.override).toEqual(choice(60));
+          }
+        },
+      };
+    });
+  }, 360_000);
+}

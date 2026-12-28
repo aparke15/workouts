@@ -1,19 +1,20 @@
-// Synthetic #109/#111 experiment. Model one untrained manual choice in a
-// personal backup. Never let this shortcut decide a trained week or a copy.
+// #109/#111 synthetic personal-space rehearsal. All choices go through the
+// normal first-load transaction, including trained weeks and blocked copies.
 import { isDeepStrictEqual } from 'node:util';
 import { getSetting, SPACE_LOADING, spaceIdentity, SpaceChanged, TABLES, withoutSyncMark, type LiftDB } from '../../db/db';
 import { SESSION_KEY } from '../../db/workout';
-import { reconcileRestoredGoals } from '../../db/restoredGoals';
+import { GoalConflict, GoalsChanged, reconcileRestoredGoals, verifyResolution, type GoalResolution } from '../../db/restoredGoals';
 import type { SetLog } from '../../domain/types';
 import { cursorKey, spaceRecordSet, syncOnce } from '../engine';
 import { mergeAll, refusedRecords } from '../replicator';
 import { combine, sameChoice, withChoice, type Decision, type Plan, type Review } from './choice';
-import { resolve, stagedReviews, sync } from './replica';
+import { resolveBatch, stagedReviews, sync } from './replica';
 import type { GoalRemote } from './server';
 
 // Like the shipped trained-week review, re-read on restart. Tests use tiny
 // synthetic histories. No comparison or record is written to a log or URL.
-const receipts = new WeakMap<Review, string>();
+const receipts = new WeakMap<GoalConflict, { account: string; space: string; token: string }>();
+const single = new WeakMap<Review, { receipt: string; review: GoalConflict }>();
 
 async function guardLoad(d: LiftDB, remote: GoalRemote, destination: string) {
   const shown = await spaceIdentity(d);
@@ -54,66 +55,129 @@ async function inspect(d: LiftDB, remote: GoalRemote) {
   return { review, rows, receipt };
 }
 
+// Retain the single-slot entry point for the original backup regressions.
+// Its deliberately narrower contract cannot silently settle a full review.
 export async function previewFirst(d: LiftDB, remote: GoalRemote) {
   const { token } = await spaceIdentity(d);
   await refresh(d, remote, token);
-  return d.syncWrite(async () => {
+  const result = await d.syncWrite(async () => {
     await guardLoad(d, remote, token);
-    const { review, receipt } = await inspect(d, remote);
-    receipts.set(review, receipt);
-    return review;
+    return inspect(d, remote);
   });
+  const review = await compare(d, remote, token);
+  if (review.blocked || review.groups.length !== 1 || !review.groups[0]?.manualOnly ||
+      review.groups[0].sets.length !== 1) throw new Error('requires full training review');
+  single.set(result.review, { receipt: result.receipt, review });
+  return result.review;
 }
 
 export async function confirmFirst(d: LiftDB, remote: GoalRemote, shown: Review, side: Decision['side'],
                                    settle: (program: string) => Promise<void>) {
   if (shown.account !== remote.account || shown.space !== remote.space) throw new SpaceChanged();
-  if (!receipts.has(shown) || (side !== 'local' && side !== 'remote')) throw new Error('review changed');
-  await refresh(d, remote, shown.destination);
+  const first = single.get(shown);
+  if (!first || (side !== 'local' && side !== 'remote')) throw new Error('review changed');
+  return finishFirst(d, remote, settle, { review: first.review, sides: [side === 'local' ? 'local' : 'incoming'] },
+    async () => {
+      const { review, receipt } = await inspect(d, remote);
+      if (!isDeepStrictEqual(review, shown) || first.receipt !== receipt) throw new Error('review changed');
+    });
+}
+
+// Use the real grouping, structure checks, liveness guards and copy preview.
+// This transaction always aborts, including when there is nothing to show.
+async function compare(d: LiftDB, remote: GoalRemote, token: string): Promise<GoalConflict> {
+  try {
+    await d.transaction('rw', [...TABLES], async () => {
+      await guardLoad(d, remote, token);
+      if ((await refusedRecords(d)).length) throw new Error('review refused records first');
+      const ids = new Set((await stagedReviews(d, remote)).map(r => r.local.id));
+      await reconcileRestoredGoals(d, await d.staged.toArray(), await getSetting(cursorKey(remote.space), d),
+        true, undefined, ids);
+      throw new Error('no goal comparison');
+    });
+  } catch (error) {
+    if (!(error instanceof GoalConflict)) throw error;
+    receipts.set(error, { account: remote.account, space: remote.space, token });
+    return error;
+  }
+  throw new Error('comparison did not abort');
+}
+
+export async function previewTraining(d: LiftDB, remote: GoalRemote) {
+  const { token } = await spaceIdentity(d);
+  await refresh(d, remote, token);
+  return compare(d, remote, token);
+}
+
+export async function finishFirst(d: LiftDB, remote: GoalRemote, settle: (program: string) => Promise<void>,
+                                  resolution?: GoalResolution, extraCheck?: () => Promise<void>) {
+  const { token } = await spaceIdentity(d);
+  const identity = resolution && receipts.get(resolution.review);
+  if (resolution && (!identity || identity.account !== remote.account || identity.space !== remote.space ||
+      identity.token !== token)) throw new SpaceChanged();
+  await refresh(d, remote, token);
   const ready = await d.transaction('rw', [...TABLES], async () => {
-    await guardLoad(d, remote, shown.destination);
-    const { review, rows, receipt } = await inspect(d, remote);
-    if (!isDeepStrictEqual(review, shown) || receipts.get(shown) !== receipt) throw new Error('review changed');
+    await guardLoad(d, remote, token);
+    if ((await refusedRecords(d)).length) throw new Error('review refused records first');
+    await extraCheck?.();
+    const comparisons = await stagedReviews(d, remote);
+    const rows = await d.staged.toArray();
+    const choices = new Map<string, Decision['side']>();
+    if (resolution && resolution.sides !== 'copy') {
+      const { sides } = resolution;
+      for (const [i, group] of resolution.review.groups.entries()) {
+        for (const { local } of group.sets) choices.set(local.id, sides[i] === 'local' ? 'local' : 'remote');
+      }
+    }
+    const pending = new Set(comparisons.map(r => r.local.id));
     await d.syncWrite(async () => {
       const plans = rows.filter(row => row.kind === 'setPlans');
       const table = d.recordTable('setPlans');
-      const old = await table.bulkGet(plans.map(row => row.id));
       const cursor = await getSetting(cursorKey(remote.space), d);
-      const preferred = await reconcileRestoredGoals(d, rows, cursor, true);
+      const preferred = await reconcileRestoredGoals(d, rows, cursor, true, resolution, pending);
+      // A copy has already moved the phone's records. Never combine those
+      // choices back into the account's original slots.
+      const old = await table.bulkGet(plans.map(row => row.id));
       await mergeAll(d, spaceRecordSet(remote.space), rows, { changed: [], pushed: 0, pulled: 0, refused: 0 }, preferred);
       for (const [index, row] of plans.entries()) {
         const before = old[index];
         if (!before) continue;
         const merged = await d.setPlans.get(row.id);
-        if (!merged) throw new Error('slot changed');
+        if (!merged) throw new GoalsChanged();
         const local = withoutSyncMark(before) as Plan;
         const incoming = row.data as Plan;
         const base = withoutSyncMark(merged) as Plan;
-        // Keep the ambiguous local value until the server acknowledges a
-        // decision against the exact remote revision. A crash in between
-        // leaves the two choices available to ordinary sync.
-        const pending = row.id === review.local.id;
-        const next = pending ? withChoice(base, local) : combine({ local, remote: incoming, rev: row.rev },
+        // Keep the old local choice until an exact revision is acknowledged.
+        // A crash after this transaction leaves the ordinary review available.
+        const held = pending.has(row.id);
+        const next = held ? withChoice(base, local) : combine({ local, remote: incoming, rev: row.rev },
           !preferred?.has(row.id) && before.dirty === 1 && local.updatedAt >= row.updated_at);
-        await table.put(pending || !isDeepStrictEqual(next, incoming) ? { ...next, dirty: 1 } : next);
+        await table.put(held || !isDeepStrictEqual(next, incoming) ? { ...next, dirty: 1 } : next);
       }
       await d.staged.clear();
     });
     await d.asSyncRun(async () => {
       for (const id of await d.programs.toCollection().primaryKeys()) await settle(id);
     });
-    const stored = await d.recordTable('setPlans').get(review.local.id);
-    if (!stored || stored.dirty !== 1) throw new Error('slot changed');
-    const merged = withoutSyncMark(stored) as Plan;
-    if (merged.deletedAt != null || merged.createdAt !== review.local.createdAt ||
-        merged.programId !== review.local.programId || merged.exerciseId !== review.local.exerciseId ||
-        merged.week !== review.local.week || merged.setNumber !== review.local.setNumber ||
-        !sameChoice(merged, review.local) || merged.overrideAt !== review.local.overrideAt) throw new Error('slot changed');
+    await verifyResolution(d, resolution, pending);
+    const decisions: (Review & Decision)[] = [];
+    if (resolution?.sides !== 'copy') for (const review of comparisons) {
+      const side = choices.get(review.local.id);
+      const stored = await d.recordTable('setPlans').get(review.local.id);
+      if (!side || !stored || stored.dirty !== 1) throw new GoalsChanged();
+      const local = withoutSyncMark(stored) as Plan;
+      if (local.deletedAt != null || local.createdAt !== review.local.createdAt ||
+          local.programId !== review.local.programId || local.exerciseId !== review.local.exerciseId ||
+          local.week !== review.local.week || local.setNumber !== review.local.setNumber ||
+          !sameChoice(local, review.local) || local.overrideAt !== review.local.overrideAt) throw new GoalsChanged();
+      decisions.push({ ...review, local, side });
+    }
+    if (decisions.length > 500) throw new Error('review exceeds one atomic batch');
     await d.settings.delete(SPACE_LOADING);
-    return { ...review, local: merged };
+    return decisions;
   });
-  receipts.delete(shown);
+  if (resolution) receipts.delete(resolution.review);
   await d.readLoading();
-  await resolve(d, remote, ready, side, settle);
+  if (ready.length) await resolveBatch(d, remote, ready, settle);
   return sync(d, remote, settle);
 }

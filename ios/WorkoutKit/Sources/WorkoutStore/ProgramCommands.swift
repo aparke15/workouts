@@ -4,11 +4,20 @@ import WorkoutDomain
 public struct TrainingWrite: Sendable {
     public let at: Int64
     let ids: any IDSource
+    package private(set) var manualGoals: ManualGoals?
 
     public init(at: Int64, ids: some IDSource) {
         self.at = at
         self.ids = ids
     }
+
+    #if DEBUG
+    package func rehearsing(_ rules: ManualGoals) -> Self {
+        var write = self
+        write.manualGoals = rules
+        return write
+    }
+    #endif
 
     var time: RecordValue { .integer(at) }
 
@@ -241,14 +250,20 @@ extension StoreCommand {
         if let metric { try progress.requireMetric(metric, for: row) }
         var goal = values
         goal?["propagate"] = .bool(future)
-        try retireBaseline(plan)
-        try revise(.setPlans, row, stamp) { $0["override"] = goal.map(RecordValue.object) }
+        func choose(_ plan: RecordValue, _ value: RecordValue?) throws {
+            try retireBaseline(plan.id)
+            if let rules = stamp.manualGoals {
+                try write(.setPlans, rules.explicit(plan, choice: value, at: stamp.at))
+            } else {
+                try revise(.setPlans, plan, stamp) { $0["override"] = value }
+            }
+        }
+        try choose(row, goal.map(RecordValue.object))
         if future && goal != nil {
             for later in progress.plans where later["exerciseId"] == row["exerciseId"]
                 && later["setNumber"] == row["setNumber"] && (later["week"].int ?? 0) > (row["week"].int ?? 0)
                 && later.has("override") && !logged.contains(later["id"]) {
-                try retireBaseline(later.id)
-                try revise(.setPlans, later, stamp) { $0["override"] = nil }
+                try choose(later, nil)
             }
         }
         try regenerate(id, stamp)
@@ -347,6 +362,7 @@ extension StoreCommand {
                 if let key = kept[number], byID[key]?["week"].int == week { continue }
                 fields["programId"] = .stringUnits(id)
                 fields["exerciseId"] = ex["id"]
+                if stamp.manualGoals != nil, !draft.has("override") { fields["overrideAt"] = 0 }
                 let slot = SlotID.plan(ex.id, week: week, set: number)
                 if createOnly != nil, let editingWeek, editingWeek != week { continue }
                 let old = try record(.setPlans, key: slot).map { try RecordValue(json: Data($0.payload.utf8)) }

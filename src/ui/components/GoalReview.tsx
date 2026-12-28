@@ -12,7 +12,12 @@ function values({ weight, reps, time }: GoalValues, perSide: PerSide, unit?: Uni
     .filter(Boolean).join(' · ') || 'no target';
 }
 
-function goal(plan: SetPlan, perSide: PerSide, unit?: Unit) {
+function goal(plan: SetPlan, perSide: PerSide, unit?: Unit, manualOnly?: boolean) {
+  if (manualOnly) {
+    if (!plan.override) return 'use automatic progression';
+    const scope = plan.override.propagate ? 'continues into later weeks' : 'this week only';
+    return 'manual ' + values(plan.override, perSide, unit) + ' (' + scope + ')';
+  }
   const effective = values(effectiveGoal(plan), perSide, unit);
   if (!plan.override) return effective + ' (generated)';
   const base = values({ weight: plan.goalWeight, reps: plan.goalReps, time: plan.goalTime }, perSide, unit);
@@ -51,9 +56,10 @@ export function GoalReview({ review, source, busy, onCancel, onConfirm }: {
 }) {
   const [choices, setChoices] = useState<GoalSide[]>([]);
   const ready = review.groups.every((_, i) => choices[i] !== undefined);
+  const open = review.groups.some(group => group.manualOnly);
   return (
     <>
-      <p>these goals differ for a week you trained.{!review.blocked && ` your choice changes goals only.
+      <p>{open ? 'we can’t tell which goal was changed last.' : 'these goals differ for a week you trained.'}{!review.blocked && ` your choice changes goals only.
         if two results exist for the same set, the workout shows the newer one.`}</p>
       {!review.blocked && <>
         <p>choose one version for each exercise and week.</p>
@@ -67,6 +73,7 @@ export function GoalReview({ review, source, busy, onCancel, onConfirm }: {
       {review.groups.map((group, i) => (
         <fieldset key={i} disabled={busy || !!review.blocked} className="flex flex-col gap-2">
           <legend className="mb-2 font-semibold">{group.program} · {group.exercise} · week {group.week} · {group.location}</legend>
+          {group.manualOnly && !review.blocked && <p>choose the manual goal for this week. your logged sets still determine automatic progression.</p>}
           {(['local', 'incoming'] as const).map(side => (
             <label key={side} className="flex items-start gap-3 rounded-xl border border-line p-3">
               {!review.blocked && <input type="radio" className="mt-1 h-5 w-5 shrink-0" name={`goals-${i}`} checked={choices[i] === side}
@@ -80,8 +87,8 @@ export function GoalReview({ review, source, busy, onCancel, onConfirm }: {
                 <span className="sr-only">{group.exercise} · {group.location} · week {group.week}</span>
                 {group.sets.map(pair => (
                   <span className="block text-sm" key={pair.local.id}>set {pair.local.setNumber} · {side === 'local'
-                    ? goal(pair.local, group.localSide, group.unit)
-                    : goal(pair.incoming, group.incomingSide, group.incomingUnit)}</span>
+                    ? goal(pair.local, group.localSide, group.unit, group.manualOnly && !review.blocked)
+                    : goal(pair.incoming, group.incomingSide, group.incomingUnit, group.manualOnly && !review.blocked)}</span>
                 ))}
               </span>
             </label>

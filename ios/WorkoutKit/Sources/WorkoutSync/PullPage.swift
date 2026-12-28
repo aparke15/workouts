@@ -42,7 +42,7 @@ struct PullPage: Sendable {
     }
 
     func apply(_ tx: borrowing StoreCommand, catchUp: SyncCursor.CatchUp?,
-               loading: FirstLoad?) throws -> [Replicated.Change] {
+               loading: FirstLoad?, manualGoals: ManualGoals? = nil) throws -> [Replicated.Change] {
         var changed = [Replicated.Change]()
         var staged: [(RecordKind, RecordValue, Int64)] = []
         for kind in cursor.knownKinds {
@@ -54,6 +54,9 @@ struct PullPage: Sendable {
                 }
                 if loading?.staged == true {
                     staged.append((kind, row.data, row.revision))
+                } else if kind == .setPlans, let manualGoals,
+                          let merged = try tx.mergeManualPlan(manualGoals, remote: row.data, revision: row.revision) {
+                    if merged, loading == nil { changed.append(.init(kind: kind, data: row.data)) }
                 } else if try Self.merge(tx, kind, row.data), loading == nil {
                     changed.append(.init(kind: kind, data: row.data))
                 }

@@ -7,7 +7,7 @@ revoke all on function public.draft_push_v1(uuid, jsonb) from public, anon, auth
 
 create function public.push_records(p_space uuid, p_rows jsonb, p_version integer default null,
                                     p_review jsonb default null)
-returns table (kind text, id text, data jsonb, updated_at bigint, rev bigint, refused text)
+returns table (kind text, id text, data jsonb, updated_at bigint, rev bigint, refused text, review jsonb)
 language plpgsql security definer set search_path = '' as $$
 #variable_conflict use_column
 declare
@@ -21,7 +21,10 @@ declare
   merged jsonb;
   n bigint := public.now_ms();
   choice_time bigint;
-  resolved boolean := false;
+  decisions jsonb;
+  decision jsonb;
+  pending_review jsonb;
+  resolved integer := 0;
 begin
   if p_version is distinct from 2 then
     raise exception 'update required before syncing' using errcode = 'P1100';
@@ -31,6 +34,12 @@ begin
   end if;
   if jsonb_typeof(p_rows) is distinct from 'array' or jsonb_array_length(p_rows) > 500 then
     raise exception 'invalid batch' using errcode = '22023';
+  end if;
+  decisions := case when p_review is null then '[]'::jsonb
+                    when jsonb_typeof(p_review) = 'array' then p_review
+                    else jsonb_build_array(p_review) end;
+  if p_review is not null and jsonb_array_length(decisions) not between 1 and jsonb_array_length(p_rows) then
+    raise exception 'review changed' using errcode = 'P1112';
   end if;
   -- The original RPC keeps only one row per id. Two edits for the same
   -- plan in a single push could otherwise bypass manual-choice review.
@@ -45,7 +54,9 @@ begin
     and r.id in (select e->>'id' from jsonb_array_elements(p_rows) e where e->>'kind' = 'setPlans');
 
   -- The normal row merge and our decision are in this one transaction.
-  -- Raising an unresolved review rolls the whole push back.
+  -- Roll back the inner transaction before returning a typed, private
+  -- comparison. No workout data is ever attached to an SQL exception.
+  begin
   perform 1 from public.draft_push_v1(p_space, p_rows);
   for entry in select i.* from pg_temp.incoming i
                where i.kind = 'setPlans' and i.refused is null order by i.id
@@ -79,20 +90,20 @@ begin
       elsif coalesce(a->'override', 'null') <> coalesce(b->'override', 'null') and
         (not a ? 'overrideAt' or not b ? 'overrideAt' or a->'overrideAt' = b->'overrideAt') then
         if p_review is null then
-          -- Only the test driver decodes this detail. A real service needs
-          -- a typed response and must never write goal values to logs.
-          raise exception 'review manual goal' using errcode = 'P1111',
-            detail = jsonb_build_object('local', entry.sent, 'remote', b, 'rev', previous->'rev')::text;
+          pending_review := jsonb_build_object('local', entry.sent, 'remote', b, 'rev', previous->'rev');
+          raise exception 'review manual goal' using errcode = 'P1111';
         end if;
-        if p_review->'local' is distinct from entry.sent or p_review->'remote' is distinct from b
-            or p_review->'rev' is distinct from previous->'rev'
-            or p_review->>'side' is null or p_review->>'side' not in ('local', 'remote') then
+        select value into decision from jsonb_array_elements(decisions)
+          where value->'local'->>'id' = entry.id;
+        if decision->'local' is distinct from entry.sent or decision->'remote' is distinct from b
+            or decision->'rev' is distinct from previous->'rev'
+            or decision->>'side' is null or decision->>'side' not in ('local', 'remote') then
           raise exception 'review changed' using errcode = 'P1112';
         end if;
-        resolved := true;
+        resolved := resolved + 1;
         choice_time := greatest(n, (a->>'overrideAt')::bigint + 1, (b->>'overrideAt')::bigint + 1);
         if choice_time > n + 3600000 then raise exception 'wait for the clock'; end if;
-        selected := jsonb_set(case when p_review->>'side' = 'local' then a else b end,
+        selected := jsonb_set(case when decision->>'side' = 'local' then a else b end,
                               '{overrideAt}', to_jsonb(choice_time));
       elsif coalesce((b->>'overrideAt')::bigint, -1) > coalesce((a->>'overrideAt')::bigint, -1) then
         selected := b;
@@ -109,16 +120,21 @@ begin
         where r.space_id = p_space and r.kind = 'setPlans' and r.id = entry.id;
     end if;
   end loop;
-  if p_review is not null and not resolved then
+  if resolved <> jsonb_array_length(decisions) then
     raise exception 'review changed' using errcode = 'P1112';
   end if;
+  exception when sqlstate 'P1111' then
+    return query select 'setPlans'::text, pending_review->'local'->>'id', null::jsonb, null::bigint,
+                        null::bigint, null::text, pending_review;
+    return;
+  end;
   return query
-    select r.kind, r.id, r.data, r.updated_at, r.rev, null::text
+    select r.kind, r.id, r.data, r.updated_at, r.rev, null::text, null::jsonb
       from pg_temp.incoming i join public.records r
         on r.space_id = p_space and r.kind = i.kind and r.id = i.id
       where i.refused is null and (r.updated_at <> i.updated_at or r.data <> i.sent)
     union all
-    select i.kind, i.id, i.sent, i.updated_at, null::bigint, i.refused
+    select i.kind, i.id, i.sent, i.updated_at, null::bigint, i.refused, null::jsonb
       from pg_temp.incoming i where i.refused is not null;
 end;
 $$;

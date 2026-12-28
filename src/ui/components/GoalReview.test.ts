@@ -4,13 +4,14 @@ import { expect, it } from 'vitest';
 import { GoalConflict } from '../../db/restoredGoals';
 import { GoalReview } from './GoalReview';
 
-function render(blocked?: string, source: 'backup' | 'server' = 'backup', copies: string[] = []) {
+function render(blocked?: string, source: 'backup' | 'server' = 'backup', copies: string[] = [], open = false) {
   const local = { id: 'p', programId: 'a', exerciseId: 'b', week: 3, setNumber: 2, createdAt: 1, updatedAt: 2,
     goalWeight: 40, goalReps: 8, override: { weight: 60, propagate: true } };
   const incoming = { ...local, override: undefined, goalWeight: 0, goalTime: 30 };
   const group = { program: 'block', exercise: 'press', week: 3, unit: 'kg', incomingUnit: 'kg',
     localSide: {}, incomingSide: {}, sets: [{ local, incoming }] } as const;
   const review = new GoalConflict(['day 1 (Monday) · exercise 1', 'day 2 (Thursday) · exercise 2'].map((location, i) => ({
+    ...(open ? { manualOnly: true as const } : {}),
     ...group, location, sets: [...group.sets], localSide: i ? { weight: true, amount: true } : {},
     incomingSide: i ? { weight: true, amount: true } : {},
   })), blocked, copies);
@@ -30,6 +31,17 @@ it('shows effective and generated values without preselecting a side', () => {
   expect(html).not.toMatch(/checked=/);
   expect(html).toMatch(/<button[^>]*disabled[^>]*>confirm choices and restore/);
   expect(html).toContain('cancel');
+});
+
+it('asks about the manual choice alone when the open week will be recalculated', () => {
+  const html = render(undefined, 'server', [], true);
+  expect(html).toContain('we can’t tell which goal was changed last');
+  expect(html).toContain('manual 60 kg (continues into later weeks)');
+  expect(html).toContain('use automatic progression');
+  expect(html).not.toContain('a week you trained');
+  expect(html).not.toContain('base 40 kg');
+  expect(html).not.toMatch(/checked=/);
+  expect(html).toMatch(/<button[^>]*disabled[^>]*>confirm choices and sync/);
 });
 
 it('offers no confirmation for an ambiguous history', () => {

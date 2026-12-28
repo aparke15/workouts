@@ -97,6 +97,8 @@ export interface GoalGroup {
   week: number;
   unit?: Unit;
   incomingUnit?: Unit;
+  /** An open week with conflicting manual choices keeps its earned progression. */
+  manualOnly?: true;
   sets: { local: SetPlan; incoming: SetPlan }[];
 }
 
@@ -131,12 +133,22 @@ interface Source {
   records: () => KindRows<RecordKind>;
   revision: unknown;
   writable: boolean;
+  /** Supplied only by the updated-client rehearsal for unknown or tied edit times. */
+  reviewOpen?: ReadonlySet<string>;
   /** This phone's version of the programs under review, where both versions can be kept. */
   versions?: (programs: Iterable<string>) => Promise<DeviceVersion[]>;
 }
 
 export async function resolveTraining(d: LiftDB, changed: SetPlan[], source: Source, resolution?: GoalResolution) {
   const { frozen, programs } = await frozenPlans(d, changed);
+  const manualOnly = new Set<string>();
+  if (source.reviewOpen?.size) {
+    const trained = new Set(frozen.map(p => p.id));
+    for (const plan of changed) if (!trained.has(plan.id) && source.reviewOpen.has(plan.id)) {
+      frozen.push(plan);
+      manualOnly.add(plan.id);
+    }
+  }
   const keep = new Map<string, SetPlan>();
   if (!frozen.length) {
     if (resolution) throw new GoalsChanged();
@@ -187,6 +199,7 @@ export async function resolveTraining(d: LiftDB, changed: SetPlan[], source: Sou
       const location = day && dayIndex >= 0 && position >= 0
         ? `day ${dayIndex + 1} (${day.name}) · exercise ${position + 1}` : 'unavailable position';
       group = { program: program?.name ?? 'unknown program', exercise: ex?.name ?? 'unknown exercise',
+        ...(manualOnly.has(local.id) ? { manualOnly: true as const } : {}),
         location, localSide, incomingSide,
         week: local.week, unit: ex?.progression?.unit, incomingUnit: other?.progression?.unit, sets: [] };
       groups.set(key, group);
@@ -251,6 +264,7 @@ export async function resolveTraining(d: LiftDB, changed: SetPlan[], source: Sou
     const side = resolution.sides[i];
     if (side === 'incoming') continue;
     if (side !== 'local') throw new GoalsChanged();
+    if (group.manualOnly) continue;
     for (const { local, incoming } of group.sets) {
       const updatedAt = Date.now();
       if (updatedAt <= incoming.updatedAt || updatedAt < local.updatedAt) throw new Error('check the device clock and retry when it is later than both goals.');
@@ -262,30 +276,35 @@ export async function resolveTraining(d: LiftDB, changed: SetPlan[], source: Sou
 
 // Regeneration must not undo a decision, e.g. if the incoming structure
 // would remove a set. Throw inside the same transaction to retain both sides.
-export async function verifyResolution(d: LiftDB, resolution?: GoalResolution) {
+export async function verifyResolution(d: LiftDB, resolution?: GoalResolution, awaitingConfirmation?: ReadonlySet<string>) {
   if (!resolution || resolution.sides === 'copy') return;
   for (const [i, group] of resolution.review.groups.entries()) {
     for (const pair of group.sets) {
       const wanted = pair[resolution.sides[i]!];
       const actual = await d.setPlans.get(wanted.id);
-      if (!actual || actual.deletedAt != null || generated(actual) !== generated(wanted) ||
-          JSON.stringify(choice(actual)) !== JSON.stringify(choice(wanted))) throw new GoalsChanged();
+      // A manual decision awaiting the service's acknowledgement still
+      // holds the device value. Only an open week may be regenerated.
+      const held = awaitingConfirmation?.has(wanted.id);
+      if (!actual || actual.deletedAt != null || JSON.stringify(slot(actual)) !== JSON.stringify(slot(wanted)) ||
+          (!(held && group.manualOnly) && generated(actual) !== generated(wanted)) ||
+          JSON.stringify(choice(actual)) !== JSON.stringify(choice(held ? pair.local : wanted))) throw new GoalsChanged();
     }
   }
 }
 
 /** Choose complete server rows inside the first-load writer, without changing timestamps. */
-export async function reconcileRestoredGoals(d: LiftDB, staged: Staged[], cursor: string | undefined, writable: boolean, resolution?: GoalResolution) {
+export async function reconcileRestoredGoals(d: LiftDB, staged: Staged[], cursor: string | undefined, writable: boolean,
+                                             resolution?: GoalResolution, reviewOpen?: ReadonlySet<string>) {
   const byId = await savedGoals(d);
-  if (!byId.size && !resolution) return;
+  if (!byId.size && !resolution && !reviewOpen?.size) return;
   const trained = await incomingWeeks(d, staged.filter(r => r.kind === 'setLogs').map(r => r.data));
-  const candidates = staged.filter(r => r.kind === 'setPlans' && byId.has(r.id));
+  const candidates = staged.filter(r => r.kind === 'setPlans' && (byId.has(r.id) || reviewOpen?.has(r.id)));
   const locals = await d.setPlans.bulkGet(candidates.map(r => r.id));
   const changed: SetPlan[] = [];
   for (const [i, row] of candidates.entries()) {
     const local = locals[i];
     if (!local) continue;
-    if (!preferRestoredGoal(local, row.data as SetPlan, byId.get(row.id), trained)) continue;
+    if (!reviewOpen?.has(row.id) && !preferRestoredGoal(local, row.data as SetPlan, byId.get(row.id), trained)) continue;
     if (row.updated_at !== row.data.updatedAt) throw new Error('inconsistent goal revision during restore');
     changed.push(local);
   }
@@ -295,7 +314,7 @@ export async function reconcileRestoredGoals(d: LiftDB, staged: Staged[], cursor
       for (const row of staged) (records[row.kind] ??= []).push(row.data);
       return records;
     },
-    revision: [cursor, staged], writable,
+    revision: [cursor, staged], writable, reviewOpen,
     versions: programs => deviceVersions(d, programs, staged),
   }, resolution);
   if (versions.length) await keepDeviceVersions(d, versions, staged);
@@ -303,5 +322,6 @@ export async function reconcileRestoredGoals(d: LiftDB, staged: Staged[], cursor
   // local choice must instead go through the next ordinary push.
   for (const row of keep.values()) await d.recordTable('setPlans').put({ ...row, dirty: 1 });
   await d.settings.where('key').startsWith(RESTORED_GOAL).delete();
-  return new Set(changed.filter(p => !keep.has(p.id)).map(plan => plan.id));
+  const open = new Set(resolution?.review.groups.filter(g => g.manualOnly).flatMap(g => g.sets.map(s => s.local.id)));
+  return new Set(changed.filter(p => !keep.has(p.id) && !open.has(p.id)).map(plan => plan.id));
 }

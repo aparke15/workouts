@@ -1,4 +1,5 @@
 // #111 proof of concept. Only imported by synthetic tests.
+import { isDeepStrictEqual } from 'node:util';
 import { db } from '../../db/db';
 import { clearGoalOverride, setGoalOverride, tx } from '../../db/repo';
 import { undoable } from '../../db/undo';
@@ -15,11 +16,11 @@ export class ReviewNeeded extends Error {
 }
 
 export function sameChoice(a: Plan, b: Plan): boolean {
-  const x = a.override, y = b.override;
-  return x?.weight === y?.weight && x?.reps === y?.reps && x?.time === y?.time && x?.propagate === y?.propagate;
+  // Compare the payload on the wire, including any future override fields.
+  return isDeepStrictEqual(JSON.parse(JSON.stringify(a.override ?? null)), JSON.parse(JSON.stringify(b.override ?? null)));
 }
 
-const version = (plan: Plan) => {
+export const version = (plan: Plan) => {
   const at = plan.overrideAt;
   if (at === undefined) return -1;
   if (!Number.isSafeInteger(at) || at < 0 || (at === 0 && plan.override)) throw new Error('invalid override time');

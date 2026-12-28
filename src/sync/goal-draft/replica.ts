@@ -4,7 +4,7 @@ import { SpaceChanged, spaceIdentity, withoutSyncMark, type LiftDB, type RecordK
 import { isValidRecord } from '../../domain/validate';
 import { changedPrograms, MAX_ROUNDS, pendingCount, spaceRecordSet } from '../engine';
 import { mergeAll, refusedRecords, replicate, type RemoteRow, type Replicated } from '../replicator';
-import { combine, ReviewNeeded, type Decision, type Plan, type Review } from './choice';
+import { combine, ReviewNeeded, sameChoice, version, type Decision, type Plan, type Review } from './choice';
 import type { GoalRemote } from './server';
 
 // Ignore dirty flags, undefined properties omitted on the wire and JSON key order.
@@ -98,27 +98,49 @@ export async function sync(d: LiftDB, remote: GoalRemote, settle?: Settle, pullO
 }
 
 export async function resolve(d: LiftDB, remote: GoalRemote, review: Review, side: Decision['side'], settle?: Settle) {
-  const { account, destination, space, local } = review;
-  if (account !== remote.account || space !== remote.space) throw new SpaceChanged();
+  return resolveBatch(d, remote, [{ ...review, side }], settle);
+}
+
+export async function resolveBatch(d: LiftDB, remote: GoalRemote, choices: (Review & Decision)[], settle?: Settle) {
+  const { account, space } = remote;
+  const destination = choices[0]?.destination;
+  if (!destination || choices.some(c => c.account !== account || c.space !== space || c.destination !== destination)) {
+    throw new SpaceChanged();
+  }
+  const expected = new Map(choices.map(c => [c.local.id, c]));
+  if (expected.size !== choices.length || expected.size > 500) throw new Error('invalid goal review');
   const recheck = async () => {
     await check(d, space, destination);
-    const current = await d.setPlans.get(local.id);
-    if (!current || !equal(withoutSyncMark(current) as Plan, local)) throw new Error('review changed');
+    const current = await d.setPlans.bulkGet(choices.map(c => c.local.id));
+    for (const [index, row] of current.entries()) {
+      if (!row || !equal(withoutSyncMark(row) as Plan, choices[index]!.local)) throw new Error('review changed');
+    }
   };
   await d.syncWrite(recheck);
-  const response = await remote.decide(
-    { kind: 'setPlans', id: local.id, data: local, updated_at: local.updatedAt },
-    { local, remote: review.remote, rev: review.rev, side },
-  );
-  const row = response[0];
-  if (response.length !== 1 || !row || row.refused || row.kind !== 'setPlans' || row.id !== local.id ||
-      row.data.id !== local.id || !isValidRecord(row.kind, row.data)) throw new Error('invalid review reply');
+  const rows = choices.map(({ local }) => ({ kind: 'setPlans' as const, id: local.id, data: local, updated_at: local.updatedAt }));
+  const decisions = choices.map(({ local, remote, rev, side }) => ({ local, remote, rev, side }));
+  const response = choices.length === 1
+    ? await remote.decide(rows[0]!, decisions[0]!)
+    : await remote.decideAll(rows, decisions);
+  for (const row of response) {
+    const decision = expected.get(row.id);
+    const plan = row.data as Plan;
+    if (!decision || row.refused || row.kind !== 'setPlans' || plan.id !== row.id || !isValidRecord(row.kind, plan) ||
+        plan.deletedAt != null || row.updated_at !== plan.updatedAt || !Number.isSafeInteger(row.rev) || row.rev <= decision.rev ||
+        plan.programId !== decision.local.programId || plan.exerciseId !== decision.local.exerciseId ||
+        plan.week !== decision.local.week || plan.setNumber !== decision.local.setNumber || plan.createdAt !== decision.local.createdAt ||
+        !sameChoice(plan, decision[decision.side]) || version(plan) <= Math.max(version(decision.local), version(decision.remote))) {
+      throw new Error('invalid review reply');
+    }
+    expected.delete(row.id);
+  }
+  if (expected.size) throw new Error('invalid review reply');
   await d.syncWrite(async () => {
     await recheck();
-    await d.setPlans.put(row.data as Plan);
+    await d.setPlans.bulkPut(response.map(row => row.data as Plan));
   });
   if (settle) await d.asSyncRun(async () => {
     await check(d, space, destination);
-    await settle(local.programId);
+    for (const id of new Set(choices.map(c => c.local.programId))) await settle(id);
   });
 }

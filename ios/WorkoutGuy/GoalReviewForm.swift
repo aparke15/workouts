@@ -51,7 +51,9 @@ struct GoalReviewForm: View {
     var body: some View {
         ThemedForm {
             Section {
-                Text("Goals differ for a week you trained.")
+                Text(conflict.groups.contains(where: \.manualOnly)
+                     ? "We can’t tell which goal was changed last."
+                     : "Goals differ for a week you trained.")
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityFocused($focused)
@@ -77,6 +79,10 @@ struct GoalReviewForm: View {
             ForEach(conflict.groups.indices, id: \.self) { index in
                 let group = conflict.groups[index]
                 Section {
+                    if group.manualOnly && conflict.blocked == nil {
+                        Text("Choose the manual goal for this week. Your logged sets still determine automatic progression.")
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     option(.local, group, index)
                     option(.incoming, group, index)
                 } header: {
@@ -180,14 +186,24 @@ struct GoalReviewForm: View {
             ForEach(goals.indices, id: \.self) { position in
                 let goal = goals[position]
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Set \(goal.number) · \(goal.effective.display(goal))")
-                        .font(.body.weight(.medium))
-                    if let manual = goal.manual {
-                        Text("Manual · \(manual.display(goal))")
-                        Text(goal.continues ? "Continues into later weeks" : "This week only")
-                        Text("Generated base · \(goal.generated.display(goal))")
+                    if group.manualOnly && conflict.blocked == nil {
+                        if let manual = goal.manual {
+                            Text("Set \(goal.number) · Manual \(manual.display(goal))")
+                                .font(.body.weight(.medium))
+                            Text(goal.continues ? "Continues into later weeks" : "This week only")
+                        } else {
+                            Text("Set \(goal.number) · Use automatic progression").font(.body.weight(.medium))
+                        }
                     } else {
-                        Text("Generated")
+                        Text("Set \(goal.number) · \(goal.effective.display(goal))")
+                            .font(.body.weight(.medium))
+                        if let manual = goal.manual {
+                            Text("Manual · \(manual.display(goal))")
+                            Text(goal.continues ? "Continues into later weeks" : "This week only")
+                            Text("Generated base · \(goal.generated.display(goal))")
+                        } else {
+                            Text("Generated")
+                        }
                     }
                 }
                 .font(.subheadline)
