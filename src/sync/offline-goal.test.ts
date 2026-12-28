@@ -408,12 +408,20 @@ it('bounds the explicit clock independently, rejects malformed times and keeps l
   expect(read).toEqual(corrected);
 });
 
-async function stagedBackup(timing: string, serverClear = false) {
+async function stagedBackup(timing: string, serverClear = false, newerManual?: 'local' | 'incoming') {
   const { remote, ex, slot, tick, space, personal, spaces, join } = await fixture();
+  const incoming = explicit(await plan(peer, slot), serverClear ? undefined : choice(80), tick());
+  if (newerManual === 'local') {
+    // The lifter reaffirmed the phone's goal after the account edit, but
+    // the account regenerated the whole row more recently than that.
+    tick();
+    await edit(slot, choice(60));
+    incoming.updatedAt = tick();
+  }
   const file = await phoneSnapshot(db, personal);
   const section = file.spaces[0]!;
-  for (const row of section.records.setPlans ?? []) delete (row as Plan).overrideAt;
-  const incoming = explicit(await plan(peer, slot), serverClear ? undefined : choice(80), tick());
+  if (!newerManual) for (const row of section.records.setPlans ?? []) delete (row as Plan).overrideAt;
+  const restoredAt = newerManual ? (await plan(db, slot)).overrideAt : undefined;
   await peer.setPlans.put({ ...incoming });
   expect(await sync(peer, remote)).toBeUndefined();
   await db.delete();
@@ -421,12 +429,12 @@ async function stagedBackup(timing: string, serverClear = false) {
   tick();
   const preview = previewRestore(await localLookup(), section, file.account);
   expect(await applyRestore(preview)).toBe(preview.put.length);
-  expect((await plan(db, slot)).overrideAt).toBeUndefined();
+  expect((await plan(db, slot)).overrideAt).toBe(restoredAt);
   const activity = async () => {
     tick();
     for (const n of [1, 2, 3]) await logSet(ex + ':w1:s' + n, { weight: 45, reps: 12 });
     expect((await plan(db, slot)).goalWeight).toBe(50);
-    expect((await plan(db, slot)).overrideAt).toBeUndefined();
+    expect((await plan(db, slot)).overrideAt).toBe(restoredAt);
   };
   if (timing === 'offline' || timing === 'deliberate clear') await activity();
   if (timing === 'deliberate clear') await edit(slot, undefined);
@@ -449,7 +457,7 @@ async function stagedBackup(timing: string, serverClear = false) {
   expect(send).not.toHaveBeenCalled();
   await syncOnce(db, remote, space, { staged: true, pullOnly: true });
   if (timing === 'staged') await activity();
-  return { remote, ex, slot, tick, space, send, incoming, join };
+  return { remote, ex, slot, tick, space, send, incoming, join, restored: section.records.setPlans };
 }
 
 it.each(['offline', 'discovery', 'staged', 'deliberate clear'])(
@@ -696,6 +704,29 @@ it.each(['local', 'incoming'] as const)('the full review retains trained sets wh
   }
 });
 
+it.each(['local', 'incoming'] as const)('honors an older trained-week %s choice with a versioned backup', async side => {
+  const { remote, slot, tick, join } = await stagedBackup('offline', false, side === 'local' ? 'incoming' : 'local');
+  tick();
+  await logSet(slot, { weight: 60, reps: 5 });
+  const review = await previewTraining(db, remote);
+  expect(review.blocked).toBeUndefined();
+  expect(review.groups).toHaveLength(1);
+  expect(review.groups[0]!.manualOnly).toBeUndefined();
+  const previous = Math.max((await plan(peer, slot)).overrideAt!, (await plan(db, slot)).overrideAt!);
+  tick();
+  expect(await finishFirst(db, remote, regenerate, { review, sides: [side] })).toBeUndefined();
+  await join(check);
+  for (const phone of [db, check]) {
+    const wanted = review.groups[0]!.sets[0]![side];
+    const actual = await plan(phone, slot);
+    expect(actual.goalWeight).toBe(wanted.goalWeight);
+    expect(actual.override).toEqual(wanted.override);
+    expect(actual.overrideAt).toBeGreaterThan(previous);
+    expect(await phone.setLogs.count()).toBe(4);
+    expect(await pendingCount(phone)).toBe(0);
+  }
+});
+
 it('rolls the whole load back if settling a trained goal rewrites the reviewed target', async () => {
   const { remote, slot, tick, send } = await stagedBackup('offline');
   tick();
@@ -756,10 +787,14 @@ if (process.env.WORKOUT_NATIVE_GOALS === '1') {
       for (const n of [1, 2, 3]) await logSet(ex + ':w1:s' + n, { weight: 45, reps: 12 });
       return input;
     }
-    await runNative(['set', 'clear', 'multiple', 'trained-local', 'trained-remote', 'copy', 'push', 'pull'], async mode => {
+    await runNative(['set', 'clear', 'multiple', 'trained-local', 'trained-remote',
+      'trained-dated-local', 'trained-dated-remote', 'copy', 'push', 'pull'], async mode => {
       await resetPhones();
-      const { remote, slot, ex, tick, join } = mode === 'set' || mode === 'clear'
-        ? await known(mode === 'clear') : await stagedBackup('offline');
+      const dated = mode.startsWith('trained-dated-');
+      const newer = mode.endsWith('-local') ? 'incoming' : 'local';
+      const scenario = mode === 'set' || mode === 'clear'
+        ? await known(mode === 'clear') : await stagedBackup('offline', false, dated ? newer : undefined);
+      const { remote, slot, ex, tick, join } = scenario;
       if (mode.startsWith('trained-')) {
         tick();
         await logSet(slot, { weight: 60, reps: 5 });
@@ -769,15 +804,20 @@ if (process.env.WORKOUT_NATIVE_GOALS === '1') {
       const confirmations = vi.spyOn(remote, 'decideAll');
       return {
         remote,
-        fixture: { slot, at: tick(), records: await records(db) },
+        fixture: { slot, at: tick(), records: await records(db),
+          restored: dated && 'restored' in scenario ? scenario.restored : [] },
         async verify(snapshot) {
-          expect(confirmations).toHaveBeenCalledTimes(['copy', 'set', 'clear'].includes(mode) ? 0 : 1);
+          expect(confirmations).toHaveBeenCalledTimes(dated || ['copy', 'set', 'clear'].includes(mode) ? 0 : 1);
           if (mode === 'multiple') expect(confirmations.mock.calls[0]![1]).toHaveLength(2);
           await join(check);
           expect(snapshot, mode).toEqual(JSON.parse(JSON.stringify(await records(check))));
           const settled = await plan(check, slot);
-          const local = mode === 'trained-local' || mode === 'push';
+          const local = mode.endsWith('-local') || mode === 'push';
           expect(settled.override).toEqual(mode === 'clear' ? undefined : choice(local ? 60 : 80));
+          if (dated) {
+            expect(settled.goalWeight).toBe(local ? 50 : 45);
+            expect(settled.overrideAt).toBeGreaterThan(Math.max((await plan(peer, slot)).overrideAt!, (await plan(db, slot)).overrideAt!));
+          }
           if (mode !== 'copy' && !mode.startsWith('trained-')) expect(settled.goalWeight).toBe(50);
           expect(await check.setLogs.count()).toBe(mode.startsWith('trained-') ? 4 : 3);
           expect(await pendingCount(check)).toBe(0);

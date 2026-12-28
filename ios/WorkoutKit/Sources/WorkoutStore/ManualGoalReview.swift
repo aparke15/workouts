@@ -65,7 +65,8 @@ extension StoreCommand {
     /// the ordinary row merge. A review aborts the same transaction that
     /// would have advanced the cursor or replaced a pending local edit.
     package func mergeManualPlan(_ rules: ManualGoals, remote: RecordValue, revision: Int64,
-                                 preferred: Bool = false, holding: Bool = false) throws -> Bool? {
+                                 preferred: Bool = false, holding: Bool = false,
+                                 reviewedAt: Int64? = nil) throws -> Bool? {
         guard let stored = try record(.setPlans, key: remote.id) else { return nil }
         let local = try RecordValue(json: Data(stored.payload.utf8))
         guard rules.sameSlot(local, remote) else { return nil }
@@ -75,7 +76,12 @@ extension StoreCommand {
         switch try rules.combine(local: local, remote: remote, keepLocalRow: keep) {
         case .merged(let row):
             guard !holding else { throw ManualGoals.Failure.changed }
-            next = row
+            // Choosing the older version in a trained week is a fresh
+            // deliberate edit. Never restamp an automatic merge.
+            let chosen = preferred ? remote : local
+            if let reviewedAt, row["override"] != chosen["override"] {
+                next = try rules.explicit(row, choice: chosen["override"], at: reviewedAt)
+            } else { next = row }
         case .review:
             guard holding else { throw try manualReview(rules, remote: remote, revision: revision) }
             next = try rules.withChoice(keep ? local : remote, from: local)

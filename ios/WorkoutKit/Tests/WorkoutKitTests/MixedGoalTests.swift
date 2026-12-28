@@ -66,6 +66,9 @@ final class MixedGoalTests: XCTestCase {
                     let rows = try XCTUnwrap(input["records"][kind.rawValue].elements)
                     for row in rows { try tx.write(kind, row) }
                 }
+                let restored = try XCTUnwrap(input["restored"].elements)
+                XCTAssertEqual(!restored.isEmpty, mode.hasPrefix("trained-dated-"))
+                for plan in restored { try tx.saveBaseline(plan) }
                 if ordinary { try tx.setCursor(.space, revision: 0, knownKinds: RecordSet.space.kinds) }
             }
 
@@ -108,7 +111,7 @@ final class MixedGoalTests: XCTestCase {
                     var sides = [Int: GoalSide]()
                     for (i, group) in review.groups.enumerated() {
                         XCTAssertEqual(group.manualOnly, !mode.hasPrefix("trained-"))
-                        sides[i] = group.week == 3 || mode == "trained-local" ? .local : .incoming
+                        sides[i] = group.week == 3 || mode.hasSuffix("-local") ? .local : .incoming
                     }
                     resolution = try XCTUnwrap(review.resolution(sides))
                 }
@@ -128,7 +131,8 @@ final class MixedGoalTests: XCTestCase {
             let result = try await peer.exchange("verify", snapshot.jsonData())
             XCTAssertEqual(try RecordValue(json: result)["ok"], true)
         }
-        XCTAssertEqual(seen, ["set", "clear", "multiple", "trained-local", "trained-remote", "copy", "push", "pull"])
+        XCTAssertEqual(seen, ["set", "clear", "multiple", "trained-local", "trained-remote",
+                              "trained-dated-local", "trained-dated-remote", "copy", "push", "pull"])
     }
 
     private func ordinaryReview(_ replicator: Replicator, in space: ShownSpace, pull: Bool) async throws -> ManualGoalReview {

@@ -18,7 +18,9 @@ later timestamp on the generated row could put 60 lb back on every phone.
 - If two choices differ and either clock is unknown or the times tie,
   keep both for review. A newer whole-row timestamp cannot decide this.
   An open week asks for the manual value alone. The existing trained-week
-  comparison protects generated history and logged results.
+  comparison protects generated history and logged results. In a trained
+  week, deliberately choosing the older of two reliably dated values
+  counts as a fresh manual edit. Simply opening a review never stamps it.
 - If the structure, per-side settings or logs make a choice unsafe, the
   owner can [keep both versions](../../../ios/docs/account-recovery.md#keeping-both-copies)
   during a staged first sync. No manual decision is sent for a copied program.
@@ -53,9 +55,9 @@ account, hosted database or network connection beyond loopback are used.
 [MixedGoalTests](../../../ios/WorkoutKit/Tests/WorkoutKitTests/MixedGoalTests.swift)
 with an explicit test flag and compares the SQLite rows with a fresh web
 replica across all nine space tables. It requires an actual Swift response
-for every case. It covers known sets and clears, two disputed weeks,
-both trained-week choices, incompatible programs and ordinary push and
-pull conflicts across a database reopen.
+for each of ten cases. It covers known sets and clears, two disputed
+weeks, both trained-week choices in legacy and dated backups, incompatible
+programs and ordinary push and pull conflicts across a database reopen.
 
 ## Failure behavior
 

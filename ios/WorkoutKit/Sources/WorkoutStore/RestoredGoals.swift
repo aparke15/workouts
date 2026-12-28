@@ -204,6 +204,7 @@ package struct GoalDecisions {
     package var incoming = Set<RecordKey>()
     var retained = Set<RecordKey>()
     package var held = [RecordKey: GoalSide]()
+    package var reviewedAt = [RecordKey: Int64]()
 }
 
 extension StoreCommand {
@@ -270,8 +271,12 @@ extension StoreCommand {
         guard resolution.review == review, resolution.sides.count == review.groups.count
         else { throw GoalReviewError.changed }
         for (group, side) in zip(review.groups, resolution.sides) {
-            for pair in group.sets where manual.contains(pair.local.id) {
-                decisions.held[pair.local.id] = side
+            for pair in group.sets {
+                if manual.contains(pair.local.id) {
+                    decisions.held[pair.local.id] = side
+                } else if manualGoals != nil, !group.manualOnly {
+                    decisions.reviewedAt[pair.local.id] = stamp().at
+                }
             }
             guard side == .local, !group.manualOnly else { continue }
             let write = stamp()

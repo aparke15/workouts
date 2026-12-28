@@ -7,7 +7,7 @@ import { GoalConflict, GoalsChanged, reconcileRestoredGoals, verifyResolution, t
 import type { SetLog } from '../../domain/types';
 import { cursorKey, spaceRecordSet, syncOnce } from '../engine';
 import { mergeAll, refusedRecords } from '../replicator';
-import { combine, sameChoice, withChoice, type Decision, type Plan, type Review } from './choice';
+import { combine, explicit, sameChoice, withChoice, type Decision, type Plan, type Review } from './choice';
 import { resolveBatch, stagedReviews, sync } from './replica';
 import type { GoalRemote } from './server';
 
@@ -150,8 +150,16 @@ export async function finishFirst(d: LiftDB, remote: GoalRemote, settle: (progra
         // Keep the old local choice until an exact revision is acknowledged.
         // A crash after this transaction leaves the ordinary review available.
         const held = pending.has(row.id);
-        const next = held ? withChoice(base, local) : combine({ local, remote: incoming, rev: row.rev },
+        let next = held ? withChoice(base, local) : combine({ local, remote: incoming, rev: row.rev },
           !preferred?.has(row.id) && before.dirty === 1 && local.updatedAt >= row.updated_at);
+        // A trained-week decision can deliberately reselect the older of
+        // two dated values. That is a new edit. Unknown or tied clocks
+        // always wait for the reviewed server revision instead.
+        const side = choices.get(row.id);
+        if (side && !held) {
+          const chosen = side === 'local' ? local : incoming;
+          if (!sameChoice(next, chosen)) next = explicit(next, chosen.override, Date.now());
+        }
         await table.put(held || !isDeepStrictEqual(next, incoming) ? { ...next, dirty: 1 } : next);
       }
       await d.staged.clear();

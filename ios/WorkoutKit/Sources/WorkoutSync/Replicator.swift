@@ -308,7 +308,8 @@ package struct Replicator: Sendable {
                                 let side = held[data.id]
                                 if let side { pending.append((data, revision, side)) }
                                 if try tx.mergeManualPlan(manualGoals, remote: data, revision: revision,
-                                                          preferred: preferred, holding: side != nil) != nil { return }
+                                                          preferred: preferred, holding: side != nil,
+                                                          reviewedAt: decisions.reviewedAt[data.id]) != nil { return }
                             }
                             if preferred {
                                 try tx.acceptRemote(kind, data: data, replacing: tx.record(kind, key: data.id))
