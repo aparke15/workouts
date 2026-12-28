@@ -84,6 +84,77 @@ extension WorkoutStoreTests {
         XCTAssertEqual(count, 1)
     }
 
+    func testManualGoalRefusedAfterPreviewCannotBeSentOrOverwritten() async throws {
+        let rules = try ManualGoals.rehearsal(web: 2, iphone: 2, server: 2)
+        let local = manualPlan(60, at: nil, updated: 500)
+        let incoming = manualPlan(80, at: 200, updated: 200)
+        let accepted = arrival(13, .setPlans, manualPlan(80, at: 600, updated: 500))
+        for duringRequest in [false, true] {
+            let store = try WorkoutStore(url: temporaryStoreURL(), initialSpace: home)
+            let review = try await store.command(in: home) { tx in
+                try tx.write(.setPlans, local)
+                return try tx.manualReview(rules, remote: incoming, revision: 12)
+            }
+            let refuse: @Sendable () async throws -> Void = {
+                try await store.command(in: home) { tx in
+                    let version = try XCTUnwrap(tx.record(.setPlans, key: local.id)?.pending)
+                    try tx.settle(.setPlans, key: local.id, pending: version, refused: "too large")
+                }
+            }
+            if !duringRequest { try await refuse() }
+            let server = LoadTransport([.push(.setPlans, ["e:w1:s1"], reply: [accepted])]) { _, _ in
+                try await refuse()
+            }
+            let client = Replicator(store: store, transport: server, manualGoals: rules)
+            do {
+                try await client.confirmManual([.init(review: review, side: .incoming)], in: home)
+                XCTFail("the refused payload needs separate review")
+            } catch ManualGoals.Failure.changed {}
+            let calls = await server.index
+            XCTAssertEqual(calls, duringRequest ? 1 : 0)
+            try await store.command(in: home) { tx in
+                XCTAssertEqual(try tx.record(.setPlans, key: local.id)?.refused, "too large")
+                XCTAssertEqual(try tx.historyRows(.setPlans), [local])
+            }
+        }
+    }
+
+    func testManualGoalBatchRollsBackEarlierChoiceOnWrongSecondReply() async throws {
+        let rules = try ManualGoals.rehearsal(web: 2, iphone: 2, server: 2)
+        let store = try WorkoutStore(url: temporaryStoreURL(), initialSpace: home)
+        let rows = [1, 2].map { number -> RecordValue in
+            var fields = manualPlan(60, at: nil, updated: 500).fields!
+            fields["id"] = .string("e:w1:s\(number)")
+            fields["setNumber"] = .integer(Int64(number))
+            return .object(fields)
+        }
+        let choices = try await store.command(in: home) { tx -> [Replicator.ManualChoice] in
+            var result = [Replicator.ManualChoice]()
+            for (i, local) in rows.enumerated() {
+                try tx.write(.setPlans, local)
+                let peer = try rules.explicit(local, choice: ["weight": 80, "reps": 5, "propagate": false], at: 600)
+                let review = try tx.manualReview(rules, remote: peer, revision: Int64(12 + i))
+                result.append(.init(review: review, side: .incoming))
+            }
+            return result
+        }
+        let replies = try choices.enumerated().map { index, choice in
+            let selected = index == 0 ? choice.review.remote : choice.review.local
+            let data = try rules.explicit(choice.review.local, choice: selected["override"], at: 700)
+            return arrival(Int64(21 + index), .setPlans, data)
+        }
+        let server = LoadTransport([.push(.setPlans, ["e:w1:s1", "e:w1:s2"], reply: replies)])
+        let client = Replicator(store: store, transport: server, manualGoals: rules)
+        do {
+            try await client.confirmManual(choices, in: home)
+            XCTFail("a partial acknowledgement changed both sets")
+        } catch ManualGoals.Failure.changed {}
+        try await store.command(in: home) { tx in
+            XCTAssertEqual(try tx.historyRows(.setPlans), rows)
+            XCTAssertEqual(try tx.pendingKeys(.setPlans), rows.map(\.id))
+        }
+    }
+
     func testManualGoalIgnoresLateAnswerAndRejectsIncompleteBatch() async throws {
         let rules = try ManualGoals.rehearsal(web: 2, iphone: 2, server: 2)
         for late in [true, false] {
