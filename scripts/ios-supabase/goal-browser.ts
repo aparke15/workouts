@@ -27,6 +27,7 @@ try {
     await phone.evaluate(slot => window.goalPeer.clear(slot), goals.slot);
     await goals.reviewClear();
     await goals.compare(null);
+    await goals.keepBoth(page => signIn(page, 'owner@example.invalid', code));
   }, 'goals');
 } finally {
   if (child.connected) child.disconnect();

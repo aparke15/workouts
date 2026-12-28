@@ -1,13 +1,15 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { Page } from '@playwright/test';
-import { check, webBundle } from './browser.ts';
+import { check, openPeer, webBundle } from './browser.ts';
 import type { LocalStack } from './stack.ts';
 
 export async function prepareGoals(web: Page, other: Page, stack: LocalStack) {
   const target = await web.evaluate(() => window.goalPeer.seed());
   const { slot, space } = target;
-  const read = () => web.evaluate(({ space, slot }) => window.goalPeer.snapshot(space, slot), target);
+  let copied = false;
+  const read = () => web.evaluate(({ space, slot, copied }) => window.goalPeer.snapshot(space, slot, copied), { ...target, copied });
   const initial = await read();
+  const backup = await web.evaluate(() => window.goalPeer.backup());
   check(initial.weight === 60 && Object.keys(initial.state.tables).length === 9, 'Missing seed');
   await web.evaluate(({ space, slot }) => window.goalPeer.oldClient(space, slot), target);
   await other.evaluate(({ space, slot }) => window.goalPeer.outsider(space, slot), target);
@@ -50,7 +52,30 @@ export async function prepareGoals(web: Page, other: Page, stack: LocalStack) {
     return settled;
   }
 
-  return { space, slot, initial, compare, reviewClear,
+  async function keepBoth(signIn: (page: Page) => Promise<unknown>) {
+    const before = await compare(null);
+    const fresh = await openPeer(web.context().browser()!, stack.api, await webBundle(stack, 'goals'));
+    try {
+      await fresh.evaluate(file => window.goalPeer.restore(file), backup);
+      await signIn(fresh);
+      await fresh.evaluate(() => window.goalPeer.firstLoad());
+      await fresh.getByRole('button', { name: 'review goals', exact: true }).click();
+      const sheet = fresh.getByRole('dialog', { name: 'review goals' });
+      check(await sheet.getByRole('radio').count() === 0, 'Unsafe goal choices on a changed exercise');
+      await sheet.getByRole('button', { name: 'keep both copies and sync' }).click();
+      await fresh.locator('main[data-phase="idle"]').waitFor({ state: 'attached' });
+      const restored = await fresh.evaluate(({ space, slot }) => window.goalPeer.snapshot(space, slot, true), target);
+      copied = true;
+      check(isDeepStrictEqual(restored, await compare(null)), 'The two browser profiles differ after Keep Both');
+      check(restored.rev === before.rev && restored.manual === before.manual, 'Copy changed the original decision');
+      console.log('Keep Both preserved the original, copied the previous 60 lb goal and counted the shared training once');
+      return restored;
+    } finally {
+      await fresh.context().close();
+    }
+  }
+
+  return { space, slot, initial, compare, reviewClear, keepBoth,
     change: (weight: number) => web.evaluate(([key, amount]) => window.goalPeer.change(key, amount), [slot, weight] as const),
     legacy: () => web.evaluate(key => window.goalPeer.legacy(key), slot),
   };

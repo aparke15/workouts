@@ -64,6 +64,11 @@ async function run() {
         },
         complete: async state => {
           check(isDeepStrictEqual(await goals.compare(null, state), final), 'Final state changed on reread');
+          await delay(1_100);
+          final = await goals.keepBoth(page => signIn(page, owner, read));
+        },
+        copied: async state => {
+          check(isDeepStrictEqual(await goals.compare(null, state), final), 'Copy did not settle on both clients');
           console.log('All nine tables, the training log, settings and both cursors matched. No unsent or refused edits');
         },
       }, 'goals');

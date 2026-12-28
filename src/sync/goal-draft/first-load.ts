@@ -86,6 +86,13 @@ export async function confirmFirst(d: LiftDB, remote: GoalRemote, shown: Review,
 
 // Use the real grouping, structure checks, liveness guards and copy preview.
 // This transaction always aborts, including when there is nothing to show.
+function remember(error: unknown, remote: GoalRemote, token: string): GoalConflict {
+  if (!(error instanceof GoalConflict)) throw error;
+  remote.checkAccount();
+  receipts.set(error, { account: remote.account, space: remote.space, token });
+  return error;
+}
+
 async function compare(d: LiftDB, remote: GoalRemote, token: string): Promise<GoalConflict> {
   try {
     await d.transaction('rw', [...TABLES], async () => {
@@ -97,9 +104,7 @@ async function compare(d: LiftDB, remote: GoalRemote, token: string): Promise<Go
       throw new Error('no goal comparison');
     });
   } catch (error) {
-    if (!(error instanceof GoalConflict)) throw error;
-    receipts.set(error, { account: remote.account, space: remote.space, token });
-    return error;
+    return remember(error, remote, token);
   }
   throw new Error('comparison did not abort');
 }
@@ -183,7 +188,12 @@ export async function finishFirst(d: LiftDB, remote: GoalRemote, settle: (progra
     }
     if (decisions.length > 500) throw new Error('review exceeds one atomic batch');
     await d.settings.delete(SPACE_LOADING);
+    remote.checkAccount();
     return decisions;
+  }).catch(error => {
+    // The account runner can surface a comparison without first using
+    // previewTraining. Bind it to the same account and loading generation.
+    throw remember(error, remote, token);
   });
   if (resolution) receipts.delete(resolution.review);
   await d.readLoading();

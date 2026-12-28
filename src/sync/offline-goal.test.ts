@@ -4,7 +4,7 @@ import { LiftDB, db, RECORD_KINDS, restoredGoalKey, SHOWN_SPACE, withoutSyncMark
 import { createFromTemplate } from '../db/templates';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { logSet, regenerate } from '../db/repo';
-import { syncOnce, syncSpace, pendingCount, cursorKey, spaceRecordSet } from './engine';
+import { CLIENT_WRITABLE, syncOnce, syncSpace, pendingCount, cursorKey, spaceRecordSet } from './engine';
 import { applyRestore, localLookup, previewRestore } from '../db/backup';
 import { phoneSnapshot } from './backup';
 import { spaceLifecycle } from './spaceLifecycle';
@@ -239,6 +239,70 @@ it.each(['local', 'remote', 'units', 'day', 'scoped', 'invalid'] as const)(
     expect((await remote.context(slot)).plan.override?.weight).toBe(change === 'remote' ? 97 : 80);
   },
 );
+
+it('does not carry the first decision into the next disputed set', async () => {
+  const { remote, ex, tick } = await fixture();
+  for (const index of [1, 2]) {
+    const slot = ex + ':w4:s' + index;
+    const legacy = { ...await plan(db, slot), override: choice(60 + index), updatedAt: tick() };
+    delete legacy.overrideAt;
+    await db.setPlans.put(legacy);
+    await peer.setPlans.put(explicit(await plan(peer, slot), choice(80 + index), tick()));
+  }
+  await sync(peer, remote);
+  const first = await conflict(remote);
+  expect(first.groups).toHaveLength(1);
+  const second = await conflict(remote, { review: first, sides: ['local'] });
+  expect(second.groups).toHaveLength(1);
+  expect(second.groups[0]?.sets[0]?.local.setNumber).toBe(2);
+  expect(second.message).not.toContain('changed');
+  expect((await remote.context(ex + ':w4:s1')).plan.override).toEqual(choice(61));
+  expect((await remote.context(ex + ':w4:s2')).plan.override).toEqual(choice(82));
+  expect((await plan(db, ex + ':w4:s2')).override).toEqual(choice(62));
+  await ordinary(remote, { review: second, sides: ['incoming'] });
+  expect((await plan(db, ex + ':w4:s2')).override).toEqual(choice(82));
+  expect(await pendingCount(db)).toBe(0);
+});
+
+it.each([false, true])('only lets a current client adopt the trainer choice (revoked = %s)', async revoked => {
+  const { remote: owner, slot, tick } = await fixture();
+  const { space, trainer, inviteCode } = await server.newSpace();
+  const account = await server.newClient(inviteCode);
+  const coach = updatedClient(server, trainer, space);
+  const client = updatedClient(server, account, space);
+  const spaces = server.spaces(account);
+  const assigned = (await spaces.mySpaces()).find(s => s.id === space)!;
+  await coach.push(await owner.pull(0, 100, RECORD_KINDS));
+  await check.open();
+  await spaceLifecycle(check, spaces).switchTo(assigned);
+  const run = (resolution?: GoalResolution) => syncGoals(check, client, { writable: CLIENT_WRITABLE, resolution });
+  await run();
+  const prior = await plan(check, slot);
+  const legacy = { ...prior };
+  delete legacy.overrideAt;
+  await check.setPlans.put({ ...legacy });
+  await coach.push([push(explicit(prior, choice(90), tick()))]);
+  const before = await coach.context(slot);
+  const review = await run().catch(error => error as GoalConflict);
+  if (!(review instanceof GoalConflict)) throw new Error('expected a client review');
+  expect(review.ordinary).toBe('client');
+  const again = await run({ review, sides: ['local'] }).catch(error => error as GoalConflict);
+  if (!(again instanceof GoalConflict)) throw new Error('a client chose the local goal');
+  expect(again.ordinary).toBe('client');
+  await expect(client.decide(push(legacy), { local: legacy, remote: before.plan, rev: before.rev, side: 'local' }))
+    .rejects.toMatchObject({ code: '42501' });
+  if (revoked) {
+    await server.spaces(trainer).removeClient(space);
+    await expect(run({ review: again, sides: ['incoming'] })).rejects.toMatchObject({ code: '42501' });
+    expect(await plan(check, slot)).toEqual(legacy);
+    expect(await pendingCount(check)).toBe(1);
+  } else {
+    await run({ review: again, sides: ['incoming'] });
+    expect(await plan(check, slot)).toEqual(before.plan);
+    expect(await pendingCount(check)).toBe(0);
+  }
+  expect(await coach.context(slot)).toEqual(before);
+});
 
 it('waits for both releases and resumes an old device with its original cursor, choice and training', async () => {
   const { remote, user, space, slot } = await disagreement();
@@ -907,6 +971,19 @@ it('rolls the whole load back if settling a trained goal rewrites the reviewed t
   expect(await plan(db, slot)).toEqual(original);
   expect(await db.setLogs.count()).toBe(4);
   expect((await previewTraining(db, remote)).groups).toEqual(review.groups);
+});
+
+it.each(['local', 'incoming', 'copy'] as const)('the account runner can confirm its own staged review (%s)', async side => {
+  const { remote, slot, ex, tick } = await stagedBackup('offline');
+  if (side === 'copy') await db.exercises.update(ex, { name: 'My press', updatedAt: tick() });
+  const review = await conflict(remote);
+  expect(review.ordinary).toBeUndefined();
+  expect(!!review.blocked).toBe(side === 'copy');
+  await ordinary(remote, { review, sides: side === 'copy' ? 'copy' : [side] });
+  expect(await db.loadingNow()).toBeUndefined();
+  expect(await pendingCount(db)).toBe(0);
+  expect(await db.programs.count()).toBe(side === 'copy' ? 2 : 1);
+  expect((await plan(db, slot)).override).toEqual(choice(side === 'local' ? 60 : 80));
 });
 
 it('an incompatible legacy comparison can keep the whole program and never writes a goal decision', async () => {

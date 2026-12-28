@@ -3,10 +3,14 @@
 import './peer';
 import { createRoot } from 'react-dom/client';
 import { db, getSetting, RECORD_KINDS, withoutSyncMark } from '../../src/db/db';
+import { applyRestore, localLookup, previewRestore } from '../../src/db/backup';
 import { logSet } from '../../src/db/repo';
 import { createFromTemplate } from '../../src/db/templates';
 import { TEST_TEMPLATE } from '../../src/db/testFixtures';
+import type { Backup } from '../../src/domain/backup';
+import { countedOnce } from '../../src/domain/training';
 import { accountCursorKey } from '../../src/sync/account';
+import { phoneSnapshot } from '../../src/sync/backup';
 import { cursorKey } from '../../src/sync/engine';
 import { edit, type Plan } from '../../src/sync/goal-draft/choice';
 import { spaceProtocol } from '../../src/sync/goal-draft/browser';
@@ -107,7 +111,23 @@ const peer = {
     check(pair && pair.local.id === slot && pair.local.override?.weight === 95 && !pair.incoming.override);
     check((await db.setPlans.get(slot))?.override?.weight === 95 && await unsyncedCount() > 0);
   },
-  async snapshot(space: string, slot: string) {
+  async backup() {
+    return phoneSnapshot(db, getSyncStatus().space);
+  },
+  async restore(backup: Backup) {
+    check(!sb.storedUserId() && !await db.programs.count());
+    const section = backup.spaces[0]!;
+    for (const plan of section.records.setPlans ?? []) delete (plan as Plan).overrideAt;
+    Object.assign(section.records.exercises![0]!, { name: 'My earlier press', updatedAt: Date.now() });
+    const preview = previewRestore(await localLookup(), section, {});
+    check(preview.put.length && await applyRestore(preview) === preview.put.length);
+  },
+  async firstLoad() {
+    await syncNow();
+    const conflict = getSyncStatus().goalReview?.conflict;
+    check(conflict?.blocked && !conflict.ordinary && conflict.copies.length === 1);
+  },
+  async snapshot(space: string, slot: string, copied = false) {
     await sync();
     check(!await unsyncedCount() && !(await refusedRecords(db)).length);
     const remoteRows = await (await remote(space)).pull(0, 100, RECORD_KINDS);
@@ -128,11 +148,21 @@ const peer = {
     check(settings.length === 1 && same(settings, preferences.map(row => row.data)));
     const plan = remoteRows.find(r => r.kind === 'setPlans' && r.id === slot);
     const logs = remoteRows.filter(r => r.kind === 'setLogs');
-    check(plan && logs.length === 1);
+    const original = logs.find(r => !r.id.startsWith('devcopy-'));
+    check(plan && original && logs.length === (copied ? 2 : 1));
+    check(countedOnce(await db.setLogs.toArray()).length === 1);
+    if (copied) {
+      const copy = (await db.programs.toArray()).find(p => p.id.startsWith('devcopy-'));
+      check(copy && await db.programs.count() === 2);
+      const copiedSlot = (await db.setPlans.where('programId').equals(copy.id).toArray())
+        .find(row => row.week === 4 && row.setNumber === 1);
+      check(copiedSlot?.override?.weight === 60);
+      check((await db.exercises.where('programId').equals(copy.id).first())?.name === 'My earlier press');
+    }
     const data = plan.data as Plan;
     check(data.overrideAt && data.overrideAt > 0);
     return { state: { tables, settings, spaceCursor: cursor.rev, accountCursor: account.rev },
-      rev: plan.rev, manual: data.overrideAt, weight: data.override?.weight ?? null, logRev: logs[0]!.rev };
+      rev: plan.rev, manual: data.overrideAt, weight: data.override?.weight ?? null, logRev: original.rev };
   },
 };
 

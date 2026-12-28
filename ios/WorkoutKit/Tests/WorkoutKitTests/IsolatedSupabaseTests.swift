@@ -397,6 +397,15 @@ final class IsolatedSupabaseTests: XCTestCase {
         try await driver.step("cleared")
         let final = await reopened.sync(online: true)
         try await driver.step("complete", snapshot(reopened, final))
+        let copied = await reopened.sync(online: true)
+        try await reopened.perform(in: XCTUnwrap(copied.trainingScope)) { tx in
+            let programs = try tx.historyRows(.programs)
+            XCTAssertEqual(programs.count, 2)
+            let logs = try tx.historyRows(.setLogs)
+            XCTAssertEqual(logs.count, 2)
+            XCTAssertEqual(RepsHistory.completedLogs(logs, programs: Set(programs.map(\.id))).count, 1)
+        }
+        try await driver.step("copied", snapshot(reopened, copied))
     }
 
     func testBrowserAndSwiftOnFreshSupabase() async throws {
