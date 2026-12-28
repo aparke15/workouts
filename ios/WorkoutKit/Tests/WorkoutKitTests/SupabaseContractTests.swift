@@ -516,6 +516,32 @@ final class SupabaseContractTests: XCTestCase {
         XCTAssertNil(LiveSyncConfiguration(info: info), "https only")
     }
 
+    func testGoogleUsesTheRegisteredIPhoneCallback() throws {
+        let scheme = "com.aparke15.workoutguy"
+        var info: [String: Any] = ["WorkoutSyncURL": "https://synthetic.invalid", "WorkoutSyncAnonKey": "k",
+                                   "WorkoutSyncCallbackScheme": scheme, "WorkoutSyncGoogle": true,
+                                   "WorkoutSyncCaptcha": true]
+        XCTAssertNil(LiveSyncConfiguration(info: info), "Google needs a registered scheme")
+        info["CFBundleURLTypes"] = [["CFBundleURLSchemes": ["unrelated"]]]
+        XCTAssertNil(LiveSyncConfiguration(info: info))
+        info["CFBundleURLTypes"] = [["CFBundleURLSchemes": ["unrelated"]], ["CFBundleURLSchemes": [scheme]]]
+        let config = try XCTUnwrap(LiveSyncConfiguration(info: info))
+        XCTAssertTrue(config.google)
+        let url = try XCTUnwrap(transport(Script()).authorizeURL(challenge: "fixture", scheme: config.callbackScheme))
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let redirects = items.filter { $0.name == "redirect_to" }.compactMap(\.value)
+        XCTAssertEqual(redirects, ["com.aparke15.workoutguy://auth-callback"])
+        let redirect = try XCTUnwrap(redirects.first)
+        let callback = try XCTUnwrap(URL(string: redirect + "?code=fixture-code"))
+        XCTAssertEqual(GoogleCallback.parse(callback, scheme: config.callbackScheme), .code("fixture-code"))
+        XCTAssertThrowsError(try AccountEnvironment.live(config, namespace: UUID(), now: { 0 }))
+        for reserved in ["http", "https"] {
+            info["WorkoutSyncCallbackScheme"] = reserved
+            info["CFBundleURLTypes"] = [["CFBundleURLSchemes": [reserved]]]
+            XCTAssertNil(LiveSyncConfiguration(info: info))
+        }
+    }
+
     func testLiveSyncRequiresAnExplicitCaptchaBoolean() throws {
         var info: [String: Any] = ["WorkoutSyncURL": "https://synthetic.invalid", "WorkoutSyncAnonKey": "k",
                                    "WorkoutSyncCallbackScheme": "s"]

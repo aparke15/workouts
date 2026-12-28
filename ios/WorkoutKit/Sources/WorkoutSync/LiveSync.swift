@@ -11,7 +11,7 @@ public enum LiveSync {
     public static let isEnabled = false
 }
 
-/// Read from the app's Info.plist. The repository ships no values.
+/// The app registers a return scheme. Service access needs separate settings.
 public struct LiveSyncConfiguration: Sendable, Equatable {
     public let url: URL
     public let anonKey: String
@@ -30,11 +30,18 @@ public struct LiveSyncConfiguration: Sendable, Equatable {
               let scheme = info["WorkoutSyncCallbackScheme"] as? String,
               scheme.range(of: #"^[a-z][a-z0-9+.-]*$"#, options: .regularExpression) != nil
         else { return nil }
+        let googleEnabled = info["WorkoutSyncGoogle"] as? Bool ?? false
+        if googleEnabled {
+            guard scheme != "http", scheme != "https",
+                  let types = info["CFBundleURLTypes"] as? [[String: Any]],
+                  types.contains(where: { ($0["CFBundleURLSchemes"] as? [String])?.contains(scheme) == true })
+            else { return nil }
+        }
         self.url = url
         anonKey = key
         callbackScheme = scheme
         captchaRequired = captcha.boolValue
-        google = info["WorkoutSyncGoogle"] as? Bool ?? false
+        google = googleEnabled
     }
 }
 

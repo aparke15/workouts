@@ -26,11 +26,12 @@ file, an app shell returned with HTTP 200 and an outdated script.
 It never loads a challenge or starts a session.
 
 To check server settings too, supply the [read token](#read-only-server-checks)
-for this project. If the test target already has a callback scheme, pass
-it in `WorkoutSyncCallbackScheme`. Without it, the callback stays
+for this project. Pass the test target's configured scheme in
+`WorkoutSyncCallbackScheme`. Without it, the callback stays
 unconfirmed. The checker never guesses it from the project or bundle name.
 
 ```sh
+export WorkoutSyncCallbackScheme=com.aparke15.workoutguy
 pnpm ios:supabase:hosted --existing-read-only --with-management < "$TOKEN_FILE"
 ```
 
@@ -75,16 +76,23 @@ web destination, Turnstile provider and refresh rotation checks passed.
 
 No iPhone callback scheme was supplied to the command. A separate
 read-only check of the redirect list confirmed it contained no native
-`<scheme>://auth-callback` entry. Before testing Google, register a
-matching scheme in the test target and add that exact redirect to the
-project with the owner's approval. No settings or app records changed.
+`<scheme>://auth-callback` entry. The read-only checks changed no
+settings or app records.
 
 For the subsequent hands-on check, a disposable iOS 27.3 simulator
 launched a temporary Debug email tester based on `8004a7c`. It uses
 the verified preview page for both email steps and attempts to close
 only the test session after a successful exchange. The tester is outside
-the shipped app. Reaching its empty form confirms launch only. Email
-delivery, code acceptance and session cleanup require the tester's result.
+the shipped app. The tester reported a successful email sign-in.
+
+### Native callback registration on 2026-12-28
+
+The existing project's redirect list now includes
+`com.aparke15.workoutguy://auth-callback`. The update changed only the
+redirect list. A fresh read confirmed one exact entry and all existing
+redirects, the web Site URL and the previous provider settings intact.
+The iPhone target declares the same scheme in Debug and Release. This
+registration does not enable sync or prove a live Google exchange.
 
 ## Disposable project for isolated exercises
 

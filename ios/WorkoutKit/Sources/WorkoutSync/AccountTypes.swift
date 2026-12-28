@@ -305,7 +305,8 @@ public enum GoogleCallback: Sendable, Equatable {
 
     public static func parse(_ url: URL, scheme: String) -> GoogleCallback? {
         guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              parts.scheme?.lowercased() == scheme.lowercased(), parts.host == "auth-callback"
+              parts.scheme?.lowercased() == scheme.lowercased(), parts.host == "auth-callback",
+              parts.user == nil, parts.password == nil, parts.port == nil, parts.percentEncodedPath.isEmpty
         else { return nil }
         if let fragment = parts.fragment, !fragment.isEmpty { return .failed }
         let items = parts.queryItems ?? []

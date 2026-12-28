@@ -1453,5 +1453,8 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(parse("workoutguy-test://auth-callback#access_token=leak&refresh_token=x"), .failed)
         XCTAssertNil(parse("other://auth-callback?code=abcdefgh"))
         XCTAssertNil(parse("workoutguy-test://elsewhere?code=abcdefgh"))
+        XCTAssertNil(parse("workoutguy-test://auth-callback/extra?code=abcdefgh"))
+        XCTAssertNil(parse("workoutguy-test://auth-callback:123?code=abcdefgh"))
+        XCTAssertNil(parse("workoutguy-test://other@auth-callback?code=abcdefgh"))
     }
 }

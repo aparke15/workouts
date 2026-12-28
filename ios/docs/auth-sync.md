@@ -4,8 +4,8 @@ Signing in is optional, and anonymous training, backups and program files
 work as before. Release builds have no provider: `LiveSync.isEnabled` is
 `false`, so `AccountEnvironment.live` throws and the app uses
 `AccountEnvironment.unconfigured`. Debug builds can use a synthetic provider
-and record server with `-syntheticAccount`. No real identity, endpoint, key
-or callback scheme is in the repository.
+and record server with `-syntheticAccount`. The app registers its public
+Google return scheme. The repository supplies no live service credentials.
 
 ## Layers
 
@@ -235,14 +235,23 @@ operation (S4).
 ## The live gate
 
 `LiveSync.isEnabled` is a reviewed one-line change, never a launch
-argument. Opening it also needs these Info.plist keys from build settings
-that are not in this repository: `WorkoutSyncURL` (https),
-`WorkoutSyncAnonKey`, `WorkoutSyncCallbackScheme`, `WorkoutSyncCaptcha`
-and `WorkoutSyncGoogle`. A URL type for the callback scheme is needed too.
+argument. Opening it also needs `WorkoutSyncURL` (HTTPS),
+`WorkoutSyncAnonKey`, `WorkoutSyncCaptcha` and `WorkoutSyncGoogle`
+in the built Info.plist. These service settings remain external.
 Set `WorkoutSyncCaptcha` to a Boolean that matches the test service. A
 missing key, a number or a string leaves the configuration unavailable.
 Neither value opens the live gate. If CAPTCHA is required, also configure
 the [email verification page](#email-verification-page) for that environment.
+
+For both Debug and Release, [the app plist](../WorkoutGuy-Info.plist)
+uses `WORKOUT_SYNC_CALLBACK_SCHEME` for `WorkoutSyncCallbackScheme` and
+the registered URL type. Supabase must allow the exact return address
+`com.aparke15.workoutguy://auth-callback`. Keep the Google provider's
+HTTPS redirect to Supabase and the existing web destination unchanged.
+The app supplies the native return address as `redirect_to` when starting
+the Google PKCE flow. Only the pending authentication session can finish
+the exchange. A custom test scheme requires the same change in its
+isolated project's allowed redirects.
 
 The adapter uses only calls the web client already makes. GoTrue:
 `/auth/v1/otp`, `/auth/v1/verify`, `/auth/v1/token?grant_type=pkce|refresh_token`,
