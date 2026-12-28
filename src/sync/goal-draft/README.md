@@ -98,6 +98,40 @@ comparison to its caller. Workout rows are excluded from SQL error text.
 An interrupted pull keeps the previous cursor. Oversized comparisons
 are rejected before sending, with no partial submission.
 
+## Focused verification on December 28, 2026
+
+The draft starts at `3d23c93`. The desktop run on `3cdef3d` used Node
+26.15.0 and the locked dependencies. TypeScript and 356 tests passed in 17 web
+suites, including 57 isolated goal cases. The three Playwright specs
+above passed seven journeys, including the second-browser check.
+The restored-goal fixture check passed 22 cases. The replication and
+parity checks passed eight and 22 respectively. Parity skipped its
+write-only case in check mode. Neither production web bundle contained
+the experimental RPC or manual clock.
+
+On Gaius, the expanded checks passed 68 host tests and the same 71
+simulator tests on iOS 26.3.1 and 27.3. With dated backups, `c642d8f` passed
+33 targeted tests on both macOS and iOS 27.3, all ten mixed-client
+cases and the unsigned Swift package Release build. The final paired
+rerun at `00f95b4` passed all ten cases with the refusal check in
+place. A synthetic control reproduced a stale goal decision after a
+refusal. The current draft also rejects delayed downloads for refused
+plans without moving the cursor.
+
+The final sheet at `217442c` passed all eight selected account and
+backup journeys on iOS 27.3 and both blocked-review journeys on iOS
+26.3.1. These include Close, Check again, the Keep Both target size,
+relaunch, stale decisions and retry.
+
+The iPhone 14 sheet cleared the clipping and Dynamic Type findings in
+both appearances at default and Accessibility 1 sizes. Seven contrast
+findings remained across 12 captures. In supplemental dark-mode checks
+the affected labels fit between the navigation bar and the footer
+when fully visible. Their measured contrast ranged from 16.12:1 to
+20.12:1. At the larger size, scrolling moved three warnings to different
+text at the edges. The accessibility audit remains open. No visual
+references were promoted.
+
 ## Scope and remaining work
 
 The production web runner has no dependency on this directory. Swift
