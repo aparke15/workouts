@@ -81,5 +81,5 @@ def catalog():
     from . import leg_mobility, balances, forward_folds, warriors, low_lunges, crossed, kneeling
     from . import floor_mobility, pilates_side, prone, dogs, dog_flows, hip_switch, seated_hips
     from . import seated_folds, band_stretches, supine_stretches, wall_rest, overhead_rolls
-    from . import plyo_jumps, plyo_bounds
+    from . import plyo_jumps, plyo_bounds, plyo_boxes
     return MOVES

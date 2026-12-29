@@ -110,6 +110,10 @@
       "file": "cone.8440c9a1b9d0658f.glb",
       "bytes": 2280
     },
+    "hurdle": {
+      "file": "hurdle.c8ab25246e7c031d.glb",
+      "bytes": 4044
+    },
     "skipping-rope": {
       "file": "skipping-rope.81cf0f913c7e014b.glb",
       "bytes": 5500
@@ -4987,6 +4991,207 @@
       "props": [],
       "track": "wall-sprint-drill.408dd3b2b86d128f.track",
       "trackBytes": 3713
+    },
+    "cone hops": {
+      "props": [
+        "cone"
+      ],
+      "track": "cone-hops.fa4c6c805c1a8da5.track",
+      "trackBytes": 8101,
+      "preview": 0.184
+    },
+    "single-leg cone hops": {
+      "props": [
+        "cone"
+      ],
+      "track": "single-leg-cone-hops.ff374cbbd6f96832.track",
+      "trackBytes": 7402,
+      "preview": 0.23
+    },
+    "lateral cone hops": {
+      "props": [
+        "cone"
+      ],
+      "track": "lateral-cone-hops.f03e6e80f206b8f5.track",
+      "trackBytes": 5242
+    },
+    "hurdle hops": {
+      "props": [
+        "hurdle"
+      ],
+      "track": "hurdle-hops.b53c9af16ba52164.track",
+      "trackBytes": 6950,
+      "preview": 0.253
+    },
+    "lateral hurdle hop": {
+      "props": [
+        "hurdle"
+      ],
+      "track": "lateral-hurdle-hop.6ab1557fb1f4829e.track",
+      "trackBytes": 3086
+    },
+    "zigzag hurdle hops": {
+      "props": [
+        "hurdle"
+      ],
+      "track": "zigzag-hurdle-hops.18b0ce7ba12a11fd.track",
+      "trackBytes": 9145,
+      "preview": 0.197
+    },
+    "single-leg lateral hurdle hops": {
+      "props": [
+        "hurdle"
+      ],
+      "track": "single-leg-lateral-hurdle-hops.d7c895248869bf79.track",
+      "trackBytes": 8854
+    },
+    "bench jump-over": {
+      "props": [
+        "bench"
+      ],
+      "track": "bench-jump-over.e01ac808d27a4449.track",
+      "trackBytes": 4477,
+      "preview": 0.399
+    },
+    "side hop to sprint": {
+      "props": [
+        "cone"
+      ],
+      "track": "side-hop-to-sprint.7049663ec761053b.track",
+      "trackBytes": 10580,
+      "preview": 0.11
+    },
+    "stair jumps": {
+      "props": [],
+      "track": "stair-jumps.cb19dd3b97876cbb.track",
+      "trackBytes": 8714,
+      "preview": 0.209
+    },
+    "single-leg stair hops": {
+      "props": [],
+      "track": "single-leg-stair-hops.df6b9e19369bc130.track",
+      "trackBytes": 9883,
+      "preview": 0.209
+    },
+    "squat box jump": {
+      "props": [],
+      "track": "squat-box-jump.6e7561bde24e4870.track",
+      "trackBytes": 6923
+    },
+    "seated box jump": {
+      "props": [
+        "bench"
+      ],
+      "track": "seated-box-jump.4e2d8a73fbdbff6d.track",
+      "trackBytes": 7357
+    },
+    "single-leg box jump": {
+      "props": [],
+      "track": "single-leg-box-jump.fd6ef7b242fab76d.track",
+      "trackBytes": 6508
+    },
+    "lateral box jump": {
+      "props": [],
+      "track": "lateral-box-jump.fa3c9e366bb6f857.track",
+      "trackBytes": 7832
+    },
+    "rebound box jump": {
+      "props": [],
+      "track": "rebound-box-jump.e58bf50d906d60c3.track",
+      "trackBytes": 6114
+    },
+    "box jump to leap": {
+      "props": [],
+      "track": "box-jump-to-leap.7fb57bea55bdf410.track",
+      "trackBytes": 6194,
+      "preview": 0.492
+    },
+    "box skip": {
+      "props": [],
+      "track": "box-skip.33a76fabccaff012.track",
+      "trackBytes": 8859,
+      "preview": 0.15
+    },
+    "single-leg box push-off": {
+      "props": [],
+      "track": "single-leg-box-push-off.275645554084e455.track",
+      "trackBytes": 4211
+    },
+    "alternating box push-off": {
+      "props": [],
+      "track": "alternating-box-push-off.c956a60d7e54f267.track",
+      "trackBytes": 4961
+    },
+    "lateral box push-off": {
+      "props": [],
+      "track": "lateral-box-push-off.6e1dee82a1059d55.track",
+      "trackBytes": 4357
+    },
+    "side-to-side box push-off": {
+      "props": [],
+      "track": "side-to-side-box-push-off.59dc10637503f262.track",
+      "trackBytes": 5173
+    },
+    "dumbbell box push-off": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-box-push-off.cadd20b6b6010cd2.track",
+      "trackBytes": 4408
+    },
+    "depth drop": {
+      "props": [],
+      "track": "depth-drop.d024029b7dd57ee8.track",
+      "trackBytes": 5213,
+      "preview": 0.528
+    },
+    "depth jump": {
+      "props": [],
+      "track": "depth-jump.c1dcbfe74e8fcf66.track",
+      "trackBytes": 6073,
+      "preview": 0.521
+    },
+    "drop jump": {
+      "props": [],
+      "track": "drop-jump.03654f9bb933f7d7.track",
+      "trackBytes": 4920,
+      "preview": 0.468
+    },
+    "depth jump to box": {
+      "props": [],
+      "track": "depth-jump-to-box.3d58da0330ee2d7b.track",
+      "trackBytes": 6080,
+      "preview": 0.517
+    },
+    "squat depth jump": {
+      "props": [],
+      "track": "squat-depth-jump.04e57991ba67a1e5.track",
+      "trackBytes": 6921,
+      "preview": 0.347
+    },
+    "depth jump to broad jump": {
+      "props": [],
+      "track": "depth-jump-to-broad-jump.7c96c46c24208f79.track",
+      "trackBytes": 6279,
+      "preview": 0.487
+    },
+    "depth jump to lateral sprint": {
+      "props": [],
+      "track": "depth-jump-to-lateral-sprint.04045b02d8065846.track",
+      "trackBytes": 8273,
+      "preview": 0.511
+    },
+    "depth jump with half turn": {
+      "props": [],
+      "track": "depth-jump-with-half-turn.531985e93027a077.track",
+      "trackBytes": 6260,
+      "preview": 0.503
+    },
+    "single-leg depth jump": {
+      "props": [],
+      "track": "single-leg-depth-jump.cce61234339e1ed0.track",
+      "trackBytes": 6006,
+      "preview": 0.508
     }
   }
 }

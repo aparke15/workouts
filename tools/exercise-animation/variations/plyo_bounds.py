@@ -35,7 +35,8 @@ def sideways(stick=False):
     return a.close()
 
 
-def travel(count, spots, *, air, slope=None, knee=(66, 88), lean=(12, 9, 11), low=0.78, first=1, flat=0):
+def travel(count, spots, *, air, slope=None, knee=(66, 88), lean=(12, 9, 11), low=0.78, first=1, flat=0,
+           trail=((0.3, -22, 40), (0.85, -12, 82))):
     """Bounds in one direction, starting and finishing balanced on one foot."""
     s = first
     a = Act({s: spots[0]}, z=0.88, arms=opposite(-s, 30), flat=flat, lean=8)
@@ -48,7 +49,7 @@ def travel(count, spots, *, air, slope=None, knee=(66, 88), lean=(12, 9, 11), lo
         last = i == count - 1
         a.jump(air, {-s: spots[i + 1]}, ahead=0.2, behind=0.13, lean=lean, on=max(flat, 6), flat=flat, off=42,
                arms=(opposite(-s, 14), opposite(s, 40), opposite(s, 48)),
-               mids={s: [(0.3, -22, 40), (0.85, -12, 82)],
+               mids={s: trail,
                      -s: [(0.12, knee[0] * 0.7, knee[1] + 8), (0.42, *knee), (0.8, 34, 44)]})
         s = -s
         if last:

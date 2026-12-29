@@ -87,11 +87,22 @@ class Act:
         self.down = {}
         self.marks = {}
         self.slope = None  # ground height at a world Y
+        self.boxes, self.cones, self.hurdles = [], [], []
         self.yaw = yaw
         self.set("yaw", yaw)
         for s, spot in feet.items():
             self.plant(s, spot, start=-9, flat=flat[s] if isinstance(flat, dict) else flat)
         self.to(0, z, hip=hip, lean=lean, arms=arms, roll=roll)
+
+    # Equipment standing on the floor. `play` draws it and `clearance` measures against it.
+    def box(self, x, y, top, width=0.62, length=0.52):
+        self.boxes.append((x, y, top, width, length))
+
+    def cone(self, x, y):
+        self.cones.append((x, y))
+
+    def hurdle(self, x, y, yaw=0):
+        self.hurdles.append((x, y, yaw))
 
     # Scalar channels. Each is a monotone curve through its own keys.
     def set(self, name, value, at=0):
@@ -174,10 +185,11 @@ class Act:
 
     def jump(self, air, land, *, ahead=0.062, behind=None, dt=None, off=37, on=17, flat=0, reach=0.8,
              yaw=None, lean=(5, 9, 14), arms=(FORWARD, REACH, LAND), mids=None, extend=0.822,
-             hip=None, touch=None, leave=None, spring=2.1):
+             touch=None, leave=None, spring=2.1, launch=0.1):
         """Leave the floor on the planted feet and land on `land`.
 
-        `air` is the time off the floor. `ahead` and `behind` place the hips from
+        `air` is the time off the floor. None falls from an upward speed of `launch`,
+        for a step off a box. `ahead` and `behind` place the hips from
         the feet along the direction of travel at take-off and touchdown.
         `mids` keys either leg in the air as (fraction, flexion, knee[, out, toe]).
         """
@@ -209,6 +221,8 @@ class Act:
         flatter = {s: max(off, foot.flat) for s, foot in self.down.items()}
         z0 = self.height(a.xy, self.down, flatter, extend)
         z1 = self.height(b.xy, landing, {s: max(on, flat) for s in landing}, reach)
+        if air is None:
+            air = (launch + math.sqrt(launch ** 2 + 2 * G * (z0 - z1))) / G
         launch = (z1 - z0) / air + G * air / 2
         impact = launch - G * air
         t, z = self.knots[-1][:2]
@@ -216,6 +230,7 @@ class Act:
         assert launch > 0, ("too short a flight to climb", launch)
         if dt is None:
             dt = min(0.36, max(0.05, spring * rise / launch))
+        self.air = air
         speed = Vector((b.x - a.x, b.y - a.y, 0)) / air
         self.t = t + dt
         self.set("yaw", self.yaw)
@@ -251,6 +266,36 @@ class Act:
         if dt is None:
             dt = max(0.05, 2.15 * drop / -v)
         return self.to(dt, low, **kwargs)
+
+    def step(self, s, spot, dt, z, hip, *, knee=(34, 62), path=None, on=8, flat=0, off=34, yaw=None, moving=True, **kwargs):
+        """Walk one foot to a new spot. `z` is a world height, since the feet may stand on different levels."""
+        self.lift(s, off)
+        for u, *pose in path or [(0.5, *knee)]:
+            self.swing(s, *pose, at=dt * u)
+        self.to(dt, z - self.base, hip=hip, moving=moving, **kwargs)
+        self.plant(s, spot, on=max(on, flat), flat=flat, yaw=yaw)
+        return self
+
+    def step_down(self, spots, *, first=1, dt=0.42, arms=REST, z=0.93):
+        """Off a box and back to the floor, one foot at a time."""
+        top = self.middle()
+        floor = sum((Vector(tuple(v)[:2]) for v in spots.values()), Vector((0, 0))) / 2
+        half = top.xy.lerp(floor, 0.6)
+        self.step(first, spots[first], dt, z, half, on=38, path=[(0.3, 6, 84), (0.65, -14, 62)], lean=16, arms=arms)
+        self.step(-first, spots[-first], dt * 0.9, 0.88, floor, lean=6, path=[(0.3, 40, 104), (0.6, 6, 78)])
+        return self.to(0.2, 0.906)
+
+    def step_off(self, land, *, first=1, lean=(9, 8, 14), arms=((-18, 34, 14), (-30, 34, 18), (20, 30, 14)), **kwargs):
+        """Walk off the front of a box and fall. The feet land together."""
+        self.lift(first, 24)
+        self.swing(first, 30, 34, 0, 8, at=0.22)
+        stance = self.middle()
+        way = rz(self.yaw) @ -Y
+        self.to(0.3, 0.862, hip=(stance + way * 0.13).xy, lean=7, moving=True)
+        falling = {first: [(0.02, 32, 32, 0, 8), (0.6, 17, 27, 0, 14)], -first: [(0.3, 4, 66), (0.7, 14, 48)]}
+        self.jump(None, land, ahead=0.27, behind=kwargs.pop("behind", 0.0), dt=0.15, off=40, extend=0.77, lean=lean,
+                  arms=arms, mids={s: falling[s] for s in SIDES}, **kwargs)
+        return self
 
     def close(self, dt=0):
         self.t += dt
@@ -366,9 +411,37 @@ def play(rig, t, *, act, upper=None, decor=None, knees=None, splay=None):
             swing, bend, spread = (act.value(f"{k}{s}", time) for k in ("swing", "bend", "spread"))
             arm(p, s, turn @ ry(act.value("roll", time) * 0.6) @ rx(swing) @ ry(-s * spread),
                 turn @ rx(swing - bend) @ ry(-s * spread * 0.7))
+    for x, y, top, width, length in act.boxes:
+        platform(f, y, top, width, length, x)
+    for x, y in act.cones:
+        cone(f, x, y)
+    for spot in act.hurdles:
+        hurdle(f, *spot)
     if decor:
         decor(f, act, time)
     return f
+
+
+def clearance(f, act):
+    """Smallest gap between a shoe and the equipment under or beside it. Negative is inside."""
+    gap = math.inf
+    for s in SIDES:
+        ankle, turn = f.pose.head(f"foot{s}"), f.pose.delta[f"foot{s}"]
+        for x in (-0.03, 0.035):
+            for y in (-0.19, -0.1, 0, 0.07):
+                point = ankle + turn @ Vector((s * x, y, -SOLE))
+                for cx, cy, top, width, length in act.boxes:
+                    inside = min(width / 2 - abs(point.x - cx), length / 2 - abs(point.y - cy))
+                    if inside > 0:
+                        gap = min(gap, max(point.z - top, -inside))
+                for cx, cy in act.cones:
+                    if math.hypot(point.x - cx, point.y - cy) < 0.05:
+                        gap = min(gap, point.z - 0.2)
+                for cx, cy, yaw in act.hurdles:
+                    local = rz(-yaw) @ (point - Vector((cx, cy, 0)))
+                    if abs(local.x) < 0.4 and abs(local.y) < 0.02:
+                        gap = min(gap, point.z - 0.3)
+    return gap
 
 
 def scripts(module):
@@ -399,7 +472,3 @@ def line(f, start, end):
     a, b = Vector(start), Vector(end)
     way = b - a
     f.box((a + b) / 2 + Z * 0.002, (way.length, 0.045, 0.004), "band", rz(math.degrees(math.atan2(way.y, way.x))))
-
-
-def box(f, x, y, top, width=0.62, length=0.52):
-    platform(f, y, top, width, length, x)
