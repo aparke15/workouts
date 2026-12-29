@@ -213,7 +213,15 @@ final class DemoTests: XCTestCase {
         capture("clap-hang")
         let figure = app.images["demo.figure"]
         let hang = figure.screenshot().pngRepresentation
-        slider.adjust(toNormalizedSliderPosition: 0.35)
+        // The hands are open from 0.28 to 0.42. A drag can land well off its target,
+        // so try others until it stops inside. Outside, only the body has moved.
+        let open: ClosedRange<CGFloat> = 0.29...0.41
+        for target in [0.35, 0.2, 0.3, 0.25, 0.38] as [CGFloat] {
+            slider.adjust(toNormalizedSliderPosition: target)
+            if open.contains(slider.normalizedSliderPosition) { break }
+        }
+        XCTAssertTrue(open.contains(slider.normalizedSliderPosition),
+                      "Slider stopped at \(slider.normalizedSliderPosition), where the hands are closed")
         capture("clap")
         XCTAssertNotEqual(figure.screenshot().pngRepresentation, hang)
         slider.adjust(toNormalizedSliderPosition: 0)
