@@ -13,7 +13,7 @@ slice has a SHA-256 digest. Missing or damaged media and renderer setup failures
 offer Retry. A missing index leaves the text-only experience. There is no audio
 session, network loader, JavaScript, remote cache or video fallback.
 
-All 850 built-in exercises have a demo. Swift computes the web joint
+All 807 built-in exercises have a demo. Swift computes the web joint
 hierarchy, root and quaternion interpolation, dual-quaternion palette,
 attachment transforms, equipment channels and cable segments. Metal draws the
 original quantized mesh, and Core Graphics paints the web's muscle outlines
@@ -80,7 +80,7 @@ The packer is specific to the shipped rig and track versions 2 and 3.
 
 The comparison uses the actual web viewer and GLTFLoader with a stub for
 unpainted canvas allocation. Six sample times include interpolation, the
-endpoint and a second cycle. Across 850 demos the native test checks 5,100
+endpoint and a second cycle. Across 807 demos the native test checks 4,842
 poses, their world and skin matrices, equipment, cable segments, fixtures and
 bent cords with absolute tolerance 0.0001. It also checks the open hands,
 camera angles, motion controls,

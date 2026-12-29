@@ -193,7 +193,6 @@ for name, tool, seat, one, push in (
     ("behind the neck press", "bar", False, False, False),
     ("push press", "bar", False, False, True),
     ("shoulder press", "dumbbell", False, False, False),
-    ("seated dumbbell shoulder press", "dumbbell", True, False, False),
     ("one arm dumbbell shoulder press", "dumbbell", False, True, False),
     ("dumbbell push press", "dumbbell", False, False, True),
     ("one-arm dumbbell push press", "dumbbell", False, True, True),
@@ -206,7 +205,6 @@ for name, tool, seat, one, push in (
     ("machine shoulder press", "machine", True, False, False),
     ("single-arm machine shoulder press", "machine", True, True, False),
     ("smith machine shoulder press", "smith", True, False, False),
-    ("seated smith machine shoulder press", "smith", True, False, False),
 ):
     add(name, press_motion, tool=tool, bench=seat, single=one, push=push, behind=name.startswith("behind"),
         pause=name.startswith("paused"), neutral=push or one, side=1 if one else None,

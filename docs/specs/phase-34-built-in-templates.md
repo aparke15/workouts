@@ -108,7 +108,7 @@ weights are blank in every template (personal; the test at `templates.test.ts:18
 All names below were checked with `findInLibrary(name, BUILT_IN)` and match the catalog's metric.
 Most are hand-written entries (`library.ts:85`); the mobility holds and a few dumbbell lifts come
 from `src/data/exercises/exercises.json` ("dumbbell floor press", "bent-over dumbbell row",
-"single-arm dumbbell row", "dumbbell hip thrust", "single leg romanian deadlift", "arnold press",
+"dumbbell hip thrust", "single leg romanian deadlift", "arnold press",
 "seated calf raise", "reverse lunge" and every stretch).
 
 Why double progression everywhere: it's the one progression that only adds weight when the work
@@ -278,7 +278,7 @@ heavier, slow the lowering down to 3 seconds before adding reps."
 | | dead bug | 3 × 8-12 | none | 45 | |
 | home b | reverse lunge | 3 × 8-12 | dp +5 | 90 | |
 | | push-up | 3 × 8-15 | none | 60 | |
-| | single-arm dumbbell row | 3 × 8-12 | dp +5 | 90 | |
+| | dumbbell row | 3 × 8-12 | dp +5 | 90 | |
 | | dumbbell hip thrust | 3 × 10-15 | dp +5 | 90 | note "shoulders on a couch or step." |
 | | lateral raise | 3 × 12-20 | dp +5 | 60 | |
 | | side plank | 2 × 20s-45s | none | 45 | |

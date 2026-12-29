@@ -371,7 +371,7 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
         exercises: [
           lift('reverse lunge', '8-12'),
           reps('push-up', '8-15'),
-          lift('single-arm dumbbell row', '8-12'),
+          lift('dumbbell row', '8-12'),
           withNote(lift('dumbbell hip thrust', '10-15'), 'shoulders on a couch or step.'),
           lift('lateral raise', '12-20', 3, 60),
           timed('side plank', '20s-45s', 2, 45),

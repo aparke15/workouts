@@ -37,7 +37,7 @@ function readCurated(): CatalogRow[] {
   const block = src.slice(start, end);
   const rows: CatalogRow[] = [];
   for (const line of block.split('\n')) {
-    const trimmed = line.trim();
+    const trimmed = line.trim().replace(/^\{ \.\.\./, ''); // jump squats adds a field to its entry
     if (!trimmed.startsWith("e('")) continue;
     const nameMatch = trimmed.match(/^e\('([^']+)'/);
     if (!nameMatch) continue;
@@ -63,12 +63,13 @@ function readImported(curated: CatalogRow[]): CatalogRow[] {
     }
   }
   const files = ['src/data/exercises/exercises.json', 'src/data/exercises/grid-view.json', 'src/data/exercises/plyometrics.json'];
+  const lists = files.map((rel) => (JSON.parse(readFileSync(join(root, rel), 'utf8')) as { exercises: CatalogRow[] }).exercises);
+  const aliasOf = new Map(lists.flat().flatMap((x) => (x.aliases ?? []).map((a) => [looseKey(a), x.name] as const)));
   const out: CatalogRow[] = [];
-  for (const rel of files) {
-    const data = JSON.parse(readFileSync(join(root, rel), 'utf8')) as { exercises: CatalogRow[] };
-    for (const x of data.exercises) {
+  for (const list of lists) {
+    for (const x of list) {
       const k = looseKey(x.name);
-      if (taken.has(k)) continue;
+      if (taken.has(k) || (aliasOf.get(k) ?? x.name) !== x.name) continue;
       taken.add(k);
       out.push(x);
     }

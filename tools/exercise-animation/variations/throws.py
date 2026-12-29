@@ -151,6 +151,6 @@ def throw(name, motion, count, timing, wall, width, height, az, el, lateral=Fals
 
 
 throw("wall ball", wall_squat, 62, (27, 35, 43), 0.973, 0.906, 3.002, 64, 9)
-throw("situp and throw", throwing_situp, 71, (38, 44, 50), 1.591, 0.868, 1.355, 64, 19)
+throw("sit-up and throw", throwing_situp, 71, (38, 44, 50), 1.591, 0.868, 1.355, 64, 19)
 throw("medicine ball side throw", lateral, 66, (27, 32, 37), 1.644, 1.464, 2.072, 12, 21, True)
 add("medicine ball slam", slam, frames=64, az=52, el=12)

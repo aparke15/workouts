@@ -354,7 +354,7 @@ describe('muscleLastTrained', () => {
     const exercises = [
       exercise('bp', 'a', 'Bench Press'),
       exercise('st', 'a', 'pigeon stretch', { metric: 'time' }),
-      exercise('run', 'a', 'treadmill', { metric: 'time' }),
+      exercise('bike', 'a', 'stationary bike', { metric: 'time' }),
       exercise('jr', 'a', 'jump rope', { metric: 'time' }),
       exercise('odd', 'a', 'my weird lift'),
       exercise('empty', 'a', 'no muscles entry'),
@@ -366,7 +366,7 @@ describe('muscleLastTrained', () => {
       log('bp', 'a', 1, T0, { w: 135, r: 8, done: false }),
       { ...log('bp', 'a', 1, T0, { w: 135, r: 8 }), deletedAt: T0 + 1000 },
       log('st', 'a', 1, T0, { t: 60 }),
-      log('run', 'a', 1, T0, { t: 1200 }),
+      log('bike', 'a', 1, T0, { t: 1200 }),
       log('jr', 'a', 1, T0, { t: 120 }),
       log('odd', 'a', 1, T0, { w: 50, r: 10 }),
       log('empty', 'a', 1, T0, { w: 50, r: 10 }),
@@ -376,7 +376,7 @@ describe('muscleLastTrained', () => {
     expect(last.get('chest')).toBe(earlier);
     expect(last.get('triceps')).toBe(earlier);
     expect(last.get('front delts')).toBe(earlier);
-    // Stretch didn't train glutes; cardio-only treadmill trained nothing; jump rope has calves as a helping muscle.
+    // Stretch didn't train glutes; cardio-only stationary bike trained nothing; jump rope has calves as a helping muscle.
     expect(last.has('glutes')).toBe(false);
     expect(last.get('calves')).toBe(T0);
     expect([...last.keys()].sort()).toEqual(['calves', 'chest', 'front delts', 'triceps']);

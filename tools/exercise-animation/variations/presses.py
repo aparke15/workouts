@@ -224,7 +224,6 @@ for name, setting, equipment, width in (
     ("wide-grip bench press", "flat", "bar", 0.505),
     ("close-grip incline bench press", "incline", "bar", 0.224),
     ("close-grip ez-bar bench press", "flat", "ez", 0.189),
-    ("ez-bar bench press", "flat", "ez", 0.244),
     ("decline barbell bench press", "decline", "bar", 0.387),
     ("decline ez-bar bench press", "decline", "ez", 0.302),
     ("incline barbell bench press", "incline", "bar", 0.388),
@@ -256,9 +255,8 @@ for name, setting, el in (("dumbbell fly", "flat", 32), ("decline dumbbell fly",
                           ("incline dumbbell fly", "incline", 24)):
     add(name, fly, setting=setting, az=43, el=el)
 for name, tool in (("barbell pullover", "bar"), ("bent arm barbell pullover", "bar"),
-                   ("bent-arm ez-bar pullover", "ez"), ("dumbbell pullover", "dumbbell"),
-                   ("ez bar pullover", "ez"), ("kettlebell pullover", "bell"),
-                   ("floor kettlebell pullover", "bell"), ("plate pullover", "plate")):
+                   ("dumbbell pullover", "dumbbell"), ("ez bar pullover", "ez"),
+                   ("kettlebell pullover", "bell"), ("plate pullover", "plate")):
     add(name, pullover, tool=tool, folded=name.startswith("bent"), floor=name.startswith("floor"),
         az=54 if tool == "bar" else 67, el=26, frames=80)
 
@@ -360,7 +358,6 @@ def horizontal(rig, t, *, cables=False, arc=False, neutral=False):
 
 add("svend press", squeeze, tool="plates", az=49, el=15, variant="plates")
 add("dumbbell svend press", squeeze, tool="horizontal", az=43, el=13)
-add("single dumbbell svend press", squeeze, tool="vertical", az=48, el=16)
 add("kettlebell svend press", squeeze, tool="horns", az=55, el=15)
 add("cable fly", horizontal, arc=True, cables=True, az=27, el=22)
 add("cable chest press", horizontal, cables=True, az=36, el=16)
