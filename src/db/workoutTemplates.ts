@@ -1,5 +1,4 @@
-import type { Equipment } from '../domain/library';
-import type { Level } from '../domain/templateInfo';
+import type { Level, TemplateEquipment } from '../domain/templateInfo';
 import type { ProgramType } from '../domain/types';
 import { dumbbellRdl, eachSide, interval, lift, reps, superset, timed, toss, withNote, type TemplateExercise } from './templates';
 
@@ -23,7 +22,7 @@ export interface WorkoutTemplate {
   programType?: ProgramType;
   level: Level;
   /** Everything it needs; each exercise can be done with some of it (a test checks). */
-  equipment: Equipment[];
+  equipment: TemplateEquipment[];
   exercises: TemplateExercise[];
 }
 
@@ -219,7 +218,7 @@ export const WORKOUT_TEMPLATES: WorkoutTemplate[] = [
     about:
       "warm up for 5 to 10 minutes first. a low box is enough: the effort goes into the jump, not the box. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. step down every time. rest the full time, and end a set when a jump gets lower or a landing gets loud. take two or three days off jumping and heavy leg work afterwards.",
     level: 'intermediate',
-    equipment: ['bodyweight', 'other'],
+    equipment: ['bodyweight', 'plyo box'],
     exercises: [
       reps('pogo jump', '10-12', 2, 60),
       withNote(reps('depth drop', '2-3', 3, 120), 'land and hold still.'),
@@ -252,7 +251,7 @@ export const WORKOUT_TEMPLATES: WorkoutTemplate[] = [
     about:
       "warm up your shoulders and chest for 5 minutes first. pick a ball light enough to throw fast: if it's slow, it's too heavy. no partner needed. slam a ball that doesn't bounce much. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when the throws slow down. take two or three days before the next hard upper body session.",
     level: 'intermediate',
-    equipment: ['bodyweight', 'other'],
+    equipment: ['bodyweight', 'medicine ball'],
     exercises: [
       reps('kneeling plyo push-up', '3-5', 3, 90),
       withNote(toss('medicine ball chest pass', '4-6', 3, 90), 'into the wall.'),

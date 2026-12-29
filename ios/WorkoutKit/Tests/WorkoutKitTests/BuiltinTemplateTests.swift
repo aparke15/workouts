@@ -33,6 +33,8 @@ extension WorkoutStoreTests {
         XCTAssertTrue(jumps.matches(dayCount: 2, level: "beginner", gear: BuiltinTemplate.Gear.none))
         let throwing = try XCTUnwrap(workouts.first { $0.id == "throw-and-push" })
         XCTAssertFalse(throwing.matches(gear: BuiltinTemplate.Gear.none))
+        XCTAssertEqual(throwing.equipment, ["bodyweight", "medicine ball"])
+        XCTAssertFalse((programs + workouts).contains { $0.equipment.contains("other") })
         let slam = try XCTUnwrap(throwing.days.first?.moves.first { $0["name"] == "medicine ball cross slam" })
         XCTAssertEqual(BuiltinTemplate.progression(slam, unit: "kg")["increment"].number, 0)
         XCTAssertEqual(slam["perSide"]["amount"], true)

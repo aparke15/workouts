@@ -111,9 +111,9 @@ describe('plyometric templates', () => {
         }
       });
 
-      it('says to leave days between sessions, and names what "other" is', () => {
+      it('says to leave days between sessions, and names a box or ball early', () => {
         expect(t.about).toMatch(/(leave|take|get) two (or three )?days (between|off|before)/);
-        if (t.equipment.includes('other')) {
+        if (t.equipment.includes('plyo box') || t.equipment.includes('medicine ball')) {
           // Before the card cuts it off.
           expect(t.summary.slice(0, 80)).toMatch(/\bbox\b|medicine ball/);
         }

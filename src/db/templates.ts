@@ -1,7 +1,7 @@
 import { addDay, addExercise, createProgram, setSupersetWithNext, tx, updateDay, type ExerciseInput } from './repo';
 import type { IntervalTimer } from '../domain/intervals';
-import { historyKey, type Equipment } from '../domain/library';
-import type { Level } from '../domain/templateInfo';
+import { historyKey } from '../domain/library';
+import type { Level, TemplateEquipment } from '../domain/templateInfo';
 import type { DayType, ID, ProgramType, Progression, Unit } from '../domain/types';
 
 /*
@@ -90,11 +90,11 @@ export interface BuiltinTemplate {
   programType?: ProgramType;
   level: Level;
   /** Everything it needs; each exercise can be done with some of it (a test checks). */
-  equipment: Equipment[];
+  equipment: TemplateEquipment[];
   days: { name: string; type: DayType; exercises?: TemplateExercise[]; notes?: string }[];
 }
 
-const GYM: Equipment[] = ['barbell', 'dumbbell', 'cable', 'machine', 'bench', 'pull-up bar'];
+const GYM: TemplateEquipment[] = ['barbell', 'dumbbell', 'cable', 'machine', 'bench', 'pull-up bar'];
 
 export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
   {
@@ -500,8 +500,8 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
     ],
   },
   // Plyometrics. They're strength programs, the closest of the three types. A goal is the top of its
-  // range and jumps never go up by themselves, so each `about` says to start at the bottom. A box is
-  // "other" equipment, so the summary names it, early: the card cuts it off after two lines.
+  // range and jumps never go up by themselves, so each `about` says to start at the bottom. The
+  // summary names a box or ball early: the card doesn't list equipment, and cuts it off after two lines.
   {
     id: 'first-jumps-2',
     name: 'first jumps, 2 days',
@@ -545,7 +545,7 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
     about:
       "leave two or three days between sessions (mon/thu works), and keep heavy leg work off the day before. warm up for 5 to 10 minutes, ending with a few easy jumps. every jump is a full effort, so take the whole rest; these aren't circuits. the goal shown is the top of each range: start at the bottom and add reps over the weeks. the app won't add them for you. once the top is easy, go a little higher or a little further, not both. end a set when height, distance or the landing gets worse.",
     level: 'intermediate',
-    equipment: ['bodyweight', 'other'],
+    equipment: ['bodyweight', 'plyo box'],
     weeks: 6,
     days: [
       {
@@ -581,7 +581,7 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
     about:
       "keep the days in order with a day off after each (mon/wed/fri), so your legs get two or three days between jump days. warm up, jump while you're fresh, then lift. take the whole rest between jumps, and end a set when height, distance or the landing gets worse. for the lifts, when every set reaches the top of its range, next week's goal goes up once start weights are in. jumps don't go up by themselves: start at the bottom of each range and add reps when they stay sharp. stop each lift with a rep or two left.",
     level: 'intermediate',
-    equipment: ['barbell', 'dumbbell', 'bench', 'pull-up bar', 'bodyweight', 'other'],
+    equipment: ['barbell', 'dumbbell', 'bench', 'pull-up bar', 'bodyweight', 'plyo box'],
     weeks: 8,
     days: [
       {
