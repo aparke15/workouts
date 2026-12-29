@@ -1,7 +1,9 @@
 # do plyometrics need their own workout type?
 
-Written 2026-12-28 against `8b97c8a` (the 108 plyometric exercises, not yet on main). A
-recommendation: nothing here is built.
+Written 2026-12-28 against `8b97c8a` (the 108 plyometric exercises, not yet on main). The
+mark on catalog exercises was then built as outlined below, on both platforms, with the suggested
+answers to the questions. "What happens today" describes the app before it. One addition: a jump or
+throw logged with weight doesn't get a "best estimated 1RM" record either, since more reps raises it.
 
 ## recommendation
 

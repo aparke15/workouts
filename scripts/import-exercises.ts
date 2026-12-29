@@ -9,7 +9,7 @@
  *
  * Columns are recognized by name (see COLUMNS): an exercise name, muscles (main ones first,
  * then secondary), body part, equipment, category. Only names, muscles, equipment and how the
- * exercise is logged are kept: never descriptions, instructions, images or anything else.
+ * exercise is logged are kept, and a plyometric's intensity: never descriptions, instructions, images or anything else.
  * Muscle and equipment words are mapped onto the app's fixed lists (see MUSCLE_WORDS and
  * EQUIPMENT_WORDS); words it doesn't know are listed at the end so you can add them.
  *
@@ -48,6 +48,9 @@ export const EQUIPMENT = ['barbell', 'dumbbell', 'kettlebell', 'cable', 'machine
 
 type Metric = 'weight_reps' | 'reps_only' | 'time';
 
+export const INTENSITIES = ['low', 'medium', 'high'] as const;
+type Intensity = (typeof INTENSITIES)[number];
+
 export interface ExerciseRow {
   name: string;
   metric: Metric;
@@ -58,6 +61,8 @@ export interface ExerciseRow {
   equipment: string[];
   /** Left out unless it's a stretch or mobility move (doesn't count toward muscles on the body map). */
   stretch?: boolean;
+  /** How hard it lands, for a jump, hop, bound or throw. Left out for everything else. */
+  plyometric?: Intensity;
 }
 
 export interface ExerciseFile {
@@ -227,16 +232,24 @@ const COLUMNS = {
   category: ['category', 'exercise type', 'type'],
   force: ['force type', 'force'],
   bodyweight: ['is bodyweight'],
+  intensity: ['intensity'],
 };
 
 // ---------- per-file fixes ----------
 
 /** Fixes for particular files (by output name): rows to leave out, and muscles/equipment to use instead. */
-const FIXES: Record<string, { skip?: string[]; fix?: Record<string, { muscles?: string[]; mains?: number; equipment?: string[]; metric?: Metric; stretch?: boolean }> }> = {
+const FIXES: Record<string, { skip?: string[]; fix?: Record<string, { muscles?: string[]; mains?: number; equipment?: string[]; metric?: Metric; stretch?: boolean; plyometric?: Intensity }> }> = {
   exercises: {
     fix: {
       // Listed with the chest and the front of the shoulder, but it's a straight-arm pull.
       'front lever': { muscles: ['lats', 'abs', 'rear delts', 'upper back', 'lower back', 'biceps'] },
+      // Jumps and throws. This list has no intensity column.
+      'box jump': { plyometric: 'medium' },
+      'clap push-ups': { plyometric: 'medium' },
+      'medicine ball side throw': { plyometric: 'low' },
+      'medicine ball slam': { plyometric: 'low' },
+      'plyo lunge': { plyometric: 'medium' },
+      'plyo push-up': { plyometric: 'medium' },
     },
   },
   'grid-view': {
@@ -272,11 +285,16 @@ const FIXES: Record<string, { skip?: string[]; fix?: Record<string, { muscles?: 
       'deficit squat': { muscles: ['quads', 'glutes', 'adductors'], equipment: ['barbell', 'dumbbell'] },
       'donkey kick': { muscles: ['glutes', 'hamstrings'], equipment: ['bodyweight', 'band'] },
       'single arm clean and press': { muscles: ['front delts', 'glutes', 'hamstrings', 'triceps'], equipment: ['kettlebell', 'dumbbell'] },
+      // Jumps. This list has no intensity column. Jump rope, jumping jacks and burpees stay cardio.
+      bounds: { plyometric: 'medium' },
+      'broad jump': { plyometric: 'low' },
+      'jump lunges': { plyometric: 'medium' },
+      skaters: { plyometric: 'low' },
       'situp and throw': { muscles: ['abs'], equipment: ['other'] },
-      'squat jumps 180': { muscles: ['cardio', 'quads', 'glutes'] },
-      'compass jump': { muscles: ['cardio', 'quads', 'glutes'] },
-      'star jump': { muscles: ['cardio', 'quads', 'glutes', 'shoulders'] },
-      'tuck jump': { muscles: ['cardio', 'quads', 'glutes'] },
+      'squat jumps 180': { muscles: ['cardio', 'quads', 'glutes'], plyometric: 'medium' },
+      'compass jump': { muscles: ['cardio', 'quads', 'glutes'], plyometric: 'low' },
+      'star jump': { muscles: ['cardio', 'quads', 'glutes', 'shoulders'], plyometric: 'low' },
+      'tuck jump': { muscles: ['cardio', 'quads', 'glutes'], plyometric: 'medium' },
       'seal jacks': { muscles: ['cardio', 'chest', 'shoulders'] },
       'knee drive': { muscles: ['cardio', 'abs'] },
       'crab crawl': { muscles: ['cardio', 'triceps', 'front delts', 'glutes'] },
@@ -432,6 +450,8 @@ export function convert(text: string, source: string, fixesFor = ''): { file: Ex
     else if (noLoad || (equipment.every((q) => q === 'other' || q === 'bodyweight' || q === 'band') && !loadedOther)) metric = 'reps_only';
     else metric = 'weight_reps';
 
+    let plyometric = INTENSITIES.find((i) => i === cell(r, at.intensity)?.trim().toLowerCase());
+
     const fix = fixes.fix?.[name];
     if (fix) {
       if (fix.muscles) {
@@ -441,6 +461,7 @@ export function convert(text: string, source: string, fixesFor = ''): { file: Ex
       equipment = fix.equipment ?? equipment;
       metric = fix.metric ?? metric;
       if (fix.stretch !== undefined) stretch = fix.stretch;
+      plyometric = fix.plyometric ?? plyometric;
     }
     muscles = muscles.slice(0, 6);
     mains = Math.min(mains, muscles.length);
@@ -450,7 +471,7 @@ export function convert(text: string, source: string, fixesFor = ''): { file: Ex
       continue;
     }
     seen.add(name);
-    out.push({ name, metric, muscles, ...(mains > 1 ? { mains } : {}), equipment, ...(stretch ? { stretch: true } : {}) });
+    out.push({ name, metric, muscles, ...(mains > 1 ? { mains } : {}), equipment, ...(stretch ? { stretch: true } : {}), ...(plyometric ? { plyometric } : {}) });
   }
   out.sort((a, b) => a.name.localeCompare(b.name));
   report.kept = out.length;

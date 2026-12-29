@@ -153,6 +153,11 @@ describe('records', () => {
     expect(newRecords('weight_reps', r, { weight: 115, reps: 12 })).toEqual(['best1rm']);
     expect(newRecords('weight_reps', r, { weight: 100, reps: 5 })).toEqual([]);
     expect(newRecords('weight_reps', {}, { weight: 500, reps: 5 })).toEqual([]);
+    // A jump or throw: more reps isn't a record, by itself or as a 1RM. More weight or time is.
+    expect(newRecords('reps_only', { mostReps: { reps: 3, date: 0 } }, { reps: 10 }, true)).toEqual([]);
+    expect(newRecords('weight_reps', r, { weight: 115, reps: 12 }, true)).toEqual([]);
+    expect(newRecords('weight_reps', r, { weight: 125, reps: 1 }, true)).toEqual(['heaviest']);
+    expect(newRecords('time', { longest: { seconds: 30, date: 0 } }, { time: 45 }, true)).toEqual(['longest']);
     expect(newRecords('time', { longest: { seconds: 30, date: 0 } }, { time: 45 })).toEqual(['longest']);
     expect(newRecords('reps_only', { mostReps: { reps: 12, date: 0 } }, { reps: 15 })).toEqual(['mostReps']);
     // Interval sets: more rounds (then extra reps), or a better lowest round for tabata.
@@ -263,6 +268,20 @@ describe('muscleWeek', () => {
     // Full credit wins over half, and neither adds to the other.
     expect(of(['side delts', 'shoulders'])).toEqual({ 'front delts': 0.5, 'side delts': 1, 'rear delts': 0.5 });
     expect(of(['shoulders', 'side delts'], 2)).toEqual({ 'front delts': 1, 'side delts': 1, 'rear delts': 1 });
+  });
+
+  it('counts a jump as half a set for every muscle it works, and still as trained', () => {
+    const i: StatsInput = {
+      programs: [program('a')],
+      days: [day('d-a', 'a')],
+      exercises: [exercise('dj', 'a', 'depth jump', { metric: 'reps_only' }), exercise('sq', 'a', 'back squat')],
+      logs: [log('dj', 'a', 1, T0, { r: 3 }), log('dj', 'a', 1, T0 + 60_000, { r: 3 }), log('sq', 'a', 1, T0, { w: 100, r: 8 })],
+      workouts: [],
+    };
+    const find = (name: string) => findInLibrary(name, BUILT_IN);
+    const sets = Object.fromEntries(muscleWeek(i, find, weekStart(T0)).muscles.map((m) => [m.muscle, m.sets]));
+    expect(sets).toMatchObject({ quads: 2, glutes: 2, calves: 1 });
+    expect(muscleLastTrained(i, find).get('calves')).toBe(T0 + 60_000);
   });
 
   it('gives stretches no muscle sets and never lists them as unknown, while sets, exercises and weekly summary still count them', () => {
