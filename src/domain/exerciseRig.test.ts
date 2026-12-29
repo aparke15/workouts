@@ -22,6 +22,7 @@ interface Motion {
   muscles: string[];
   workingSide?: -1 | 1;
   openHands?: (-1 | 1)[];
+  openSpans?: [side: number, from: number, to: number][];
   focus?: string;
   bilateral?: string[];
   attachments: { prop: string; joint?: string; offset: number[]; rotation?: number[]; swivel?: number[][] }[];
@@ -279,7 +280,7 @@ for (const [name, demo] of Object.entries(rig.demos)) {
     expect(data.length).toBe(demo.trackBytes);
     expect(data.length).toBeLessThanOrEqual(15_000);
     const track = motion(demo);
-    expect(track.version).toBe(track.fixtures || track.attachments.some(p => p.swivel) ? 3 : 2);
+    expect(track.version).toBe(track.openSpans ? 4 : track.fixtures || track.attachments.some(p => p.swivel) ? 3 : 2);
     if (track.workingSide !== undefined) expect([-1, 1]).toContain(track.workingSide);
     if (track.openHands) {
       expect(track.openHands.length).toBeGreaterThan(0);
@@ -296,6 +297,21 @@ for (const [name, demo] of Object.entries(rig.demos)) {
       expect(track.bilateral.length).toBeLessThan(track.muscles.length);
     }
     const samples = track.root.length;
+    if (track.openSpans) {
+      // In order, with a gap between two spans of a side, and never the whole demo with nothing to change.
+      expect(track.openHands).toBeUndefined();
+      expect(track.openSpans.length).toBeGreaterThan(0);
+      for (const [i, [side, from, to]] of track.openSpans.entries()) {
+        expect([-1, 1]).toContain(side);
+        expect([from, to].every(Number.isInteger)).toBe(true);
+        const [last, , end] = track.openSpans[i - 1] ?? [-1, 0, -1];
+        expect(side).toBeGreaterThanOrEqual(last);
+        expect(from).toBeGreaterThan(side === last ? end : -1);
+        expect(to).toBeGreaterThan(from);
+        expect(to).toBeLessThanOrEqual(samples);
+      }
+      expect(track.openSpans.some(([, from, to]) => to - from < samples)).toBe(true);
+    }
     expect(samples).toBeGreaterThanOrEqual(2);
     const loop = track.loop !== false;
     expect(track.durationMs).toBe((loop ? samples : samples - 1) * 50);

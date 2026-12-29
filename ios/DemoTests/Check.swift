@@ -9,6 +9,8 @@ private struct References: Decodable {
 private struct Reference: Decodable {
     struct Frame: Decodable {
         let progress: Float
+        /// Key of the figure's vertices in References.hands.
+        let hands: String
         let joints, skin, parts: [[Float]]
         let lines: [[[Float]]]
         let solids, cords: [[Float]]
@@ -16,7 +18,6 @@ private struct Reference: Decodable {
     let frames: [Frame]
     let variant: String?
     let preview: Double?
-    let hands: String
     let rise: Float
     let angles: [Double]
     let loop: Bool
@@ -43,7 +44,8 @@ private func matches(_ a: [Float], _ b: [Float]) -> Bool {
         precondition(refs.count == 850 && Set(refs.keys) == Set(catalog.demos.keys))
         try checkFailure(catalog, archive)
         var frames = 0, parts = 0, lines = 0, solids = 0, cords = 0
-        var hands = Set<String>()
+        var hands = [[DemoTrack.Side]: String]()
+        var changes = 0
         for (name, entry) in catalog.demos.sorted(by: { $0.key < $1.key }) {
             let scene = try catalog.load(entry, from: archive)
             let ref = refs[name]!
@@ -54,10 +56,9 @@ private func matches(_ a: [Float], _ b: [Float]) -> Bool {
             for (angle, expected) in zip(DemoPlayback.Angle.allCases, ref.angles) {
                 precondition(abs(angle.radians(angles) - expected) < 0.0001, "Angle mismatch: \(name)")
             }
-            let sides = scene.track.openHands ?? []
-            precondition(sides.map { String($0.rawValue) }.joined(separator: ",") == ref.hands)
-            if hands.insert(ref.hands).inserted {
-                checkHands(try scene.actor.meshes[0].vertices(openHands: sides), web.hands[ref.hands]!)
+            if scene.track.openSpans != nil {
+                changes += 1
+                precondition(scene.track.version == 4 && Set(ref.frames.map(\.hands)).count > 1, name)
             }
             precondition(ref.loop == scene.loops && ref.variant == entry.variant && ref.duration == scene.track.durationMs)
             precondition(ref.view == scene.track.view && ref.muscles == scene.track.shownMuscles)
@@ -65,6 +66,13 @@ private func matches(_ a: [Float], _ b: [Float]) -> Bool {
                 let pose = scene.pose(frame.progress)
                 precondition(pose.joints.count == 17 && frame.joints.count == 17)
                 let at = "\(name) at \(frame.progress)"
+                // Compare each shape once. After that the web must use the same vertices for it.
+                let sides = pose.hands.sorted { $0.rawValue < $1.rawValue }
+                if hands[sides] == nil {
+                    checkHands(try scene.actor.meshes[0].vertices(openHands: sides), web.hands[frame.hands]!)
+                    hands[sides] = frame.hands
+                }
+                precondition(hands[sides] == frame.hands, "Hand shape mismatch: \(at)")
                 for (joint, expected) in zip(pose.joints, frame.joints) {
                     precondition(matches(values(joint), expected), "Joint mismatch: \(at)")
                 }
@@ -106,8 +114,10 @@ private func matches(_ a: [Float], _ b: [Float]) -> Bool {
                 frames += 1
             }
         }
+        precondition(Set(hands.values).count == hands.count && changes > 0)
         print("Matched \(refs.count) demos, \(frames) poses, \(frames * 17) joints, \(parts) equipment meshes, \(lines) cable segments, "
-            + "\(solids) fixtures, \(cords) cords, \(hands.count) hand shapes")
+            + "\(solids) fixtures, \(cords) cords, \(hands.count) hand shapes, "
+            + "\(changes) demos with changing hands")
     }
 
     private static func checkHands(_ data: Data, _ expected: [[Int]]) {

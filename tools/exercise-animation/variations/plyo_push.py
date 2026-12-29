@@ -265,13 +265,15 @@ def burst(rig, t, *, clap=False):
     land = release + air
     length = land + 1.45
     time = t * length
-    rise = u = 0
+    rise = u = away = 0
     if time < release:
         lift = hermite((0.2, 0), (release, top), 0, speed, max(0.2, time))
     elif time < land:
         lift, w = top, time - release
         rise = gravity * w * (air - w) / 2
         u = w / air
+        # The palms clear the bar within a sample of the release and come back in the last one.
+        away = ease(min(w, air - w) / 0.045)
     elif time < land + 0.3:
         lift = hermite((land, top), (land + 0.3, 0.55), -speed, -0.75, time)
     else:
@@ -284,13 +286,13 @@ def burst(rig, t, *, clap=False):
         roll = -17 * lift - 4 * math.sin(math.pi * lift)
         for s in SIDES:
             hand = rx(roll) @ ry(180)
-            grip = Vector((s * 0.31, 0.012 * open_, BAR + 0.062 * open_))
+            grip = Vector((s * 0.31, 0.05 * away, BAR + 0.062 * open_))
             if clap:
-                grip = grip.lerp(Vector((s * 0.047, -0.045, BAR + 0.135)), meet)
+                grip = grip.lerp(Vector((s * 0.02, 0.055, BAR + 0.135)), meet)
                 hand = hand.to_quaternion().slerp((rx(12) @ ry(180) @ rz(s * 90)).to_quaternion(), meet).to_matrix()
             pole = (s * (0.92 - 0.24 * lift), -0.58, -0.2 - lift)
             grasp(p, s, grip, hand, pole)
-    return Frame(p, station())
+    return Frame(p, station(), hands=SIDES if away > 0.5 else ())
 
 
 def reps(name, act, **options):

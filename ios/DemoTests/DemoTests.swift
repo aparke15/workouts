@@ -202,6 +202,25 @@ final class DemoTests: XCTestCase {
         XCTAssertEqual(toggle.label, "Resume demo")
     }
 
+    // The figure is drawn from another mesh while the hands are off the bar.
+    // Scrubbing back has to bring the first one back.
+    func testChangingHands() {
+        launch("clap pull-up")
+        play()
+        app.buttons["demo.toggle"].tap()
+        let slider = app.sliders["demo.position"]
+        slider.adjust(toNormalizedSliderPosition: 0)
+        capture("clap-hang")
+        let figure = app.images["demo.figure"]
+        let hang = figure.screenshot().pngRepresentation
+        slider.adjust(toNormalizedSliderPosition: 0.35)
+        capture("clap")
+        XCTAssertNotEqual(figure.screenshot().pngRepresentation, hang)
+        slider.adjust(toNormalizedSliderPosition: 0)
+        capture("clap-hang-again")
+        XCTAssertEqual(figure.screenshot().pngRepresentation, hang)
+    }
+
     // Each covers something the first 64 demos did not: drawn stations, bent
     // ropes and bands, open hands, one-sided highlights or turning handles.
     static let fixtures = [("bench press","quarter",false), ("machine chest press","side",true),
