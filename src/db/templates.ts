@@ -15,7 +15,9 @@ import type { DayType, ID, ProgramType, Progression, Unit } from '../domain/type
  *  - big lifts first, with the longest rests; small ones last;
  *  - a superset pairs lifts that don't tire each other (push with pull, upper with lower), never
  *    two heavy barbell lifts;
- *  - double progression, so weight is only added once the work was done.
+ *  - double progression, so weight is only added once the work was done;
+ *  - jumps hold to docs/plyometrics/README.md: a range of foot contacts a session for the level
+ *    (plyometricTemplates.test.ts counts them), full rests, and before any lifting.
  */
 
 /** An exercise as `addExercise` takes it, and whether it's supersetted with the one after it. */
@@ -42,6 +44,12 @@ export const lift = (name: string, repRange: string, sets = 3, restSeconds = 90,
 export const timed = (name: string, range: string, sets: number, restSeconds: number): TemplateExercise => ({ name, metric: 'time', repRange: range, defaultSets: sets, progression: none, restSeconds });
 
 export const reps = (name: string, range: string, sets = 3, restSeconds = 60): TemplateExercise => ({ name, metric: 'reps_only', repRange: range, defaultSets: sets, progression: none, restSeconds });
+
+/**
+ * A medicine ball throw. The ball stays the weight you pick: a throw is for speed, so hitting the top
+ * of the range is no reason for a heavier one, and nothing goes up by itself.
+ */
+export const toss = (name: string, repRange: string, sets = 3, restSeconds = 90): TemplateExercise => ({ name, metric: 'weight_reps', repRange, defaultSets: sets, progression: none, restSeconds });
 
 /** A timer, run as one set. */
 export const interval = (name: string, blocks: IntervalTimer['blocks'], opts: { repeat?: number; restBetween?: number; notes?: string } = {}): TemplateExercise => ({
@@ -487,6 +495,130 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
           lift('face pull', '10-15'),
           lift('hammer curl', '8-12'),
           lift('adduction machine', '8-12'),
+        ],
+      },
+    ],
+  },
+  // Plyometrics. They're strength programs, the closest of the three types. A goal is the top of its
+  // range and jumps never go up by themselves, so each `about` says to start at the bottom. A box is
+  // "other" equipment, so the summary names it, early: the card cuts it off after two lines.
+  {
+    id: 'first-jumps-2',
+    name: 'first jumps, 2 days',
+    summary: 'learn to land, then to jump: two short sessions a week, both feet, no equipment. small jumps, full rests.',
+    about:
+      "leave two or three days between sessions (mon/thu works). warm up first: 5 minutes of brisk walking, then some easy squats. the goal shown is the top of each range; start at the bottom and add a rep when every landing is quiet and still. the app won't add reps for you, and coming in under a goal is fine. rest the full time, and end a set when a jump gets lower or a landing gets loud. on top of leg training? jump first, or on another day.",
+    level: 'beginner',
+    equipment: ['bodyweight'],
+    weeks: 6,
+    days: [
+      {
+        name: 'land and hold',
+        type: 'strength',
+        notes: 'warm up first. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when a landing gets loud. leave two days before the next jump day.',
+        exercises: [
+          withNote(reps('vertical jump and stick', '3-5', 3, 75), 'hold every landing for 2 seconds.'),
+          withNote(reps('broad jump and stick', '3-5', 3, 90), 'a short jump you can hold beats a long one you can\'t.'),
+          reps('quarter-turn jump', '4-6', 2, 75),
+          reps('pogo jump', '10-15', 2, 60),
+          withNote(reps('lateral line hop', '8-12', 2, 60), 'count every landing.'),
+        ],
+      },
+      {
+        name: 'jump and land',
+        type: 'strength',
+        notes: 'warm up first. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when a landing gets loud. leave two days before the next jump day.',
+        exercises: [
+          withNote(reps('jump and reach', '3-5', 3, 90), 'stand still for a moment before each one.'),
+          withNote(reps('lateral broad jump', '4-6', 3, 90), 'half to each side.'),
+          reps('double-leg butt kick jump', '4-6', 2, 75),
+          reps('pogo jump', '10-15', 2, 60),
+          withNote(reps('front-to-back line hop', '8-10', 2, 60), 'count every landing.'),
+        ],
+      },
+    ],
+  },
+  {
+    id: 'jump-up-and-out-2',
+    name: 'jump up and out, 2 days',
+    summary: 'needs a low, sturdy box. one day for height, one for distance, for people who already jump and land well.',
+    about:
+      "leave two or three days between sessions (mon/thu works), and keep heavy leg work off the day before. warm up for 5 to 10 minutes, ending with a few easy jumps. every jump is a full effort, so take the whole rest; these aren't circuits. the goal shown is the top of each range: start at the bottom and add reps over the weeks. the app won't add them for you. once the top is easy, go a little higher or a little further, not both. end a set when height, distance or the landing gets worse.",
+    level: 'intermediate',
+    equipment: ['bodyweight', 'other'],
+    weeks: 6,
+    days: [
+      {
+        name: 'up',
+        type: 'strength',
+        notes: 'warm up first. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when you lose height. leave two days before the next jump day.',
+        exercises: [
+          reps('pogo jump', '15-20', 2, 60),
+          withNote(reps('depth jump', '2-3', 3, 180), 'use a low box. can\'t jump straight back up? do depth drops instead.'),
+          withNote(reps('box jump', '3-5', 3, 120), 'step down, don\'t jump down.'),
+          reps('repeated vertical jumps', '4-6', 3, 120),
+          reps('split squat jump', '3-5', 2, 90),
+        ],
+      },
+      {
+        name: 'out',
+        type: 'strength',
+        notes: 'warm up first. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when you lose distance. leave two days before the next jump day.',
+        exercises: [
+          withNote(reps('power skip for distance', '8-12', 2, 75), 'count both legs.'),
+          reps('repeated broad jumps', '3-5', 3, 150),
+          withNote(reps('diagonal bound', '4-6', 3, 120), 'count both legs.'),
+          withNote(reps('single-leg hop and stick', '3-4', 2, 90), 'hold every landing for 2 seconds.'),
+          withNote(reps('lateral line hop', '12-15', 2, 60), 'count every landing.'),
+        ],
+      },
+    ],
+  },
+  {
+    id: 'jump-and-lift-3',
+    name: 'jump and lift, 3 days',
+    summary: 'jumps, then big lifts. needs a box, barbell, dumbbells, bench and pull-up bar. two lower-body days, one upper-body day between.',
+    about:
+      "keep the days in order with a day off after each (mon/wed/fri), so your legs get two or three days between jump days. warm up, jump while you're fresh, then lift. take the whole rest between jumps, and end a set when height, distance or the landing gets worse. for the lifts, when every set reaches the top of its range, next week's goal goes up once start weights are in. jumps don't go up by themselves: start at the bottom of each range and add reps when they stay sharp. stop each lift with a rep or two left.",
+    level: 'intermediate',
+    equipment: ['barbell', 'dumbbell', 'bench', 'pull-up bar', 'bodyweight', 'other'],
+    weeks: 8,
+    days: [
+      {
+        name: 'jump up, squat',
+        type: 'strength',
+        notes: 'warm up first, and jump while you are fresh. start jumps at the bottom of each range: the goal is the top of the range, so coming in under it is fine. end a set when you lose height. then lift. leave two days before the next jump day.',
+        exercises: [
+          reps('pogo jump', '12-15', 3, 60),
+          withNote(reps('box jump', '3-5', 4, 120), 'step down, don\'t jump down.'),
+          reps('repeated vertical jumps', '3-5', 3, 120),
+          withNote(reps('lateral line hop', '8-12', 2, 60), 'count every landing.'),
+          lift('back squat', '4-6', 3, 180, 10),
+          lift('romanian deadlift', '8-10', 3, 120, 10),
+        ],
+      },
+      {
+        name: 'upper body',
+        type: 'strength',
+        exercises: [
+          withNote(reps('incline plyo push-up', '3-5', 3, 120), 'hands on a bench that can\'t slide.'),
+          lift('bench press', '5-8', 3, 150),
+          lift('barbell row', '6-10', 3, 120),
+          lift('overhead press', '6-10', 3, 120),
+          reps('pull-up', '5-10', 3, 120),
+        ],
+      },
+      {
+        name: 'jump out, deadlift',
+        type: 'strength',
+        notes: 'warm up first, and jump while you are fresh. start jumps at the bottom of each range: the goal is the top of the range, so coming in under it is fine. end a set when you lose distance. then lift. leave two days before the next jump day.',
+        exercises: [
+          reps('pogo jump', '15-20', 2, 60),
+          withNote(reps('power skip for height', '8-12', 2, 75), 'count both legs.'),
+          reps('broad jump and stick', '3-5', 4, 120),
+          withNote(reps('lateral bound', '4-6', 3, 120), 'count both legs.'),
+          lift('deadlift', '4-6', 3, 180, 10),
+          lift('bulgarian split squat', '8-12', 3, 90),
         ],
       },
     ],

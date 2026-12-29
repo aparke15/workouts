@@ -2261,6 +2261,560 @@
       ]
     },
     {
+      "id": "first-jumps-2",
+      "name": "first jumps, 2 days",
+      "summary": "learn to land, then to jump: two short sessions a week, both feet, no equipment. small jumps, full rests.",
+      "about": "leave two or three days between sessions (mon/thu works). warm up first: 5 minutes of brisk walking, then some easy squats. the goal shown is the top of each range; start at the bottom and add a rep when every landing is quiet and still. the app won't add reps for you, and coming in under a goal is fine. rest the full time, and end a set when a jump gets lower or a landing gets loud. on top of leg training? jump first, or on another day.",
+      "level": "beginner",
+      "equipment": [
+        "bodyweight"
+      ],
+      "weeks": 6,
+      "days": [
+        {
+          "name": "land and hold",
+          "type": "strength",
+          "notes": "warm up first. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when a landing gets loud. leave two days before the next jump day.",
+          "exercises": [
+            {
+              "name": "vertical jump and stick",
+              "metric": "reps_only",
+              "repRange": "3-5",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 75,
+              "notes": "hold every landing for 2 seconds."
+            },
+            {
+              "name": "broad jump and stick",
+              "metric": "reps_only",
+              "repRange": "3-5",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 90,
+              "notes": "a short jump you can hold beats a long one you can't."
+            },
+            {
+              "name": "quarter-turn jump",
+              "metric": "reps_only",
+              "repRange": "4-6",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 75
+            },
+            {
+              "name": "pogo jump",
+              "metric": "reps_only",
+              "repRange": "10-15",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "lateral line hop",
+              "metric": "reps_only",
+              "repRange": "8-12",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60,
+              "notes": "count every landing."
+            }
+          ]
+        },
+        {
+          "name": "jump and land",
+          "type": "strength",
+          "notes": "warm up first. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when a landing gets loud. leave two days before the next jump day.",
+          "exercises": [
+            {
+              "name": "jump and reach",
+              "metric": "reps_only",
+              "repRange": "3-5",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 90,
+              "notes": "stand still for a moment before each one."
+            },
+            {
+              "name": "lateral broad jump",
+              "metric": "reps_only",
+              "repRange": "4-6",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 90,
+              "notes": "half to each side."
+            },
+            {
+              "name": "double-leg butt kick jump",
+              "metric": "reps_only",
+              "repRange": "4-6",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 75
+            },
+            {
+              "name": "pogo jump",
+              "metric": "reps_only",
+              "repRange": "10-15",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "front-to-back line hop",
+              "metric": "reps_only",
+              "repRange": "8-10",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60,
+              "notes": "count every landing."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jump-up-and-out-2",
+      "name": "jump up and out, 2 days",
+      "summary": "needs a low, sturdy box. one day for height, one for distance, for people who already jump and land well.",
+      "about": "leave two or three days between sessions (mon/thu works), and keep heavy leg work off the day before. warm up for 5 to 10 minutes, ending with a few easy jumps. every jump is a full effort, so take the whole rest; these aren't circuits. the goal shown is the top of each range: start at the bottom and add reps over the weeks. the app won't add them for you. once the top is easy, go a little higher or a little further, not both. end a set when height, distance or the landing gets worse.",
+      "level": "intermediate",
+      "equipment": [
+        "bodyweight",
+        "other"
+      ],
+      "weeks": 6,
+      "days": [
+        {
+          "name": "up",
+          "type": "strength",
+          "notes": "warm up first. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when you lose height. leave two days before the next jump day.",
+          "exercises": [
+            {
+              "name": "pogo jump",
+              "metric": "reps_only",
+              "repRange": "15-20",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "depth jump",
+              "metric": "reps_only",
+              "repRange": "2-3",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 180,
+              "notes": "use a low box. can't jump straight back up? do depth drops instead."
+            },
+            {
+              "name": "box jump",
+              "metric": "reps_only",
+              "repRange": "3-5",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 120,
+              "notes": "step down, don't jump down."
+            },
+            {
+              "name": "repeated vertical jumps",
+              "metric": "reps_only",
+              "repRange": "4-6",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "split squat jump",
+              "metric": "reps_only",
+              "repRange": "3-5",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            }
+          ]
+        },
+        {
+          "name": "out",
+          "type": "strength",
+          "notes": "warm up first. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when you lose distance. leave two days before the next jump day.",
+          "exercises": [
+            {
+              "name": "power skip for distance",
+              "metric": "reps_only",
+              "repRange": "8-12",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 75,
+              "notes": "count both legs."
+            },
+            {
+              "name": "repeated broad jumps",
+              "metric": "reps_only",
+              "repRange": "3-5",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 150
+            },
+            {
+              "name": "diagonal bound",
+              "metric": "reps_only",
+              "repRange": "4-6",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 120,
+              "notes": "count both legs."
+            },
+            {
+              "name": "single-leg hop and stick",
+              "metric": "reps_only",
+              "repRange": "3-4",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 90,
+              "notes": "hold every landing for 2 seconds."
+            },
+            {
+              "name": "lateral line hop",
+              "metric": "reps_only",
+              "repRange": "12-15",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60,
+              "notes": "count every landing."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jump-and-lift-3",
+      "name": "jump and lift, 3 days",
+      "summary": "jumps, then big lifts. needs a box, barbell, dumbbells, bench and pull-up bar. two lower-body days, one upper-body day between.",
+      "about": "keep the days in order with a day off after each (mon/wed/fri), so your legs get two or three days between jump days. warm up, jump while you're fresh, then lift. take the whole rest between jumps, and end a set when height, distance or the landing gets worse. for the lifts, when every set reaches the top of its range, next week's goal goes up once start weights are in. jumps don't go up by themselves: start at the bottom of each range and add reps when they stay sharp. stop each lift with a rep or two left.",
+      "level": "intermediate",
+      "equipment": [
+        "barbell",
+        "dumbbell",
+        "bench",
+        "pull-up bar",
+        "bodyweight",
+        "other"
+      ],
+      "weeks": 8,
+      "days": [
+        {
+          "name": "jump up, squat",
+          "type": "strength",
+          "notes": "warm up first, and jump while you are fresh. start jumps at the bottom of each range: the goal is the top of the range, so coming in under it is fine. end a set when you lose height. then lift. leave two days before the next jump day.",
+          "exercises": [
+            {
+              "name": "pogo jump",
+              "metric": "reps_only",
+              "repRange": "12-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "box jump",
+              "metric": "reps_only",
+              "repRange": "3-5",
+              "defaultSets": 4,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 120,
+              "notes": "step down, don't jump down."
+            },
+            {
+              "name": "repeated vertical jumps",
+              "metric": "reps_only",
+              "repRange": "3-5",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "lateral line hop",
+              "metric": "reps_only",
+              "repRange": "8-12",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60,
+              "notes": "count every landing."
+            },
+            {
+              "name": "back squat",
+              "metric": "weight_reps",
+              "repRange": "4-6",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 180
+            },
+            {
+              "name": "romanian deadlift",
+              "metric": "weight_reps",
+              "repRange": "8-10",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            }
+          ]
+        },
+        {
+          "name": "upper body",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "incline plyo push-up",
+              "metric": "reps_only",
+              "repRange": "3-5",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 120,
+              "notes": "hands on a bench that can't slide."
+            },
+            {
+              "name": "bench press",
+              "metric": "weight_reps",
+              "repRange": "5-8",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 150
+            },
+            {
+              "name": "barbell row",
+              "metric": "weight_reps",
+              "repRange": "6-10",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "overhead press",
+              "metric": "weight_reps",
+              "repRange": "6-10",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "pull-up",
+              "metric": "reps_only",
+              "repRange": "5-10",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            }
+          ]
+        },
+        {
+          "name": "jump out, deadlift",
+          "type": "strength",
+          "notes": "warm up first, and jump while you are fresh. start jumps at the bottom of each range: the goal is the top of the range, so coming in under it is fine. end a set when you lose distance. then lift. leave two days before the next jump day.",
+          "exercises": [
+            {
+              "name": "pogo jump",
+              "metric": "reps_only",
+              "repRange": "15-20",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "power skip for height",
+              "metric": "reps_only",
+              "repRange": "8-12",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 75,
+              "notes": "count both legs."
+            },
+            {
+              "name": "broad jump and stick",
+              "metric": "reps_only",
+              "repRange": "3-5",
+              "defaultSets": 4,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "lateral bound",
+              "metric": "reps_only",
+              "repRange": "4-6",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 120,
+              "notes": "count both legs."
+            },
+            {
+              "name": "deadlift",
+              "metric": "weight_reps",
+              "repRange": "4-6",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 180
+            },
+            {
+              "name": "bulgarian split squat",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "cardio-base-3",
       "name": "cardio base, 3 days",
       "summary": "an easy day, an interval day and a longer day, any kind of cardio you like.",
@@ -3708,6 +4262,389 @@
             "unit": "lb"
           },
           "restSeconds": 30
+        }
+      ]
+    },
+    {
+      "id": "jump-basics",
+      "name": "jump basics",
+      "summary": "a first jump session with no equipment: hold the landings, then a few light hops. both feet the whole way.",
+      "about": "warm up for 5 minutes first. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when a jump gets lower or a landing gets loud. take two or three days off jumping afterwards.",
+      "level": "beginner",
+      "equipment": [
+        "bodyweight"
+      ],
+      "exercises": [
+        {
+          "name": "vertical jump and stick",
+          "metric": "reps_only",
+          "repRange": "3-5",
+          "defaultSets": 3,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 75,
+          "notes": "hold every landing for 2 seconds."
+        },
+        {
+          "name": "lateral broad jump",
+          "metric": "reps_only",
+          "repRange": "4-6",
+          "defaultSets": 3,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 90,
+          "notes": "half to each side."
+        },
+        {
+          "name": "jump and reach",
+          "metric": "reps_only",
+          "repRange": "3-5",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 90
+        },
+        {
+          "name": "pogo jump",
+          "metric": "reps_only",
+          "repRange": "10-15",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 60
+        },
+        {
+          "name": "front-to-back line hop",
+          "metric": "reps_only",
+          "repRange": "8-10",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 60,
+          "notes": "count every landing."
+        }
+      ]
+    },
+    {
+      "id": "box-jumps",
+      "name": "box jumps",
+      "summary": "drops, depth jumps and jumps onto a low, sturdy box, a few at a time. for people used to jumping.",
+      "about": "warm up for 5 to 10 minutes first. a low box is enough: the effort goes into the jump, not the box. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. step down every time. rest the full time, and end a set when a jump gets lower or a landing gets loud. take two or three days off jumping and heavy leg work afterwards.",
+      "level": "intermediate",
+      "equipment": [
+        "bodyweight",
+        "other"
+      ],
+      "exercises": [
+        {
+          "name": "pogo jump",
+          "metric": "reps_only",
+          "repRange": "10-12",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 60
+        },
+        {
+          "name": "depth drop",
+          "metric": "reps_only",
+          "repRange": "2-3",
+          "defaultSets": 3,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 120,
+          "notes": "land and hold still."
+        },
+        {
+          "name": "depth jump",
+          "metric": "reps_only",
+          "repRange": "2-3",
+          "defaultSets": 3,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 180,
+          "notes": "drops felt heavy? use a lower box, or skip these."
+        },
+        {
+          "name": "box jump",
+          "metric": "reps_only",
+          "repRange": "3-5",
+          "defaultSets": 4,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 120
+        },
+        {
+          "name": "lateral box jump",
+          "metric": "reps_only",
+          "repRange": "4-6",
+          "defaultSets": 3,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 120,
+          "notes": "half from each side."
+        },
+        {
+          "name": "alternating box push-off",
+          "metric": "reps_only",
+          "repRange": "8-12",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 60,
+          "notes": "count both legs."
+        }
+      ]
+    },
+    {
+      "id": "side-to-side",
+      "name": "side to side",
+      "summary": "sideways bounds and single-leg landings, no equipment. for people who already land well on two feet.",
+      "about": "warm up for 5 to 10 minutes first, on a floor that doesn't slip. keep the knee over the toes when you land on one leg. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when you lose distance or balance. take two or three days off jumping afterwards.",
+      "level": "intermediate",
+      "equipment": [
+        "bodyweight"
+      ],
+      "exercises": [
+        {
+          "name": "lateral line hop",
+          "metric": "reps_only",
+          "repRange": "15-20",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 60,
+          "notes": "count every landing."
+        },
+        {
+          "name": "lateral bound and stick",
+          "metric": "reps_only",
+          "repRange": "4-6",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 90,
+          "notes": "count both legs. hold every landing for 2 seconds."
+        },
+        {
+          "name": "lateral bound",
+          "metric": "reps_only",
+          "repRange": "4-6",
+          "defaultSets": 3,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 120,
+          "notes": "count both legs."
+        },
+        {
+          "name": "single-leg hop and stick",
+          "metric": "reps_only",
+          "repRange": "3-4",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 90,
+          "notes": "hold every landing for 2 seconds."
+        },
+        {
+          "name": "single-leg lateral line hop",
+          "metric": "reps_only",
+          "repRange": "4-6",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 90,
+          "notes": "small hops. count every landing."
+        }
+      ]
+    },
+    {
+      "id": "throw-and-push",
+      "name": "throw and push",
+      "summary": "plyo push-ups, then throws and slams with a medicine ball. needs a solid wall and some room.",
+      "about": "warm up your shoulders and chest for 5 minutes first. pick a ball light enough to throw fast: if it's slow, it's too heavy. no partner needed. slam a ball that doesn't bounce much. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when the throws slow down. take two or three days before the next hard upper body session.",
+      "level": "intermediate",
+      "equipment": [
+        "bodyweight",
+        "other"
+      ],
+      "exercises": [
+        {
+          "name": "kneeling plyo push-up",
+          "metric": "reps_only",
+          "repRange": "3-5",
+          "defaultSets": 3,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 90
+        },
+        {
+          "name": "medicine ball chest pass",
+          "metric": "weight_reps",
+          "repRange": "4-6",
+          "defaultSets": 3,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 90,
+          "notes": "into the wall."
+        },
+        {
+          "name": "medicine ball shot put",
+          "metric": "weight_reps",
+          "repRange": "3-5",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 90,
+          "perSide": {
+            "amount": true
+          }
+        },
+        {
+          "name": "medicine ball slam",
+          "metric": "weight_reps",
+          "repRange": "4-6",
+          "defaultSets": 3,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 90
+        },
+        {
+          "name": "medicine ball cross slam",
+          "metric": "weight_reps",
+          "repRange": "3-5",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 90,
+          "perSide": {
+            "amount": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "light-hops",
+      "name": "light hops",
+      "summary": "low, quick hops on both feet: short, easy and no equipment.",
+      "about": "march on the spot for a few minutes first. stay low and springy: quick feet, not high jumps. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time; you should never be out of breath. it's easy on purpose, but still leave two days before a hard jump session.",
+      "level": "beginner",
+      "equipment": [
+        "bodyweight"
+      ],
+      "exercises": [
+        {
+          "name": "pogo jump",
+          "metric": "reps_only",
+          "repRange": "12-15",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 60
+        },
+        {
+          "name": "front-to-back line hop",
+          "metric": "reps_only",
+          "repRange": "10-12",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 60,
+          "notes": "count every landing."
+        },
+        {
+          "name": "lateral line hop",
+          "metric": "reps_only",
+          "repRange": "10-12",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 60,
+          "notes": "count every landing."
+        },
+        {
+          "name": "quarter-turn jump",
+          "metric": "reps_only",
+          "repRange": "3-5",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 60
         }
       ]
     },
