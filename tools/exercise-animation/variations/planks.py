@@ -7,7 +7,6 @@ from squats_pose import curve
 
 from . import add
 from .common import Frame, SIDES, X, Y, Z, rx, ry, rz, straight_wrist, stroke
-from .standing_legs import seated
 from .tabletop import palm
 
 
