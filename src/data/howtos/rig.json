@@ -4953,13 +4953,13 @@
       "props": [],
       "track": "diagonal-bound.458a2986751b85c4.track",
       "trackBytes": 8765,
-      "preview": 0.15
+      "preview": 0.205
     },
     "uphill bound": {
       "props": [],
       "track": "uphill-bound.e8c143a6fa2e47cf.track",
       "trackBytes": 8647,
-      "preview": 0.154
+      "preview": 0.211
     },
     "power skip for height": {
       "props": [],

@@ -232,8 +232,8 @@ def drive():
 
 script("lateral bound", sideways(), az=154, el=14)
 script("lateral bound and stick", sideways(True), az=154, el=14)
-script("diagonal bound", travel(4, ZIGZAG, air=0.38), loop=False, preview=0.62, az=36, el=19)
-script("uphill bound", climb(), decor=hill, loop=False, preview=0.62, az=72, el=11)
+script("diagonal bound", travel(4, ZIGZAG, air=0.38), loop=False, preview=0.85, az=36, el=19)
+script("uphill bound", climb(), decor=hill, loop=False, preview=0.85, az=72, el=11)
 script("power skip for height", skip(3, hop=0.12, step=0.34, air=0.44, both=True), loop=False, preview=0.68, az=60, el=12)
 script("power skip for distance", skip(3, hop=0.5, step=0.36, air=0.42, lean=12), loop=False, preview=0.68, az=64, el=12)
 script("lateral skip", side_skip(), loop=False, preview=0.62, az=152, el=13)
