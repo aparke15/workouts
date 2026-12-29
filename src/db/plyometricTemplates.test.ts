@@ -19,6 +19,9 @@ const intensity = new Map(csv.map((line) => line.split(',')).map((c) => [c[0]!, 
 // Already in the catalog, so not in the list.
 intensity.set('box jump', 'medium').set('medicine ball slam', 'medium');
 
+// Everything else in these templates. A jump the list lacks, like a tuck jump, would go uncounted.
+const LIFTS = ['back squat', 'romanian deadlift', 'bench press', 'barbell row', 'overhead press', 'pull-up', 'deadlift', 'bulgarian split squat'];
+
 const isPlyometric = (x: TemplateExercise) => intensity.has(x.name);
 const isUpper = (x: TemplateExercise) => /medicine ball|push-up/.test(x.name);
 const isDepth = (x: TemplateExercise) => /^depth (jump|drop)/.test(x.name);
@@ -38,8 +41,8 @@ function contacts(day: TemplateExercise[], end: 'min' | 'max'): number {
 const CONTACTS: Record<Level, [number, number]> = { beginner: [80, 100], intermediate: [100, 120], advanced: [120, 140] };
 
 const all = [
-  ...BUILTIN_TEMPLATES.map((t) => ({ ...t, days: t.days.map((d) => ({ name: d.name, exercises: d.exercises ?? [] })) })),
-  ...WORKOUT_TEMPLATES.map((t) => ({ ...t, days: [{ name: t.name, exercises: t.exercises }] })),
+  ...BUILTIN_TEMPLATES.map((t) => ({ ...t, days: t.days.map((d) => ({ name: d.name, notes: d.notes, exercises: d.exercises ?? [] })) })),
+  ...WORKOUT_TEMPLATES.map((t) => ({ ...t, days: [{ name: t.name, notes: t.about, exercises: t.exercises }] })),
 ];
 const templates = all.filter((t) => PLYOMETRIC.includes(t.id));
 
@@ -51,6 +54,11 @@ describe('plyometric templates', () => {
 
   for (const t of templates) {
     describe(t.name, () => {
+      it('has only jumps and throws these checks know, and lifts', () => {
+        const unknown = t.days.flatMap((d) => d.exercises).filter((x) => !isPlyometric(x) && !LIFTS.includes(x.name));
+        expect(unknown.map((x) => x.name)).toEqual([]);
+      });
+
       it('keeps foot contacts in the range for its level', () => {
         for (const d of t.days) {
           // A day of only throws and push-ups has none.
@@ -92,8 +100,19 @@ describe('plyometric templates', () => {
         }
       });
 
+      it('says where to start, and that under the goal is fine, where it shows while training', () => {
+        // A one-off's `about` becomes its notes. A program's isn't kept, so its jump days say it.
+        const shown = 'weeks' in t ? t.days.filter((d) => contacts(d.exercises, 'max') > 0).map((d) => d.notes) : [t.about];
+        expect(shown.length).toBeGreaterThan(0);
+        for (const text of shown) {
+          expect(text).toMatch(/start (jumps )?at the bottom of each range/);
+          expect(text).toContain('under it is fine');
+          expect(text).toMatch(/(leave|take) two (or three )?days/);
+        }
+      });
+
       it('says to leave days between sessions, and names what "other" is', () => {
-        expect(t.about).toMatch(/two (or three )?days/);
+        expect(t.about).toMatch(/(leave|take|get) two (or three )?days (between|off|before)/);
         if (t.equipment.includes('other')) {
           // Before the card cuts it off.
           expect(t.summary.slice(0, 80)).toMatch(/\bbox\b|medicine ball/);
