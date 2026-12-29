@@ -85,4 +85,4 @@ def climb(rig, t):
 
 
 add("human flag", flag, frames=105, until=0.62, az=164, el=10)
-add("rope climb", climb, frames=120, az=141, el=11)
+add("rope climb", climb, frames=115, az=141, el=11)

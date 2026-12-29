@@ -62,7 +62,7 @@ function readImported(curated: CatalogRow[]): CatalogRow[] {
       for (const q of c.equipment) taken.add(looseKey(`${q} ${n}`));
     }
   }
-  const files = ['src/data/exercises/exercises.json', 'src/data/exercises/grid-view.json'];
+  const files = ['src/data/exercises/exercises.json', 'src/data/exercises/grid-view.json', 'src/data/exercises/plyometrics.json'];
   const out: CatalogRow[] = [];
   for (const rel of files) {
     const data = JSON.parse(readFileSync(join(root, rel), 'utf8')) as { exercises: CatalogRow[] };
