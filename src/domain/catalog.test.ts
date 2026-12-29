@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as script from '../../scripts/import-exercises';
 import { SOURCES, importedEntries, looseKey, type ExerciseFile } from './catalog';
-import { BUILT_IN, EQUIPMENT, MUSCLES, isValidLibraryName, type LibraryEntry } from './library';
+import { BUILT_IN, EQUIPMENT, INTENSITIES, MUSCLES, isValidLibraryName, type LibraryEntry } from './library';
 
 const dir = new URL('../data/exercises/', import.meta.url);
 const files = readdirSync(dir).filter((f) => f.endsWith('.json'));
@@ -16,13 +16,14 @@ describe('converted exercise lists', () => {
     const names = file.exercises.map((x) => x.name);
     expect(names).toEqual([...new Set(names)].sort((a, b) => a.localeCompare(b)));
     for (const x of file.exercises) {
-      expect(Object.keys(x).filter((k) => k !== 'mains' && k !== 'stretch').sort(), x.name).toEqual(['equipment', 'metric', 'muscles', 'name']);
+      expect(Object.keys(x).filter((k) => !['mains', 'stretch', 'plyometric'].includes(k)).sort(), x.name).toEqual(['equipment', 'metric', 'muscles', 'name']);
       expect(isValidLibraryName(x.name) && x.name === x.name.toLowerCase(), x.name).toBe(true);
       expect(['weight_reps', 'reps_only', 'time'], x.name).toContain(x.metric);
       expect(x.muscles.length, x.name).toBeGreaterThan(0);
       expect(x.muscles.length, x.name).toBeLessThanOrEqual(6);
       if (x.mains !== undefined) expect(x.mains > 1 && x.mains <= x.muscles.length, x.name).toBe(true);
       if (x.stretch !== undefined) expect(x.stretch, x.name).toBe(true);
+      if (x.plyometric !== undefined) expect(INTENSITIES, x.name).toContain(x.plyometric);
       expect(x.equipment.length, x.name).toBeLessThanOrEqual(4);
       expect(
         x.muscles.every((m) => (MUSCLES as readonly string[]).includes(m)),
@@ -46,7 +47,7 @@ describe('converted exercise lists', () => {
     expect(readFileSync(new URL('plyometrics.json', dir), 'utf8')).toBe(script.serialize(file));
     expect([report.skipped, report.unknownMuscles.size, report.unknownEquipment.size]).toEqual([[], 0, 0]);
     const names = new Set(BUILT_IN.map((x) => x.name));
-    expect(file.exercises.filter((x) => !names.has(x.name))).toEqual([]);
+    expect(file.exercises.filter((x) => !names.has(x.name) || !x.plyometric)).toEqual([]);
   });
 
   it('every source the app uses is a converted file', () => {
@@ -199,6 +200,13 @@ describe('importedEntries', () => {
     };
     const got = Object.fromEntries(importedEntries([], [src]).map((x) => [x.name, x.stretch]));
     expect(got).toEqual({ 'hip stretch': true, 'wall hold': undefined });
+  });
+
+  it('marks jumps and throws in every list, and leaves cardio and barbell lifts alone', () => {
+    const mark = (n: string) => BUILT_IN.find((x) => x.name === n)!.plyometric;
+    expect(['pogo jump', 'box jump', 'depth jump', 'jump squats', 'tuck jump', 'medicine ball slam'].map(mark)).toEqual(['low', 'medium', 'high', 'low', 'medium', 'low']);
+    expect(['jump rope', 'jumping jacks', 'burpees', 'back squat', 'clean', 'pistol squat'].map(mark)).toEqual(Array(6).fill(undefined));
+    expect(script.INTENSITIES).toEqual(INTENSITIES);
   });
 
   it('keys loosely', () => {

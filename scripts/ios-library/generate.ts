@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { importedEntries } from '../../src/domain/catalog';
 import { cuesAsNotes, HOWTO_FORMAT, parseHowTo, type HowTo } from '../../src/domain/howto';
-import { BUILT_IN, findInLibrary, libraryKey, searchLibrary, similarTo, type LibraryEntry } from '../../src/domain/library';
+import { BUILT_IN, findInLibrary, libraryKey, searchLibrary, similarTo, type Intensity, type LibraryEntry } from '../../src/domain/library';
 import type { LibraryMetric } from '../../src/domain/types';
 
 /*
@@ -30,6 +30,8 @@ export interface BundledEntry {
   metric: LibraryMetric;
   muscles: string[];
   stretch?: true;
+  /** A jump, hop, bound or throw, and how hard it is. */
+  plyometric?: Intensity;
   /** How many of `muscles` are main ones. 1 when left out. */
   mains?: number;
   equipment: string[];
@@ -111,6 +113,7 @@ export function bundledEntries(): BundledEntry[] {
     metric: x.metric,
     muscles: x.muscles,
     ...(x.stretch ? { stretch: true as const } : {}),
+    ...(x.plyometric ? { plyometric: x.plyometric } : {}),
     ...(x.mains === undefined || x.mains === 1 ? {} : { mains: x.mains }),
     equipment: x.equipment,
     ...(i < curated ? { curated: true as const } : {}),
@@ -175,6 +178,8 @@ export function cases(): Cases {
   for (const x of hand) swap(x.name, x.metric);
   for (const x of every(imported, 10)) swap(x.name, x.metric);
   for (const x of every(hand, 6)) for (const a of x.aliases ?? []) swap(a.toUpperCase(), x.metric);
+  // Jumps are only offered for jumps, whichever way round.
+  for (const n of ['depth jump', 'trap bar jump', 'hack squat', 'pistol squat', 'bodyweight calf raise']) swap(n, findInLibrary(n, BUILT_IN)!.metric);
   // Logged another way than the catalog says, a timer, and names that aren't in the catalog.
   swap('plank', 'weight_reps');
   swap('bench press', 'reps_only');

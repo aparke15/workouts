@@ -1,5 +1,5 @@
 import { goalResult, effectiveGoal, type GoalResult } from '../domain/goals';
-import { historyKey } from '../domain/library';
+import { BUILT_IN, findInLibrary, historyKey } from '../domain/library';
 import { countedOnce, liveTraining } from '../domain/training';
 import { countsAsWork, judgedAgainstGoal } from '../domain/setTypes';
 import { buildHistories, convert, newRecords, recordsOf, type NewRecord, type StatsInput } from '../domain/stats';
@@ -65,6 +65,7 @@ async function recordsBefore(ex: Exercise, at: number): Promise<(a: Actuals) => 
   const h = buildHistories({ programs: live(programs.filter((p) => p !== undefined)), days: [], exercises, logs: earlier, workouts: [] }).get(key);
   const before = h ? recordsOf(h) : {};
   const unit = h?.unit ?? ex.progression.unit;
+  const plyometric = findInLibrary(ex.name, BUILT_IN)?.plyometric !== undefined;
   return (a) =>
-    newRecords(ex.metric, before, { weight: a.weight === undefined ? undefined : Math.round(convert(a.weight, ex.progression.unit, unit) * 10) / 10, reps: a.reps, time: a.time, rounds: a.rounds, type: a.type });
+    newRecords(ex.metric, before, { weight: a.weight === undefined ? undefined : Math.round(convert(a.weight, ex.progression.unit, unit) * 10) / 10, reps: a.reps, time: a.time, rounds: a.rounds, type: a.type }, plyometric);
 }

@@ -3,7 +3,7 @@
 `plyometrics.csv` is the list: 108 exercises the catalog didn't have, each with an intensity, its
 sources and a short description in our own words. `pnpm import-exercises
 docs/plyometrics/plyometrics.csv` converts it to `src/data/exercises/plyometrics.json`, which keeps
-only the name, how it's logged, muscles and equipment. The descriptions are the checked mechanics to
+only the name, how it's logged, muscles, equipment and intensity (`plyometric`). The descriptions are the checked mechanics to
 write how-tos from; `docs/howtos/STYLE.md` still applies.
 
 To change an exercise, edit the CSV and convert it again (a test compares the two).
@@ -63,6 +63,11 @@ Left out of the list because the catalog has them, sometimes under another name:
 | rotational throw, scoop toss | medicine ball side throw |
 | sit-up and throw, wall ball | situp and throw, wall ball |
 | jump rope, burpee, burpee broad jump, mountain climber | the same |
+
+Of these, the jumps and throws are marked with an intensity by hand: in `FIXES` in
+`scripts/import-exercises.ts`, and jump squats in `library.ts`. Those are our judgement. Jump rope,
+jumping jacks, burpees, burpee broad jump, mountain climber, wall ball and situp and throw aren't
+marked: they're done as conditioning or as an ab exercise.
 
 Left out for other reasons: isometric chest squeezes, kneeling arm drill, sprint-start technique and
 strap rows (not plyometric), and straddle jumps, flying-start hops and sandpit jumps (named, but never

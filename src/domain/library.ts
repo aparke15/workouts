@@ -1,6 +1,6 @@
 import { importedEntries } from './catalog';
 import { parseHowTo, type HowTo } from './howto';
-import type { LibraryMetric, Metric } from './types';
+import type { Exercise, LibraryMetric, Metric } from './types';
 
 /*
  * The exercise library: a catalog of common exercises built into the app, plus the shared
@@ -50,6 +50,10 @@ export type Equipment = (typeof EQUIPMENT)[number];
 
 export const LIBRARY_LIMITS = { name: 60, muscles: 6, equipment: 4 } as const;
 
+/** How hard a jump, hop, bound or throw lands. */
+export const INTENSITIES = ['low', 'medium', 'high'] as const;
+export type Intensity = (typeof INTENSITIES)[number];
+
 export interface LibraryEntry {
   name: string;
   /** Other names for the same exercise: history under any of them is one line on a chart. */
@@ -64,6 +68,12 @@ export interface LibraryEntry {
   equipment: Equipment[];
   /** A stretch or mobility move: logged as usual, but doesn't count toward muscles on the body map. */
   stretch?: boolean;
+  /**
+   * A jump, hop, bound or throw, and how hard it is. Only the built-in catalog has this, and it's
+   * never synced. It's swapped only for others like it, starts with fewer reps and more rest, counts
+   * as half a set on the body map, and more reps isn't a record.
+   */
+  plyometric?: Intensity;
 }
 
 /** An exercise's muscles, and how many of them are main ones. */
@@ -179,7 +189,7 @@ export const CURATED: LibraryEntry[] = [
   e('high-plank shoulder taps', T, ['abs'], ['front delts'], ['bodyweight'], ['shoulder taps']),
   // conditioning
   e('bodyweight squats', T, ['quads', 'glutes'], [], ['bodyweight'], ['air squat', 'air squats', 'bodyweight squat']),
-  e('jump squats', T, ['quads', 'glutes'], ['cardio'], ['bodyweight'], ['jump squat', 'squat jump', 'squat jumps']),
+  { ...e('jump squats', T, ['quads', 'glutes'], ['cardio'], ['bodyweight'], ['jump squat', 'squat jump', 'squat jumps']), plyometric: 'low' },
   e('dumbbell thrusters', T, ['quads', 'front delts'], ['cardio'], ['dumbbell'], ['thruster', 'thrusters']),
   e('burpees', T, ['cardio'], ['chest', 'quads'], ['bodyweight'], ['burpee']),
   e('jumping jacks', T, ['cardio'], [], ['bodyweight']),
@@ -201,6 +211,37 @@ const common = (x: LibraryEntry): number => (COMMON.has(x) ? 0 : 1);
 
 /** A sensible starting rep or time range for a metric. */
 export const defaultRange = (metric: Metric): string => (metric === 'interval' ? '1' : metric === 'time' ? '30s-45s' : metric === 'reps_only' ? '8-15' : '8-12');
+
+const PLYO_START = {
+  low: { repRange: '10-15', restSeconds: 60 },
+  medium: { repRange: '4-6', restSeconds: 120 },
+  high: { repRange: '2-3', restSeconds: 180 },
+} as const satisfies Record<Intensity, { repRange: string; restSeconds: number }>;
+
+/** What a new exercise starts with. A jump gets few reps, a long rest and no added weight; a timed one keeps the usual time range. */
+export function startFor(metric: Metric, plyometric?: Intensity): { repRange: string; restSeconds: number; progression: Exercise['progression']['type'] } {
+  if (!plyometric || metric === 'interval') return { repRange: defaultRange(metric), restSeconds: 90, progression: 'double_progression' };
+  const start = PLYO_START[plyometric];
+  return { repRange: metric === 'time' ? defaultRange(metric) : start.repRange, restSeconds: start.restSeconds, progression: 'none' };
+}
+
+/**
+ * A new exercise given another name or metric. Its range, rest and progression follow (see
+ * `startFor`), except where they were already changed by hand. A new metric always gets a new range.
+ */
+export function restart<T extends Pick<Exercise, 'name' | 'metric' | 'repRange' | 'restSeconds' | 'progression'>>(cur: T, to: { name?: string; metric?: Metric }, entries: LibraryEntry[]): T {
+  const { name = cur.name, metric = cur.metric } = to;
+  const was = startFor(cur.metric, findInLibrary(cur.name, entries)?.plyometric);
+  const now = startFor(metric, findInLibrary(name, entries)?.plyometric);
+  return {
+    ...cur,
+    name,
+    metric,
+    repRange: metric !== cur.metric || cur.repRange === was.repRange ? now.repRange : cur.repRange,
+    restSeconds: cur.restSeconds === was.restSeconds ? now.restSeconds : cur.restSeconds,
+    progression: cur.progression.type === was.progression ? { ...cur.progression, type: now.progression } : cur.progression,
+  };
+}
 
 /**
  * Built-ins and shared entries in one list, one per name. A built-in wins over a shared entry with
@@ -324,7 +365,7 @@ export function parseSuggestion(raw: unknown): Suggestion | undefined {
 }
 
 /**
- * Exercises that could stand in for `name`: logged the same way, working one of its main muscles,
+ * Exercises that could stand in for `name`: logged the same way, working one of its main muscles, jumps only for jumps,
  * ranked by how many main muscles they have in common, then how many muscles and pieces of equipment they share; common exercises first among equals.
  */
 export function similarTo<E extends LibraryEntry>(name: string, entries: E[], limit = 5): E[] {
@@ -335,7 +376,7 @@ export function similarTo<E extends LibraryEntry>(name: string, entries: E[], li
   const main = parts(mainMuscles(self));
   const all = parts(self.muscles);
   return entries
-    .filter((x) => x !== self && x.metric === self.metric && parts(x.muscles).some((m) => main.includes(m)))
+    .filter((x) => x !== self && x.metric === self.metric && !x.plyometric === !self.plyometric && parts(x.muscles).some((m) => main.includes(m)))
     .map((x): [number, number, E] => {
       const theirs = parts(mainMuscles(x));
       return [
