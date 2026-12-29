@@ -14,7 +14,7 @@ HURDLE = 0.3
 def cone():
     """A low training cone with a square foot."""
     dark, steel = _materials()
-    n = 16
+    n = 12
     vertices, faces = [], []
     for radius, z in ((0.07, 0.014), (0.016, CONE)):
         vertices += [(radius * math.cos(math.tau * i / n), radius * math.sin(math.tau * i / n), z) for i in range(n)]
@@ -26,7 +26,7 @@ def cone():
 def hurdle():
     """A bar across X on two weighted feet."""
     dark, steel = _materials()
-    parts = [rod("Bar", (-0.4, 0, HURDLE - 0.014), (0.4, 0, HURDLE - 0.014), 0.014, steel, 10, None)]
+    parts = [rod("Bar", (-0.4, 0, HURDLE - 0.014), (0.4, 0, HURDLE - 0.014), 0.014, steel, 8, None)]
     for x in (-0.385, 0.385):
         parts += [block("Foot", (0.035, 0.32, 0.025), (x, 0, 0.0125), dark, 0),
                   block("Upright", (0.028, 0.028, HURDLE - 0.02), (x, 0, (HURDLE - 0.02) / 2), dark, 0)]
@@ -36,7 +36,7 @@ def hurdle():
 def tire():
     """A truck tire lying flat."""
     dark, _ = _materials()
-    n = 28
+    n = 16
     profile = [(0.23, 0.03), (0.25, 0), (0.4, 0), (0.44, 0.045), (0.44, 0.175), (0.4, 0.22), (0.25, 0.22), (0.23, 0.19)]
     k = len(profile)
     vertices = [(r * math.cos(math.tau * i / n), r * math.sin(math.tau * i / n), z) for i in range(n) for r, z in profile]
@@ -48,7 +48,7 @@ def tire():
 def sledgehammer():
     """The handle runs up Z from the lower hand and the head lies across it, along Y."""
     dark, steel = _materials()
-    return [rod("Handle", (0, 0, -0.06), (0, 0, 0.81), 0.016, dark, 10, None),
+    return [rod("Handle", (0, 0, -0.06), (0, 0, 0.81), 0.016, dark, 8, None),
             block("Head", (0.075, 0.19, 0.075), (0, 0, 0.79), steel, 0.01)]
 
 

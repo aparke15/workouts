@@ -45,7 +45,7 @@ def shove(f, act, t):
     far = wrist - p.head("arm1")
     if far.length > 0.596:
         wrist = p.head("arm1") + far * (0.596 / far.length)
-    p.hold(1, None, turn @ rx(6) @ Z, turn @ rx(6) @ -Y, (0.75, 0.55, -0.7), wrist=wrist)
+    p.hold(1, None, turn @ rx(6) @ Z, turn @ rx(6) @ -Y, (0.75, 0.55, -0.7), wrist=wrist, forearm_roll=70)
     f.open_hands = (-1, 1)
 
 

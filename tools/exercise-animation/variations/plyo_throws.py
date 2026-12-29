@@ -173,6 +173,7 @@ def chest_pass():
     a = Toss(STAGGER, z=0.82, hip=(0, 0.06), lean=6, decor=wall_at(1.95))
     a.hands(-14, 0.3)
     a.to(0.22, 0.8, hip=(0, 0.11), lean=3)
+    a.set("heel-1", 0)
     a.hands(-14, 0.292)
     a.to(0.24, 0.83, hip=(0, -0.05), lean=11)
     a.set("heel-1", 14)
@@ -197,6 +198,7 @@ def overhead():
     a.to(0.34, 0.83, hip=(0, 0.1), lean=-11, spine=-9)
     a.hands(134, 0.43)
     a.to(0.08, 0.83, hip=(0, 0.1), lean=-11)
+    a.set("heel-1", 0)
     a.hands(134, 0.43)
     a.to(0.27, 0.86, hip=(0, -0.06), lean=15, spine=6)
     a.hands(42, 0.652)
@@ -315,7 +317,8 @@ def pass_and_run():
     a.set("hold", 1, 0.06)
     a.set("hold", 0, 0.32)
     a.hands(4, 0.65, at=0.2)
-    a.swing(1, 44, 92, at=0.1)
+    a.swing(1, 34, 80, at=0.09)
+    a.to(0.11, 0.8, hip=(0, -0.55), lean=28, moving=True)
     return sprint(a, (0, -0.42), 3, first=1)
 
 
@@ -330,7 +333,7 @@ def scooping(f, act, t):
     held = shoulders + rx(-act.value("pitch", t)) @ (-Y * act.value("span", t))
     center = Vector((0.03, -0.62, RADIUS)).lerp(held, lift)
     center.z += 0.03 * math.sin(math.pi * lift)
-    on = ease((t - 0.34) / 0.2)
+    on = ease((t - 0.24) / 0.34)
     for s in SIDES:
         shoulder = p.head(f"arm{s}")
         grip = center + X * (s * (RADIUS + 0.019))
@@ -345,7 +348,7 @@ def scooping(f, act, t):
         reach = target - shoulder
         if reach.length > 0.59:
             target = shoulder + reach * (0.59 / reach.length)
-        p.hold(s, None, (-Y).lerp(far.normalized(), on), (-Z).lerp(X, on), (s * 0.5, 1, 0.3), wrist=target)
+        p.hold(s, None, (-Y).lerp(far.normalized(), on), (-Z).lerp(X, on), Vector((s * 0.5, 1, 0.3)).lerp(Vector((s * 0.7, 0.5, 0.2)), on), wrist=target)
     act.finish(f, t, center)
 
 
@@ -474,19 +477,19 @@ def shot_put():
     a.pose_arms({1: REST, -1: (-70, 30, 14)})
     still()
     a.to(0.06, 0.68, hip=(0.04, 0.12), lean=16)
-    a.to(0.32, 0.88, hip=(0.0, -0.18), lean=8, yaw=14, twist=-14)
+    a.to(0.32, 0.87, hip=(0.0, -0.13), lean=8, yaw=14, twist=-14)
     a.pose_arms({1: REST, -1: (26, 88, 18)})
     a.set("punch", 0.08, -0.14)
     a.set("punch", 1)
     a.set("spin1", -52)
     a.set("heel1", 44)
     a.release(away((-0.1, -2.35), 0.58, roll=(0, -0.5), rest=0.8, radius=0.1))
-    a.to(0.22, 0.87, hip=(0.0, -0.22), lean=13, yaw=4, twist=-22)
+    a.to(0.22, 0.87, hip=(0.0, -0.17), lean=13, yaw=4, twist=-22)
     a.set("punch", 1)
-    a.to(0.55, 0.88, hip=(0.0, -0.16), lean=5, yaw=20, twist=0)
+    a.to(0.55, 0.86, hip=(0.0, -0.1), lean=5, yaw=20, twist=0)
     a.set("punch", 0.55)
     a.pose_arms({1: REST, -1: (10, 50, 14)})
-    a.set("heel1", 26)
+    a.set("heel1", 40)
     return a.close(0.5)
 
 

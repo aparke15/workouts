@@ -28,7 +28,7 @@ def row(count, spot, *, single=False, air=0.36, tuck=(58, 92), low=0.76, dt=0.13
         a.swing(-side, *free)
     for i in range(count):
         a.jump(air, at(i + 1), ahead=ahead, behind=behind, lean=(14, 15, 15), arms=arms, on=16,
-               mids={s: [(0.22, tuck[0] * 0.5, tuck[1]), (0.5, *tuck), (0.78, tuck[0] * 0.92, tuck[1] * 0.7)] for s in feet})
+               mids={s: [(0.28, tuck[0] * 0.58, tuck[1] * 0.8), (0.5, *tuck), (0.78, tuck[0] * 0.92, tuck[1] * 0.7)] for s in feet})
         if i < count - 1:
             a.absorb(z, dt=dt, lean=17, arms=(26, 44, 14))
     a.absorb(low, arms=(-24, 40, 16))
@@ -68,9 +68,9 @@ def sideways(xs, *, feet=FEET, air=0.38, tuck=(66, 102), z=0.76, dt=0.14, repeat
     a = Act(shift(feet, x=xs[0]), z=z, arms=(20, 58, 16), lean=16)
     for _ in range(repeats):
         for x in xs[1:]:
-            a.jump(air, shift(feet, x=x), ahead=0.1, behind=0.1, lean=(13, 14, 14), on=15,
+            a.jump(air, shift(feet, x=x), ahead=0.1, behind=0.1, lean=(13, 14, 14), on=12,
                    arms=((-20, 60, 18), (-48, 56, 24), (-14, 56, 18)),
-                   mids={s: [(0.22, tuck[0] * 0.55, tuck[1] * 0.95), (0.5, *tuck), (0.78, tuck[0] * 0.75, tuck[1] * 0.85)] for s in feet})
+                   mids={s: [(0.28, tuck[0] * 0.62, tuck[1] * 0.8), (0.5, *tuck), (0.78, tuck[0] * 0.75, tuck[1] * 0.85)] for s in feet})
             a.absorb(z, dt=dt, lean=16, arms=(20, 58, 16))
     return a.close()
 
@@ -99,7 +99,7 @@ def hurdle_line():
             x += s * gap
             a.jump(0.42, {s: (x, 0)}, ahead=0.11, behind=0.1, lean=(13, 15, 15), on=15,
                    arms=((-26, 62, 20), (-56, 58, 28), (-16, 58, 20)),
-                   mids={s: [(0.22, 48, 108), (0.5, 86, 118), (0.78, 64, 98)]})
+                   mids={s: [(0.28, 54, 92), (0.5, 86, 118), (0.78, 64, 98)]})
             a.swing(-s, 26, 96, at=-0.21)
             a.absorb(z, dt=0.17, lean=16, arms=(16, 62, 18))
             a.swing(-s, 4, 88)
@@ -119,7 +119,7 @@ def over_bench():
     a.to(0.2)
     a.to(0.42, 0.62, arms=BACK)
     a.jump(0.58, shift(PAIR, y=-1.06), ahead=0.17, behind=0.16, lean=(18, 24, 20), arms=((-90, 20, 12), (-112, 24, 14), LAND),
-           mids={s: [(0.2, 44, 100), (0.46, 112, 126), (0.72, 92, 92)] for s in SIDES}, reach=0.78)
+           mids={s: [(0.28, 53, 84), (0.46, 112, 126), (0.72, 92, 92)] for s in SIDES}, reach=0.78)
     a.absorb(0.58, arms=(-30, 34, 15))
     a.to(0.2)
     a.to(0.42, 0.906, arms=REST)
@@ -140,10 +140,10 @@ def sprint(a, start, count=3, *, way=(0, -1), first=1, stride=0.62):
         across = (-way[1] * s * 0.07, way[0] * s * 0.07)
         a.jump(0.15 + 0.01 * i, {s: (x + across[0], y + across[1])}, ahead=0.24, behind=0.02, lean=(26 - 4 * i, 23 - 4 * i, 22 - 4 * i),
                on=16, flat=5, off=44, arms=(opposite(-s, 20), opposite(-s, 50), opposite(-s, 58)),
-               mids={s: [(0.05, 62, 96), (0.55, 48, 54)], -s: [(0.6, -18, 56)]})
+               mids={s: [(0.2, 56, 92), (0.65, 50, 60)], -s: [(0.6, -16, 50)]})
         if i < count - 1:
-            a.absorb(0.8, dt=0.09, lean=22 - 4 * i, moving=True, arms=opposite(-s, 20))
-            a.swing(-s, 10, 108)
+            a.absorb(0.8, dt=0.1, lean=22 - 4 * i, moving=True, arms=opposite(-s, 20))
+            a.swing(-s, 16, 104, at=-0.02)
             s = -s
     a.absorb(0.8, dt=0.12, lean=14, arms=opposite(-s, 24), moving=True)
     a.swing(-s, 6, 82)
@@ -158,10 +158,13 @@ def hops_then_sprint():
     a.to(0.15)
     for x in (0.24, -0.24, 0.24):
         a.jump(0.33, shift(FEET, x=x), ahead=0.09, behind=0.09, lean=(12, 13, 14), on=15,
-               arms=((-14, 60, 18), (-36, 58, 22), (-8, 58, 18)), mids={s: [(0.2, 40, 98), (0.5, 70, 108), (0.78, 48, 88)] for s in SIDES})
+               arms=((-14, 60, 18), (-36, 58, 22), (-8, 58, 18)), mids={s: [(0.28, 48, 82), (0.5, 70, 108, 0, 10), (0.78, 48, 88, 0, -4)] for s in SIDES})
         a.absorb(0.78 if x < 0 or a.t < 1 else 0.7, dt=0.14, lean=16, arms=(16, 60, 16))
     a.to(0.12, 0.76, lean=30, hip=(0.24, -0.08), arms=opposite(-1, 40), moving=True)
     a.cone(0, -0.056)
+    a.lift(1, 30)
+    a.swing(1, 32, 78, at=0.08)
+    a.to(0.1, 0.78, hip=(0.24, -0.15), lean=30, moving=True)
     return sprint(a, (0.24, 0))
 
 
@@ -180,7 +183,7 @@ def stairs(single=False):
     for i in range(count):
         a.jump(0.36, shift(feet, y=-TREAD * (i + 1), z=RISE * (i + 1)), ahead=0.06, behind=0.0, lean=(14, 15, 18), on=4,
                arms=((-40, 44, 14), (-66, 40, 16), (-34, 40, 14)),
-               mids={s: [(0.2, 44, 96), (0.45, 74, 104), (0.75, 58, 78)] for s in feet})
+               mids={s: [(0.28, 53, 81), (0.45, 74, 104), (0.75, 58, 78)] for s in feet})
         if single:
             a.swing(-1, 30, 88, at=-0.2)
         if i < count - 1:
@@ -216,7 +219,7 @@ def onto(top, *, feet=PAIR, air=0.44, arms=((-80, 24, 12), (-100, 30, 14), (-48,
         a.to(0.4, dip, arms=BACK if arms else None)
     up = {s: (feet[s][0], ON, top) for s in feet}
     a.jump(air, up, ahead=0.12, behind=0.1, on=6, lean=(14, 20, 22), arms=arms, reach=0.72,
-           mids={s: [(0.2, 38, 98), (0.45, 88, 116), (0.75, 72, 92)] for s in feet})
+           mids={s: [(0.28, 46, 82), (0.45, 88, 116), (0.75, 72, 92)] for s in feet})
     if single:
         a.swing(-1, 34, 92, at=-0.2)
     a.absorb(low, arms=(-22, 40, 16) if arms else None)
@@ -266,12 +269,12 @@ def beside(top=0.4):
         a.to(0.34, 0.66, arms=BACK)
         a.jump(0.42, shift(PAIR, y=0.0, z=top), ahead=0.12, behind=0.1, on=6, lean=(12, 18, 22), reach=0.74,
                arms=((-64, 36, 18), (-86, 34, 24), (-40, 38, 18)),
-               mids={s: [(0.2, 40, 104), (0.45, 86, 118), (0.75, 70, 92)] for s in SIDES})
+               mids={s: [(0.28, 48, 87), (0.45, 86, 118), (0.75, 70, 92)] for s in SIDES})
         a.absorb(0.6, arms=(-20, 44, 18))
         a.to(0.34, 0.85, arms=REST)
         spots = shift(PAIR, x=way * away)
-        a.step(way, spots[way], 0.38, 0.93, (way * 0.34, 0.03), on=34, path=[(0.35, 34, 84, 20), (0.65, 22, 56, 16)], lean=12)
-        a.step(-way, spots[-way], 0.34, 0.88, (way * away, 0.0), path=[(0.3, 48, 110), (0.6, 40, 88)], lean=5)
+        a.step(way, spots[way], 0.38, 0.93, (way * 0.28, 0.03), on=34, path=[(0.3, 50, 112, 8, -10), (0.62, 44, 92, 18, -6)], lean=12)
+        a.step(-way, spots[-way], 0.38, 0.88, (way * away, 0.0), path=[(0.27, 76, 134, 0, -24), (0.52, 70, 122, 0, -20), (0.75, 48, 84, 0, -8)], lean=5)
         a.to(0.14, 0.906)
     a.box(0, -0.056, top, 0.62, 0.52)
     return a.close()
@@ -282,7 +285,7 @@ def rebounds(top=0.3):
     up = shift(PAIR, y=ON + 0.03, z=top)
     for _ in range(2):
         a.jump(0.4, up, ahead=0.1, behind=0.08, on=10, lean=(12, 16, 18), reach=0.76, arms=((-60, 30, 12), (-84, 30, 14), (-40, 34, 14)),
-               mids={s: [(0.2, 36, 92), (0.45, 74, 104), (0.75, 58, 80)] for s in SIDES})
+               mids={s: [(0.28, 43, 77), (0.45, 74, 104), (0.75, 58, 80)] for s in SIDES})
         a.absorb(0.68, dt=0.17, arms=(10, 40, 14))
         a.jump(0.36, PAIR, ahead=0.12, behind=0.02, on=20, lean=(10, 10, 14), arms=((-20, 40, 14), (-34, 40, 18), (-10, 36, 14)), dt=0.17,
                mids={s: [(0.3, 24, 78), (0.65, 24, 50)] for s in SIDES}, extend=0.8)
@@ -297,7 +300,7 @@ def up_and_over(top=0.32):
     a.to(0.36, 0.66, arms=BACK)
     a.jump(0.42, shift(PAIR, y=ON - 0.02, z=top), ahead=0.12, behind=0.1, on=8, lean=(14, 18, 20), reach=0.76,
            arms=((-70, 28, 12), (-92, 30, 14), (-40, 34, 14)),
-           mids={s: [(0.2, 36, 96), (0.45, 78, 106), (0.75, 60, 82)] for s in SIDES})
+           mids={s: [(0.28, 43, 81), (0.45, 78, 106), (0.75, 60, 82)] for s in SIDES})
     a.absorb(0.66, dt=0.17, arms=BACK, moving=True)
     a.jump(0.56, shift(PAIR, y=-1.52), ahead=0.14, behind=0.14, lean=(8, 9, 16), arms=(FORWARD, (-140, 14, 10), LAND),
            mids={s: [(0.3, 8, 36), (0.7, 34, 40)] for s in SIDES})
@@ -341,7 +344,7 @@ def push_off(*, switch=False, across=False, side=False, loaded=False, top=0.3, c
         # The floor foot leaves first, so the raised leg does the lifting.
         a.to(0.13, 0.86, hip=(low[0] * 0.6 + high[0] * 0.4, low[1] * 0.6 + high[1] * 0.4), lean=14, moving=True)
         a.lift(-up, 40)
-        a.swing(-up, *((6, 60, 14) if side or across else (-8, 58)), at=0.1)
+        a.swing(-up, *((6, 50, 12) if side or across else (-6, 48)), at=0.1)
         after = -up if switch or across else up
         land = stance(after)
         a.jump(0.4 if loaded else 0.46, land, leave=high, touch=(rest(after)[0], rest(after)[1] - 0.03), dt=0.2, on=14, off=40,
@@ -379,10 +382,10 @@ def drop_and_stick():
 
 
 def rebound(top, low, air, *, dt=None, arms=(FORWARD, REACH, LAND), finish=0.64, stiff=False, dive=None, yaw=None, lean=(5, 6, 13)):
-    a = off_box(top, arms=((-18, 34, 14), (-10, 34, 18), (30, 30, 14)), **(dict(on=24, flat=7, reach=0.812) if stiff else {}))
+    a = off_box(top, arms=((-18, 34, 14), (-10, 34, 18), (30, 30, 14)), **(dict(on=20, flat=9, reach=0.812) if stiff else {}))
     a.absorb(low, dt=dt, arms=BACK if low > 0.5 else (14, 40, 14), lean=9 if stiff else None)
-    a.jump(air, LANDING, arms=arms, lean=lean, yaw=yaw, flat=7 if stiff else 0, on=24 if stiff else 17, reach=0.81 if stiff else 0.8,
-           dt=0.09 if stiff else None)
+    a.jump(air, LANDING, arms=arms, lean=lean, yaw=yaw, flat=9 if stiff else 0, on=20 if stiff else 17, reach=0.81 if stiff else 0.8,
+           dt=0.1 if stiff else None)
     a.absorb(finish, arms=(6, 30, 14) if finish > 0.5 else (-60, 30, 16))
     if finish < 0.5:
         a.to(0.3)
@@ -396,7 +399,7 @@ def box_to_box():
     y = -1.15
     a.jump(0.46, shift(PAIR, y=y + 0.05, z=0.45), ahead=0.12, behind=0.1, on=6, lean=(12, 20, 22), reach=0.72,
            arms=((-80, 24, 12), (-104, 28, 14), (-48, 34, 14)),
-           mids={s: [(0.2, 38, 100), (0.45, 92, 118), (0.75, 74, 94)] for s in SIDES})
+           mids={s: [(0.28, 46, 84), (0.45, 92, 118), (0.75, 74, 94)] for s in SIDES})
     a.absorb(0.6, arms=(-22, 40, 16))
     a.to(0.12)
     a.to(0.4, 0.906, arms=REST)
@@ -421,8 +424,8 @@ def off_and_away():
     # Turn over the outside foot, then run.
     a.to(0.16, 0.74, yaw=70, hip=(0.1, -0.46), lean=28, arms=opposite(-1, 40), moving=True)
     a.lift(1, 24)
-    a.swing(1, 50, 92, at=0.06)
-    a.to(0.05, 0.78, hip=(0.12, -0.48), lean=28, moving=True)
+    a.swing(1, 30, 74, at=0.07)
+    a.to(0.1, 0.78, hip=(0.12, -0.48), lean=28, moving=True)
     a.yaw = 90
     return sprint(a, (0.02, -0.5), way=(1, 0), first=1)
 
@@ -468,7 +471,7 @@ script("side-to-side box push-off", push_off(across=True), az=26, el=13)
 script("dumbbell box push-off", push_off(switch=True, loaded=True), upper=carrying, az=62, el=13)
 script("depth drop", drop_and_stick(), loop=False, preview=1.5, az=60, el=13)
 script("depth jump", rebound(0.45, 0.6, 0.56), loop=False, preview=1.5, az=60, el=12)
-script("drop jump", rebound(0.24, 0.82, 0.44, dt=0.08, stiff=True, arms=((-60, 40, 12), (-92, 40, 14), (-30, 40, 13))),
+script("drop jump", rebound(0.24, 0.82, 0.44, dt=0.1, stiff=True, arms=((-60, 40, 12), (-92, 40, 14), (-30, 40, 13))),
        loop=False, preview=1.1, az=60, el=12)
 script("depth jump to box", box_to_box(), loop=False, preview=1.5, az=66, el=13)
 script("squat depth jump", rebound(0.42, 0.44, 0.5, finish=0.44), loop=False, preview=1.2, az=60, el=12)

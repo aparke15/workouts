@@ -93,7 +93,7 @@ def hill(f, act, t):
 # Skips
 
 def skip(count, *, hop, step, air, knee=(84, 98), both=False, low=0.8, high=0.87, beat=0.12, lean=8, loop=False,
-         swing=52):
+         swing=52, pull=(6, 78)):
     """Take off and land on one foot with the other knee up, then step onto that other foot.
 
     `hop` and `step` are the distances covered by each part, negative backward.
@@ -116,7 +116,7 @@ def skip(count, *, hop, step, air, knee=(84, 98), both=False, low=0.8, high=0.87
                behind=0.02 + 0.16 * abs(hop), off=40 if low < 0.84 else 28, on=20, lean=(lean, lean - 2, lean),
                arms=((-90, 26, 10), up, (-120, 28, 10)) if both else
                (opposite(-s, swing * 0.6), opposite(s, swing * 0.8), opposite(s, swing)),
-               mids={s: [(0.5, -4, 14)], -s: [(0.14, knee[0] * 0.75, knee[1]), (0.5, *knee), (0.95, knee[0] * 0.8, knee[1] * 0.85)]})
+               mids={s: [(0.5, -4, 14)], -s: [(0.2, knee[0] * 0.66, knee[1]), (0.52, *knee), (0.95, knee[0] * 0.8, knee[1] * 0.85)]})
         y -= hop
         a.absorb(high, dt=0.07, moving=True, lean=lean)
         spot = (-s * 0.075, y - step)
@@ -137,7 +137,7 @@ def skip(count, *, hop, step, air, knee=(84, 98), both=False, low=0.8, high=0.87
         a.to(0.05, low + 0.025, hip=(0, y - step * 0.8 - 0.01), moving=True, lean=lean + 2)
         a.lift(s, 34)
         s, y = -s, y - step
-        a.swing(-s, 0, 80, at=0.09)
+        a.swing(-s, *pull, at=0.08)
         a.to(0.09, low, moving=not loop, lean=lean + 3, arms=(46, 24, 10) if both else opposite(-s, swing))
     return a.close()
 
@@ -158,7 +158,7 @@ def side_skip():
         a.plant(1, (x + 0.72, 0), on=8)
         a.to(0.06, 0.84, hip=(x + 0.53, 0.02), moving=True, arms=(0, 42, 14))
         a.lift(-1, 32)
-        a.swing(-1, 4, 48, at=0.09)
+        a.swing(-1, 14, 40, at=0.09)
         a.to(0.17, 0.85, hip=(x + 0.64, 0.03), moving=True)
         a.plant(-1, (x + 0.52, 0), on=8)
         x += 0.62
@@ -214,20 +214,19 @@ def drive():
     """The body stays on one line while the legs trade places."""
     hip = (0, 0.2)
     height = 0.795
-    a = Act({1: (0.085, 0.86)}, z=height, hip=hip, lean=LEAN, flat=38)
+    spots = {s: (s * 0.085, 0.86) for s in SIDES}
+    a = Act(spots, z=height, hip=hip, lean=LEAN, flat=38)
     a.set("gaze", 0.5)
-    up = (56, 100)
     s = 1
-    a.swing(-s, *up)
-    for beat in (0.5, 0.5, 0.34, 0.34, 0.22, 0.22, 0.22, 0.22, 0.34, 0.34):
-        # The raised foot punches down over the last part of each beat.
-        a.swing(-s, *up, at=beat * 0.35)
+    for beat in (0.56, 0.56, 0.44, 0.44, 0.36, 0.36, 0.36, 0.36, 0.44, 0.44):
+        # One knee drives up as the other foot lands, then punches down over the rest of the beat.
+        a.lift(-s, 46)
+        a.swing(-s, 22, 84, toe=0, at=beat * 0.28)
+        a.swing(-s, 56, 100, toe=8, at=beat * 0.52)
+        a.swing(-s, 56, 100, toe=8, at=beat * 0.6)
         a.to(beat, height, hip=hip, lean=LEAN)
-        a.plant(-s, (-s * 0.085, 0.86), on=40, flat=38)
-        a.lift(s, 46)
+        a.plant(-s, spots[-s], on=40, flat=38)
         s = -s
-        a.swing(-s, 6, 78, at=0.07)
-        a.swing(-s, *up, at=0.15 if beat < 0.3 else 0.2)
     return a.close()
 
 
@@ -238,7 +237,7 @@ script("uphill bound", climb(), decor=hill, loop=False, preview=0.62, az=72, el=
 script("power skip for height", skip(3, hop=0.12, step=0.34, air=0.44, both=True), loop=False, preview=0.68, az=60, el=12)
 script("power skip for distance", skip(3, hop=0.5, step=0.36, air=0.42, lean=12), loop=False, preview=0.68, az=64, el=12)
 script("lateral skip", side_skip(), loop=False, preview=0.62, az=152, el=13)
-script("backward skip", skip(4, hop=-0.2, step=-0.3, air=0.28, knee=(66, 88), low=0.83, lean=7), loop=False,
+script("backward skip", skip(4, hop=-0.2, step=-0.3, air=0.28, knee=(66, 88), low=0.83, lean=7, pull=(28, 62)), loop=False,
        preview=0.56, az=64, el=12)
 script("fast skip", skip(4, hop=0, step=0, air=0.15, knee=(48, 80), low=0.86, high=0.875, beat=0.08, loop=True, swing=44),
        az=52, el=11)

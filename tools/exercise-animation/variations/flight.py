@@ -278,13 +278,13 @@ class Act:
         self.plant(s, spot, on=max(on, flat), flat=flat, yaw=yaw)
         return self
 
-    def step_down(self, spots, *, first=1, dt=0.42, arms=REST, z=0.93):
+    def step_down(self, spots, *, first=1, dt=0.42, arms=REST, z=0.9):
         """Off a box and back to the floor, one foot at a time."""
         top = self.middle()
         floor = sum((Vector(tuple(v)[:2]) for v in spots.values()), Vector((0, 0))) / 2
         half = top.xy.lerp(floor, 0.6)
-        self.step(first, spots[first], dt, z, half, on=38, path=[(0.3, 6, 84), (0.65, -14, 62)], lean=16, arms=arms)
-        self.step(-first, spots[-first], dt * 0.9, 0.88, floor, lean=6, path=[(0.3, 40, 104), (0.6, 6, 78)])
+        self.step(first, spots[first], dt, z, half, on=38, path=[(0.3, 10, 94), (0.65, -12, 74)], lean=16, arms=arms)
+        self.step(-first, spots[-first], dt * 0.9, 0.88, floor, lean=6, path=[(0.3, 46, 112, 0, -6), (0.6, 8, 82, 0, 8)])
         return self.to(0.2, 0.906)
 
     def step_off(self, land, *, first=1, lean=(9, 8, 14), arms=((-18, 34, 14), (-30, 34, 18), (20, 30, 14)), **kwargs):
@@ -294,7 +294,7 @@ class Act:
         stance = self.middle()
         way = rz(self.yaw) @ -Y
         self.to(0.3, 0.862, hip=(stance + way * 0.13).xy, lean=7, moving=True)
-        falling = {first: [(0.02, 32, 32, 0, 8), (0.6, 17, 27, 0, 14)], -first: [(0.3, 4, 66), (0.7, 14, 48)]}
+        falling = {first: [(0.02, 32, 32, 0, 8), (0.6, 17, 27, 0, 14)], -first: [(0.38, 8, 58, 0, 4), (0.7, 14, 44, 0, 10)]}
         self.jump(None, land, ahead=0.27, behind=kwargs.pop("behind", 0.0), dt=0.15, off=40, extend=0.77, lean=lean,
                   arms=arms, mids={s: falling[s] for s in SIDES}, **kwargs)
         return self
@@ -355,7 +355,13 @@ class Act:
                 rel = frame.transposed() @ (foot.ankle(s, pitch)[0] - joint)
                 keys.append((time, rel, pitch, foot.yaw - self.value("yaw", time)))
         keys.sort(key=lambda k: k[0])
-        rel = Vector([curve([(k[0], k[1][axis]) for k in keys], t) for axis in range(3)])
+        def at(time):
+            return Vector([curve([(k[0], k[1][axis]) for k in keys], time) for axis in range(3)])
+
+        # Keys can sit closer together than a leg can turn round, so average over a few
+        # hundredths of a second. The window closes at each end to keep the contacts exact.
+        reach = max(0, min(0.05, (t - first) * 0.7, (last - t) * 0.7))
+        rel = (at(t - reach) + at(t) * 2 + at(t + reach)) / 4
         if rel.length > LEG:
             rel *= LEG / rel.length
         pitch, yaw = (curve([(k[0], k[i]) for k in keys], t) for i in (2, 3))
