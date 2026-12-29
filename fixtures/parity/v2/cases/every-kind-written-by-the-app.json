@@ -1323,8 +1323,8 @@
   },
   "setup": [],
   "source": {
-    "commit": "a5d9b469c0a398075a29e73ca0268e28821590ee",
-    "tree": "040a0123fcb25d3847a3e0e78acb61de91b8b109"
+    "commit": "86b0f81457e8020c517bde73f240d400d9b46e0f",
+    "tree": "e48161a7d2fd2df973ab968456600386d73f5da9"
   },
   "title": "One case that writes every record kind through the app’s own functions; every stored row passes the validator",
   "zone": "Pacific/Auckland"

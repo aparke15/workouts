@@ -2,7 +2,7 @@
 import math
 
 from mathutils import Vector
-from exercises import elliptical, high_knees, jumping_jacks, stationary_bike, treadmill
+from exercises import high_knees, jumping_jacks, stationary_bike, treadmill
 from exercises.conditioning import opposite, pump, shoe, step
 from pose import Pose, ease, lerp, periodic, rep
 
