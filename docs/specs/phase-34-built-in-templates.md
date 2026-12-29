@@ -15,6 +15,11 @@ Slices 1 to 3 are built, with these differences from the rest of this document:
   mobility program the app says "mobility" (`dayTypeLabel`) and hides the day's type picker.
 - upper/lower b gains 2 sets of chest fly (chest was at 7 sets a week); push/pull/legs has its
   barbell row on pull b, not the day with deadlifts before squats.
+- **plyometrics** (added 2026-12-28): programs `first-jumps-2`, `jump-up-and-out-2` and
+  `jump-and-lift-3`, and workouts `jump-basics`, `box-jumps`, `side-to-side`, `throw-and-push` and
+  `light-hops` (14 programs and 22 workouts in all). They're strength for now. The doses are in
+  `docs/plyometrics/README.md`, and `src/db/plyometricTemplates.test.ts` counts the foot contacts.
+  Jumps don't progress by themselves; a throw (`toss`) keeps its ball weight.
 - filters: "dumbbells" and "no equipment"; no "full gym" chip, since it would do nothing.
 - start weights: history counts only when it's loaded the same way (a barbell's total never fills in
   a per-hand dumbbell weight, or the other way round), and a lift last done heavier than the rep

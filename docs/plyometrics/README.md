@@ -71,6 +71,8 @@ described).
 ## programming
 
 For templates. The numbers are widely taught conventions, not one body's rule.
+`src/db/plyometricTemplates.test.ts` holds the built-in ones to them: it counts every landing at the top
+of the rep range (both legs of a set each side, two for a depth jump, none for throws and push-ups).
 
 - **foot contacts a session**: 80-100 beginner, 100-120 intermediate, 120-140 advanced
   ([CPA paper](https://ojs.ub.uni-konstanz.de/cpa/article/view/6015/5496), citing Potach & Chu 2008).
