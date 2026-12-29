@@ -290,7 +290,7 @@ function Muscles({ stats, now }: { stats: StatsInput; now: number }) {
         </div>
       )}
       <p className="text-xs text-dim">
-        a set counts in full for each of an exercise's main muscles and as half for the others it works. warm-ups and stretches don't count.
+        a set counts in full for each of an exercise's main muscles and as half for the others it works. a jump or throw counts as half for all of them. warm-ups and stretches don't count.
         {m.unknown.sets > 0 && ` ${setsText(m.unknown.sets)} not counted, as the library doesn't know what ${m.unknown.names.join(', ')} ${m.unknown.names.length === 1 ? 'works' : 'work'}.`}
       </p>
     </section>

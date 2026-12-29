@@ -174,8 +174,9 @@ export type NewRecord = 'heaviest' | 'best1rm' | 'mostReps' | 'longest' | 'mostR
 /**
  * Which records one new set beats, given the records before it. Nothing counts the first time
  * an exercise is ever logged: every set would be a "record". Metric decides what's tracked.
+ * For a jump or throw, more reps isn't one, nor the 1RM estimated from them: they're done for quality.
  */
-export function newRecords(metric: Metric, before: Records, set: LoggedSet): NewRecord[] {
+export function newRecords(metric: Metric, before: Records, set: LoggedSet, plyometric = false): NewRecord[] {
   const hadAny = before.heaviest || before.best1rm || before.mostReps || before.longest || before.mostRounds;
   if (!hadAny || !countsAsWork(set.type)) return [];
   const out: NewRecord[] = [];
@@ -184,9 +185,9 @@ export function newRecords(metric: Metric, before: Records, set: LoggedSet): New
   if (metric === 'weight_reps' && w > 0) {
     if (before.heaviest && w > before.heaviest.weight) out.push('heaviest');
     const est = e1rm(w, r);
-    if (est !== undefined && before.best1rm && round1(est) > before.best1rm.value) out.push('best1rm');
+    if (!plyometric && est !== undefined && before.best1rm && round1(est) > before.best1rm.value) out.push('best1rm');
   }
-  if (metric === 'reps_only' && before.mostReps && r > before.mostReps.reps) out.push('mostReps');
+  if (metric === 'reps_only' && !plyometric && before.mostReps && r > before.mostReps.reps) out.push('mostReps');
   if (metric === 'time' && before.longest && (set.time ?? 0) > before.longest.seconds) out.push('longest');
   // Interval sets: more rounds (AMRAP, EMOM), or more reps in the lowest round (tabata).
   if (metric === 'interval' && set.rounds !== undefined && before.mostRounds && moreRounds({ rounds: set.rounds, reps: set.reps ?? 0 }, before.mostRounds)) out.push('mostRounds');
@@ -252,7 +253,7 @@ type ClassifiedExercise =
   | { kind: 'unknown' }
   | { kind: 'muscles'; credits: readonly [MuscleGroup, number][] };
 
-/** Look up an exercise name once and resolve its muscle-group set credits (1 main, 0.5 helping). */
+/** Look up an exercise name once and resolve its muscle-group set credits (1 main, 0.5 helping; 0.5 for all of a jump's). */
 function classifyExercise(name: string, find: (name: string) => LibraryEntry | undefined, cache: Map<string, ClassifiedExercise>): ClassifiedExercise {
   const cached = cache.get(name);
   if (cached) return cached;
@@ -265,7 +266,7 @@ function classifyExercise(name: string, find: (name: string) => LibraryEntry | u
   } else {
     const full = new Set(mainMuscles(entry).flatMap(groupsOf));
     // A group once, however many of the entry's muscles stand for it ("shoulders" and "front delts").
-    const credits = [...new Set(entry.muscles.flatMap(groupsOf))].map((m): [MuscleGroup, number] => [m, full.has(m) ? 1 : 0.5]);
+    const credits = [...new Set(entry.muscles.flatMap(groupsOf))].map((m): [MuscleGroup, number] => [m, full.has(m) && !entry.plyometric ? 1 : 0.5]);
     res = { kind: 'muscles', credits };
   }
   cache.set(name, res);
@@ -295,7 +296,8 @@ function* countedSets(
 
 /**
  * Sets per muscle group in the week starting `start` (see weekStart). A set counts in full for
- * each of the exercise's main muscles and as half a set for each of the others it works.
+ * each of the exercise's main muscles and as half a set for each of the others it works. A jump or
+ * throw is half a set for all of them.
  */
 export function muscleWeek(input: Pick<StatsInput, 'logs' | 'exercises'>, find: (name: string) => LibraryEntry | undefined, start: number): MuscleWeek {
   const byMuscle = new Map<MuscleGroup, { sets: number; exercises: Set<string> }>();

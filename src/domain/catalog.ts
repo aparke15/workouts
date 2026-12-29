@@ -61,6 +61,7 @@ export function importedEntries(curated: LibraryEntry[], sources: ExerciseFile[]
         ...(x.mains ? { mains: x.mains } : {}),
         equipment: x.equipment,
         ...(x.stretch ? { stretch: true } : {}),
+        ...(x.plyometric ? { plyometric: x.plyometric } : {}),
       });
     }
   }
