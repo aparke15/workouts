@@ -223,7 +223,7 @@ export const WORKOUT_TEMPLATES: WorkoutTemplate[] = [
     exercises: [
       reps('pogo jump', '10-12', 2, 60),
       withNote(reps('depth drop', '2-3', 3, 120), 'land and hold still.'),
-      withNote(reps('depth jump', '2-3', 3, 180), 'drops felt heavy? do another set of those instead.'),
+      withNote(reps('depth jump', '2-3', 3, 180), 'drops felt heavy? use a lower box, or skip these.'),
       reps('box jump', '3-5', 4, 120),
       withNote(reps('lateral box jump', '4-6', 3, 120), 'half from each side.'),
       withNote(reps('alternating box push-off', '8-12', 2, 60), 'count both legs.'),
