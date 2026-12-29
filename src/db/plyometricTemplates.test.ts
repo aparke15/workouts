@@ -38,8 +38,8 @@ function contacts(day: TemplateExercise[], end: 'min' | 'max'): number {
 const CONTACTS: Record<Level, [number, number]> = { beginner: [80, 100], intermediate: [100, 120], advanced: [120, 140] };
 
 const all = [
-  ...BUILTIN_TEMPLATES.map((t) => ({ ...t, days: t.days.map((d) => ({ name: d.name, exercises: d.exercises ?? [] })) })),
-  ...WORKOUT_TEMPLATES.map((t) => ({ ...t, days: [{ name: t.name, exercises: t.exercises }] })),
+  ...BUILTIN_TEMPLATES.map((t) => ({ ...t, days: t.days.map((d) => ({ name: d.name, notes: d.notes, exercises: d.exercises ?? [] })) })),
+  ...WORKOUT_TEMPLATES.map((t) => ({ ...t, days: [{ name: t.name, notes: t.about, exercises: t.exercises }] })),
 ];
 const templates = all.filter((t) => PLYOMETRIC.includes(t.id));
 
@@ -89,6 +89,17 @@ describe('plyometric templates', () => {
           const plyometric = d.exercises.map(isPlyometric);
           expect(plyometric, d.name).toEqual([...plyometric].sort((a, b) => Number(b) - Number(a)));
           expect(plyometric[0], d.name).toBe(true);
+        }
+      });
+
+      it('says where to start, and that under the goal is fine, where it shows while training', () => {
+        // A one-off's `about` becomes its notes. A program's isn't kept, so its jump days say it.
+        const shown = 'weeks' in t ? t.days.filter((d) => contacts(d.exercises, 'max') > 0).map((d) => d.notes) : [t.about];
+        expect(shown.length).toBeGreaterThan(0);
+        for (const text of shown) {
+          expect(text).toMatch(/start (jumps )?at the bottom of each range/);
+          expect(text).toContain('under it is fine');
+          expect(text).toMatch(/(leave|take) two (or three )?days/);
         }
       });
 

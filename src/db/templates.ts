@@ -515,7 +515,7 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
       {
         name: 'land and hold',
         type: 'strength',
-        notes: 'warm up first. start at the bottom of each range and rest the full time. end a set when a landing gets loud.',
+        notes: 'warm up first. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when a landing gets loud. leave two days before the next jump day.',
         exercises: [
           withNote(reps('vertical jump and stick', '3-5', 3, 75), 'hold every landing for 2 seconds.'),
           withNote(reps('broad jump and stick', '3-5', 3, 90), 'a short jump you can hold beats a long one you can\'t.'),
@@ -527,7 +527,7 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
       {
         name: 'jump and land',
         type: 'strength',
-        notes: 'warm up first. start at the bottom of each range and rest the full time. end a set when a landing gets loud.',
+        notes: 'warm up first. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when a landing gets loud. leave two days before the next jump day.',
         exercises: [
           withNote(reps('jump and reach', '3-5', 3, 90), 'stand still for a moment before each one.'),
           withNote(reps('lateral broad jump', '4-6', 3, 90), 'half to each side.'),
@@ -551,7 +551,7 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
       {
         name: 'up',
         type: 'strength',
-        notes: 'warm up first. start at the bottom of each range and rest the full time. end a set when you lose height.',
+        notes: 'warm up first. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when you lose height. leave two days before the next jump day.',
         exercises: [
           reps('pogo jump', '15-20', 2, 60),
           withNote(reps('depth jump', '2-3', 3, 180), 'use a low box. can\'t jump straight back up? do depth drops instead.'),
@@ -563,7 +563,7 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
       {
         name: 'out',
         type: 'strength',
-        notes: 'warm up first. start at the bottom of each range and rest the full time. end a set when you lose distance.',
+        notes: 'warm up first. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when you lose distance. leave two days before the next jump day.',
         exercises: [
           withNote(reps('power skip for distance', '8-12', 2, 75), 'count both legs.'),
           reps('repeated broad jumps', '3-5', 3, 150),
@@ -587,7 +587,7 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
       {
         name: 'jump up, squat',
         type: 'strength',
-        notes: 'warm up first, and jump while you are fresh, from the bottom of each range. end a set when you lose height. then lift.',
+        notes: 'warm up first, and jump while you are fresh. start jumps at the bottom of each range: the goal is the top of the range, so coming in under it is fine. end a set when you lose height. then lift. leave two days before the next jump day.',
         exercises: [
           reps('pogo jump', '12-15', 3, 60),
           withNote(reps('box jump', '3-5', 4, 120), 'step down, don\'t jump down.'),
@@ -611,7 +611,7 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
       {
         name: 'jump out, deadlift',
         type: 'strength',
-        notes: 'warm up first, and jump while you are fresh, from the bottom of each range. end a set when you lose distance. then lift.',
+        notes: 'warm up first, and jump while you are fresh. start jumps at the bottom of each range: the goal is the top of the range, so coming in under it is fine. end a set when you lose distance. then lift. leave two days before the next jump day.',
         exercises: [
           reps('pogo jump', '15-20', 2, 60),
           withNote(reps('power skip for height', '8-12', 2, 75), 'count both legs.'),

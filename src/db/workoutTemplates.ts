@@ -201,7 +201,7 @@ export const WORKOUT_TEMPLATES: WorkoutTemplate[] = [
     name: 'jump basics',
     summary: 'a first jump session with no equipment: hold the landings, then a few light hops. both feet the whole way.',
     about:
-      "warm up for 5 minutes first. the goal is the top of each range; the bottom is plenty the first time. rest the full time, and end a set when a jump gets lower or a landing gets loud. take two or three days off jumping afterwards.",
+      "warm up for 5 minutes first. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when a jump gets lower or a landing gets loud. take two or three days off jumping afterwards.",
     level: 'beginner',
     equipment: ['bodyweight'],
     exercises: [
@@ -217,7 +217,7 @@ export const WORKOUT_TEMPLATES: WorkoutTemplate[] = [
     name: 'box jumps',
     summary: 'drops, depth jumps and jumps onto a low, sturdy box, a few at a time. for people used to jumping.',
     about:
-      "warm up for 5 to 10 minutes first. a low box is enough: the effort goes into the jump, not the box. step down every time. rest the full time, and end a set when a jump gets lower or a landing gets loud. take two or three days off jumping and heavy leg work afterwards.",
+      "warm up for 5 to 10 minutes first. a low box is enough: the effort goes into the jump, not the box. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. step down every time. rest the full time, and end a set when a jump gets lower or a landing gets loud. take two or three days off jumping and heavy leg work afterwards.",
     level: 'intermediate',
     equipment: ['bodyweight', 'other'],
     exercises: [
@@ -234,7 +234,7 @@ export const WORKOUT_TEMPLATES: WorkoutTemplate[] = [
     name: 'side to side',
     summary: 'sideways bounds and single-leg landings, no equipment. for people who already land well on two feet.',
     about:
-      "warm up for 5 to 10 minutes first, on a floor that doesn't slip. keep the knee over the toes when you land on one leg. rest the full time, and end a set when you lose distance or balance. take two or three days off jumping afterwards.",
+      "warm up for 5 to 10 minutes first, on a floor that doesn't slip. keep the knee over the toes when you land on one leg. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when you lose distance or balance. take two or three days off jumping afterwards.",
     level: 'intermediate',
     equipment: ['bodyweight'],
     exercises: [
@@ -250,7 +250,7 @@ export const WORKOUT_TEMPLATES: WorkoutTemplate[] = [
     name: 'throw and push',
     summary: 'plyo push-ups, then throws and slams with a medicine ball. needs a solid wall and some room.',
     about:
-      "warm up your shoulders and chest for 5 minutes first. pick a ball light enough to throw fast: if it's slow, it's too heavy. no partner needed. slam a ball that doesn't bounce much. rest the full time, and end a set when the throws slow down. take two or three days before the next hard upper body session.",
+      "warm up your shoulders and chest for 5 minutes first. pick a ball light enough to throw fast: if it's slow, it's too heavy. no partner needed. slam a ball that doesn't bounce much. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time, and end a set when the throws slow down. take two or three days before the next hard upper body session.",
     level: 'intermediate',
     equipment: ['bodyweight', 'other'],
     exercises: [
@@ -266,7 +266,7 @@ export const WORKOUT_TEMPLATES: WorkoutTemplate[] = [
     name: 'light hops',
     summary: 'low, quick hops on both feet: short, easy and no equipment.',
     about:
-      "march on the spot for a few minutes first. stay low and springy: quick feet, not high jumps. rest the full time; you should never be out of breath. it's easy on purpose, but still leave two days before a hard jump session.",
+      "march on the spot for a few minutes first. stay low and springy: quick feet, not high jumps. start at the bottom of each range: the goal is the top of the range, so coming in under it is fine. rest the full time; you should never be out of breath. it's easy on purpose, but still leave two days before a hard jump session.",
     level: 'beginner',
     equipment: ['bodyweight'],
     exercises: [
