@@ -5,7 +5,7 @@ import XCTest
 final class ExerciseGuideTests: XCTestCase {
     func testEveryBuiltInHasOfflineInstructionsAndCanonicalSearch() throws {
         let entries = ExerciseLibrary.builtIn.entries
-        XCTAssertEqual(entries.count, 850)
+        XCTAssertEqual(entries.count, 807)
         for entry in entries {
             let guide = try XCTUnwrap(ExerciseGuide.find(entry.name), entry.name)
             XCTAssertEqual(guide.entry, entry)

@@ -1512,7 +1512,7 @@
               "restSeconds": 60
             },
             {
-              "name": "single-arm dumbbell row",
+              "name": "dumbbell row",
               "metric": "weight_reps",
               "repRange": "8-12",
               "defaultSets": 3,

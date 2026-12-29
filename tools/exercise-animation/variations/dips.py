@@ -90,7 +90,6 @@ def parallel(rig, t, *, mode):
     return f
 
 
-add("chest dips", parallel, mode="chest", az=55, el=12)
 add("tricep dip", parallel, mode="upright", az=129, el=11)
 add("triceps dip hold on dip bars", parallel, mode="hold", az=60, el=11, frames=93, until=0.61)
 add("machine assisted dips", parallel, mode="assist", az=49, el=12)

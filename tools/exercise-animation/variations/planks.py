@@ -168,18 +168,12 @@ def low(rig, t, *, straps=False):
     return f
 
 
-def pull_apart(rig, t):
-    return seated(rig, curve([(0, 0), (0.31, 0.408), (0.49, 0.51), (1, 1)], t))
-
-
 add("high plank", high, loop=False, az=62, el=16)
 add("single-arm plank", high, single=True, loop=False, side=1, az=111, el=27)
 add("plank jack", jack, frames=25, az=130, el=31)
 add("plank knee tuck", alternating, az=65, el=14, frames=90)
 add("twisted mountain climbers", alternating, twist=True, az=39, el=15, frames=44)
 add("pilates leg pull front", alternating, pilates=True, az=118, el=16, frames=92)
-add("plank row", back_row, az=131, el=24, frames=105)
 add("renegade row", back_row, hip=True, az=119, el=21, frames=110)
 add("bench decline plank hold", low, loop=False, az=64, el=16)
 add("trx plank", low, straps=True, loop=False, az=72, el=14)
-add("leg pull apart", pull_apart, az=26, el=31, frames=76)

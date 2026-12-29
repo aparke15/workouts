@@ -61,12 +61,12 @@ Left out of the list because the catalog has them, sometimes under another name:
 | plyo push-up, clap push-up | plyo push-up, clap push-ups |
 | overhead slam, dead ball slam | medicine ball slam |
 | rotational throw, scoop toss | medicine ball side throw |
-| sit-up and throw, wall ball | situp and throw, wall ball |
+| sit-up and throw, wall ball | sit-up and throw, wall ball |
 | jump rope, burpee, burpee broad jump, mountain climber | the same |
 
 Of these, the jumps and throws are marked with an intensity by hand: in `FIXES` in
 `scripts/import-exercises.ts`, and jump squats in `library.ts`. Those are our judgement. Jump rope,
-jumping jacks, burpees, burpee broad jump, mountain climber, wall ball and situp and throw aren't
+jumping jacks, burpees, burpee broad jump, mountain climber, wall ball and sit-up and throw aren't
 marked: they're done as conditioning or as an ab exercise.
 
 Left out for other reasons: isometric chest squeezes, kneeling arm drill, sprint-start technique and

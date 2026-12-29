@@ -182,15 +182,12 @@ def ropes(rig, t, *, slam=False):
     return f
 
 
-add("treadmill running", machine, module=treadmill, frames=16, az=58, el=13)
-add("elliptical trainer", machine, module=elliptical, frames=30, az=53, el=14)
 add("incline treadmill walk", uphill, frames=29, az=63, el=12)
 add("air bike", air_bike, frames=22, az=53, el=14)
 add("knee drive", machine, module=high_knees, frames=28, az=53, el=14)
 add("weighted jumping jacks", jacks, weighted=True, frames=29, az=31, el=12)
 add("seal jacks", jacks, frames=25, az=36, el=18)
 add("butt kickers", flick, frames=21, az=66, el=13)
-add("heel flicks", flick, frames=19, az=115, el=13)
 add("skierg", ski, frames=41, az=122, el=14)
 add("battle ropes", ropes, frames=24, az=43, el=21)
 add("battle rope double slam", ropes, slam=True, frames=38, az=49, el=15)

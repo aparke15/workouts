@@ -569,7 +569,7 @@ for (const [index, group] of groups.entries()) {
           }
         }
         const inspect = sheet.getByRole('button', { name: 'muscle view' });
-        if (['jumping jacks', 'weighted jumping jacks', 'high knees', 'treadmill', 'stationary bike', 'elliptical'].includes(exercise)) {
+        if (['jumping jacks', 'weighted jumping jacks', 'high knees', 'stationary bike'].includes(exercise)) {
           await expect(inspect).toHaveCount(0);
         } else {
           const position = await slider.inputValue();
@@ -584,7 +584,7 @@ for (const [index, group] of groups.entries()) {
             expect(Math.min(left, right), exercise + ' front and rear targets in profile').toBeGreaterThan(50);
           }
           const paired = sheet.getByRole('button', { name: 'front and back', exact: true });
-          if (['bird-dog', 'seated spinal twist', 'kettlebell turkish get ups'].includes(exercise)) {
+          if (['bird-dog', 'seated spinal twist', 'kettlebell turkish get-up'].includes(exercise)) {
             await expect(paired).toHaveAttribute('aria-pressed', 'true');
             expect(Math.min(left, right), exercise + ' highlights on both figures').toBeGreaterThan(250);
             const { ink, contacts, halfMargin } = await sampleCanvas(canvas, true);

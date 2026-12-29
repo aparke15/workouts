@@ -1,7 +1,7 @@
 name: test
 
 # The whole suite (typecheck, unit tests, e2e) on every pull request into main. Only the 3D demo sweep
-# goes by path: it is about 35 runner-minutes for 850 demos, and nothing outside its inputs can change
+# goes by path: it is about 35 runner-minutes for 807 demos, and nothing outside its inputs can change
 # how they render. Other pull requests run its first group (ten demos). A manual run always sweeps all.
 on:
   pull_request:

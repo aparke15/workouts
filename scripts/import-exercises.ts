@@ -53,6 +53,8 @@ type Intensity = (typeof INTENSITIES)[number];
 
 export interface ExerciseRow {
   name: string;
+  /** Other names for the same exercise, including one it had before a rename. */
+  aliases?: string[];
   metric: Metric;
   /** Main ones first. */
   muscles: string[];
@@ -237,9 +239,53 @@ const COLUMNS = {
 
 // ---------- per-file fixes ----------
 
-/** Fixes for particular files (by output name): rows to leave out, and muscles/equipment to use instead. */
-const FIXES: Record<string, { skip?: string[]; fix?: Record<string, { muscles?: string[]; mains?: number; equipment?: string[]; metric?: Metric; stretch?: boolean; plyometric?: Intensity }> }> = {
+/**
+ * Fixes for particular files (by output name): rows to leave out, and what to use instead for others, by the name in the list.
+ * A row that's the same exercise as another entry is left out and its name becomes an alias of that entry (here, or in
+ * library.ts for a hand-written one), so sets logged under it stay on that entry's chart. A new `name` keeps the old one as an alias.
+ */
+const FIXES: Record<string, { skip?: string[]; fix?: Record<string, { name?: string; aliases?: string[]; muscles?: string[]; mains?: number; equipment?: string[]; metric?: Metric; stretch?: boolean; plyometric?: Intensity }> }> = {
   exercises: {
+    skip: [
+      // the same as an entry under another name
+      'bent-over barbell row', // barbell row
+      'single-arm dumbbell row', // dumbbell row
+      'dumbbell bench pull', // chest-supported dumbbell row
+      'seated dumbbell shoulder press', // dumbbell shoulder press
+      'seated smith machine shoulder press', // smith machine shoulder press
+      'bodyweight overhead press', // pike push ups
+      'straight-bar cable front raise', // cable front raise
+      'kettlebell halo', // halo
+      'single dumbbell svend press', // dumbbell svend press
+      'dumbbell tricep extension', // overhead tricep extension
+      'seated dumbbell tricep extension', // overhead tricep extension
+      'barbell preacher curl', // preacher curl
+      'bilateral dumbbell wrist curl', // dumbbell wrist curl
+      'double dumbbell kickstand deadlift', // dumbbell kickstand deadlift
+      'one-arm single-leg kettlebell romanian deadlift', // kettlebell single leg deadlift
+      'jackknife sit-up', // v ups
+      'v-sit', // boat pose
+      'elliptical trainer', // elliptical
+      'treadmill running', // treadmill
+      'heel flicks', // butt kickers
+      'chest dips', // dip
+      'ez-bar lying triceps extension', // skull crusher
+      'v-bar tricep pushdown', // tricep pushdown
+      'v-bar lat pulldown', // close grip lat pulldown
+      'ez-bar bench press', // close-grip ez-bar bench press
+      'kettlebell squat', // goblet squat
+      'plate-loaded seated dip machine', // seated dip machine
+      'rings inverted row', // ring row
+      'bent-arm ez-bar pullover', // ez bar pullover
+      'floor kettlebell pullover', // kettlebell pullover
+      'one arm dumbbell preacher curl', // dumbbell preacher curl
+      'double kettlebell bicep curl', // kettlebell curl
+      'one-arm single-leg dumbbell romanian deadlift', // single leg romanian deadlift
+      'kettlebell offset reverse lunge and press', // kettlebell lunge press
+      'double dumbbell overhead carry', // dumbbell overhead carry
+      'double kettlebell overhead carry', // kettlebell overhead carry
+      'hanging pike', // toes to bar
+    ],
     fix: {
       // Listed with the chest and the front of the shoulder, but it's a straight-arm pull.
       'front lever': { muscles: ['lats', 'abs', 'rear delts', 'upper back', 'lower back', 'biceps'] },
@@ -250,6 +296,38 @@ const FIXES: Record<string, { skip?: string[]; fix?: Record<string, { muscles?: 
       'medicine ball slam': { plyometric: 'low' },
       'plyo lunge': { plyometric: 'medium' },
       'plyo push-up': { plyometric: 'medium' },
+      'kettlebell turkish get ups': { name: 'kettlebell turkish get-up' },
+      // Names of the rows left out above or in the other list.
+      'banded seated hip abduction': { aliases: ['leg pull apart'], muscles: ['glutes', 'abductors'] },
+      'boat pose': { aliases: ['v-sit'] },
+      'cable front raise': { aliases: ['straight-bar cable front raise'] },
+      'chest-supported dumbbell row': { aliases: ['dumbbell bench pull'] },
+      'close grip lat pulldown': { aliases: ['v-bar lat pulldown'] },
+      'close-grip ez-bar bench press': { aliases: ['ez-bar bench press'] },
+      'dumbbell kickstand deadlift': { aliases: ['double dumbbell kickstand deadlift'] },
+      'dumbbell overhead carry': { aliases: ['double dumbbell overhead carry'] },
+      'dumbbell preacher curl': { aliases: ['one arm dumbbell preacher curl'] },
+      'dumbbell side bend': { aliases: ['standing oblique crunch'] },
+      'dumbbell svend press': { aliases: ['single dumbbell svend press'] },
+      'dumbbell tricep kickback': { aliases: ['tricep kick-back'] },
+      'dumbbell wrist curl': { aliases: ['bilateral dumbbell wrist curl'] },
+      'ez bar pullover': { aliases: ['bent-arm ez-bar pullover'] },
+      'kettlebell curl': { aliases: ['double kettlebell bicep curl'] },
+      'kettlebell lunge press': { aliases: ['kettlebell offset reverse lunge and press'] },
+      'kettlebell overhead carry': { aliases: ['double kettlebell overhead carry'] },
+      'kettlebell pullover': { aliases: ['floor kettlebell pullover'] },
+      'kettlebell single leg deadlift': { aliases: ['one-arm single-leg kettlebell romanian deadlift'] },
+      'lying leg raise': { aliases: ['leg raise'] },
+      'pike push ups': { aliases: ['bodyweight overhead press'] },
+      'pistol squat': { aliases: ['single leg squat'] },
+      'preacher curl': { aliases: ['barbell preacher curl'] },
+      'renegade row': { aliases: ['plank row'] },
+      'ring row': { aliases: ['rings inverted row'] },
+      'seated dip machine': { aliases: ['plate-loaded seated dip machine'] },
+      'single leg romanian deadlift': { aliases: ['one-arm single-leg dumbbell romanian deadlift'] },
+      'smith machine shoulder press': { aliases: ['seated smith machine shoulder press'] },
+      'toes to bar': { aliases: ['hanging pike'] },
+      'v ups': { aliases: ['jackknife sit-up'] },
     },
   },
   'grid-view': {
@@ -271,17 +349,24 @@ const FIXES: Record<string, { skip?: string[]; fix?: Record<string, { muscles?: 
       'single leg hip bridge', // single leg glute bridge
       'lateral band walk', // banded lateral walk
       'tricep overhead press', // overhead tricep extension
+      'plank row', // renegade row
+      'tricep kick-back', // dumbbell tricep kickback
+      'single leg squat', // pistol squat
+      'leg pull apart', // banded seated hip abduction
+      'standing oblique crunch', // dumbbell side bend
+      'leg raise', // lying leg raise
     ],
     fix: {
       'chest press': { muscles: ['chest', 'triceps', 'front delts'], equipment: ['dumbbell', 'machine'] },
       'shoulder press': { muscles: ['front delts', 'side delts', 'triceps', 'traps'], mains: 2 },
-      'pushup walk': { muscles: ['chest', 'triceps', 'front delts', 'abs'], equipment: ['bodyweight'] },
+      'butt kickers': { aliases: ['heel flicks'] },
+      'curtsey lunges': { name: 'curtsy lunge' },
+      'straightup situp': { name: 'straight-arm sit-up' },
+      'pushup walk': { name: 'push-up walk', muscles: ['chest', 'triceps', 'front delts', 'abs'], equipment: ['bodyweight'] },
       'plank jack': { muscles: ['cardio', 'abs'], equipment: ['bodyweight'] },
-      'plank row': { muscles: ['upper back', 'lats', 'abs'], equipment: ['dumbbell'] },
-      'military plank': { muscles: ['abs', 'front delts', 'triceps', 'cardio'], equipment: ['bodyweight'] },
+      'military plank': { name: 'plank up-down', muscles: ['abs', 'front delts', 'triceps', 'cardio'], equipment: ['bodyweight'] },
       'burpee broad jump': { muscles: ['cardio', 'quads', 'glutes', 'chest'], equipment: ['bodyweight'] },
-      'leg pull apart': { muscles: ['abductors', 'glutes'], equipment: ['band'] },
-      halo: { muscles: ['shoulders', 'upper back', 'abs'], equipment: ['kettlebell', 'dumbbell'] },
+      halo: { aliases: ['kettlebell halo'], muscles: ['shoulders', 'upper back', 'abs'], equipment: ['kettlebell', 'dumbbell'] },
       'deficit squat': { muscles: ['quads', 'glutes', 'adductors'], equipment: ['barbell', 'dumbbell'] },
       'donkey kick': { muscles: ['glutes', 'hamstrings'], equipment: ['bodyweight', 'band'] },
       'single arm clean and press': { muscles: ['front delts', 'glutes', 'hamstrings', 'triceps'], equipment: ['kettlebell', 'dumbbell'] },
@@ -290,7 +375,7 @@ const FIXES: Record<string, { skip?: string[]; fix?: Record<string, { muscles?: 
       'broad jump': { plyometric: 'low' },
       'jump lunges': { plyometric: 'medium' },
       skaters: { plyometric: 'low' },
-      'situp and throw': { muscles: ['abs'], equipment: ['other'] },
+      'situp and throw': { name: 'sit-up and throw', muscles: ['abs'], equipment: ['other'] },
       'squat jumps 180': { muscles: ['cardio', 'quads', 'glutes'], plyometric: 'medium' },
       'compass jump': { muscles: ['cardio', 'quads', 'glutes'], plyometric: 'low' },
       'star jump': { muscles: ['cardio', 'quads', 'glutes', 'shoulders'], plyometric: 'low' },
@@ -406,6 +491,9 @@ export function convert(text: string, source: string, fixesFor = ''): { file: Ex
   const seen = new Set<string>();
   for (const r of rows) {
     const name = cleanName(cell(r, at.name) ?? '');
+    const fix = fixes.fix?.[name];
+    const called = fix?.name ?? name;
+    const aliases = [...(called === name ? [] : [name]), ...(fix?.aliases ?? [])];
     if (fixes.skip?.includes(name)) {
       report.skipped.push({ name, why: 'left out (FIXES)' });
       continue;
@@ -414,7 +502,7 @@ export function convert(text: string, source: string, fixesFor = ''): { file: Ex
       report.skipped.push({ name, why: 'name the app would refuse' });
       continue;
     }
-    if (seen.has(name)) {
+    if (seen.has(called)) {
       report.skipped.push({ name, why: 'listed twice' });
       continue;
     }
@@ -452,7 +540,6 @@ export function convert(text: string, source: string, fixesFor = ''): { file: Ex
 
     let plyometric = INTENSITIES.find((i) => i === cell(r, at.intensity)?.trim().toLowerCase());
 
-    const fix = fixes.fix?.[name];
     if (fix) {
       if (fix.muscles) {
         muscles = fix.muscles;
@@ -470,8 +557,8 @@ export function convert(text: string, source: string, fixesFor = ''): { file: Ex
       report.skipped.push({ name, why: 'no muscles we know' });
       continue;
     }
-    seen.add(name);
-    out.push({ name, metric, muscles, ...(mains > 1 ? { mains } : {}), equipment, ...(stretch ? { stretch: true } : {}), ...(plyometric ? { plyometric } : {}) });
+    seen.add(called);
+    out.push({ name: called, ...(aliases.length ? { aliases } : {}), metric, muscles, ...(mains > 1 ? { mains } : {}), equipment, ...(stretch ? { stretch: true } : {}), ...(plyometric ? { plyometric } : {}) });
   }
   out.sort((a, b) => a.name.localeCompare(b.name));
   report.kept = out.length;
