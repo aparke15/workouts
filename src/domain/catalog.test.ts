@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as script from '../../scripts/import-exercises';
 import { SOURCES, importedEntries, looseKey, type ExerciseFile } from './catalog';
-import { EQUIPMENT, MUSCLES, isValidLibraryName, type LibraryEntry } from './library';
+import { BUILT_IN, EQUIPMENT, MUSCLES, isValidLibraryName, type LibraryEntry } from './library';
 
 const dir = new URL('../data/exercises/', import.meta.url);
 const files = readdirSync(dir).filter((f) => f.endsWith('.json'));
@@ -38,6 +38,15 @@ describe('converted exercise lists', () => {
   it('the converter uses the same muscle and equipment lists as the app', () => {
     expect(script.MUSCLES).toEqual([...MUSCLES]);
     expect(script.EQUIPMENT).toEqual([...EQUIPMENT]);
+  });
+
+  it('the plyometrics list is what its CSV converts to, and every entry reaches the library', () => {
+    const csv = readFileSync(new URL('../../docs/plyometrics/plyometrics.csv', import.meta.url), 'utf8');
+    const { file, report } = script.convert(csv, 'plyometrics.csv', 'plyometrics');
+    expect(readFileSync(new URL('plyometrics.json', dir), 'utf8')).toBe(script.serialize(file));
+    expect([report.skipped, report.unknownMuscles.size, report.unknownEquipment.size]).toEqual([[], 0, 0]);
+    const names = new Set(BUILT_IN.map((x) => x.name));
+    expect(file.exercises.filter((x) => !names.has(x.name))).toEqual([]);
   });
 
   it('every source the app uses is a converted file', () => {

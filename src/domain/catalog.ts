@@ -1,5 +1,6 @@
 import exercisesCsv from '../data/exercises/exercises.json';
 import gridView from '../data/exercises/grid-view.json';
+import plyometrics from '../data/exercises/plyometrics.json';
 import type { LibraryEntry } from './library';
 
 /*
@@ -16,7 +17,7 @@ export interface ExerciseFile {
 }
 
 /** In priority order. */
-export const SOURCES = [exercisesCsv, gridView] as ExerciseFile[];
+export const SOURCES = [exercisesCsv, gridView, plyometrics] as ExerciseFile[];
 
 /**
  * A loose key for spotting the same exercise under slightly different names: no case, spacing,
