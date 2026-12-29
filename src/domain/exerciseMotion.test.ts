@@ -64,7 +64,7 @@ const REPEATED = [
   'half-kneeling hip flexor rock', 'low lunge to half split', "world's greatest stretch", 'thread the needle flow',
   'downward dog pedal', 'downward dog to low lunge', '90/90 switch', 'pilates spine stretch forward',
   'pilates spine twist', 'pilates saw', 'bodyweight squats', 'dumbbell thrusters', 'jump squats', 'crunches',
-  'russian twists', 'high-plank shoulder taps',
+  'russian twists', 'high-plank shoulder taps', 'fast skip', 'carioca', 'wall sprint drill',
 ];
 
 test('timed exercises repeat only when the movement itself repeats', () => {
@@ -149,6 +149,21 @@ const EXPLOSIVE = new Set([
   'double kettlebell dead split snatch', 'single arm clean and press', 'double kettlebell clean and press', 'bounds',
   'jump squats', 'kettlebell swing clean', 'double kettlebell dead clean', 'box jump', 'jump rope',
   'double kettlebell swing snatch', 'burpee broad jump', 'broad jump',
+  // Plyometrics, where the feet or hands strike and leave the floor within a sample or two.
+  'alternating box push-off', 'backward skip', 'box jump to leap', 'box skip', 'cone hops', 'depth drop',
+  'depth jump', 'depth jump to box', 'depth jump to lateral sprint', 'depth jump with half turn',
+  'diagonal bound', 'double-leg butt kick jump', 'drop jump', 'dumbbell box push-off',
+  'dumbbell split squat jump', 'dumbbell squat jump', 'fast skip', 'front-to-back line hop', 'heavy bag thrust',
+  'hurdle hops', 'lateral bound and stick', 'lateral box jump', 'lateral box push-off', 'lateral cone hops',
+  'lateral skip', 'medicine ball backward overhead throw', 'medicine ball chest pass to sprint',
+  'medicine ball overhead throw', 'medicine ball plyo push-up', 'medicine ball three-point chest pass',
+  'pike jump', 'pogo jump', 'power skip for distance', 'power skip for height', 'rebound box jump',
+  'repeated vertical jumps', 'seated box jump', 'side hop to sprint', 'side-to-side box push-off',
+  'single-leg box push-off', 'single-leg butt kick jump', 'single-leg cone hops', 'single-leg hop',
+  'single-leg hop and stick', 'single-leg jump and reach', 'single-leg lateral hop',
+  'single-leg lateral hurdle hops', 'single-leg lateral line hop', 'single-leg pogo jump',
+  'single-leg stair hops', 'single-leg tuck jump', 'squat box jump', 'stair jumps', 'trap bar jump',
+  'wall sprint drill', 'zigzag hurdle hops',
 ]);
 
 test('joints move continuously through every demo', () => {
