@@ -19,6 +19,7 @@ import hips_props
 import leg_machines_props
 import presses_props
 import pulls_props
+import plyo_props
 import cables_props
 import conditioning_props
 import rig
@@ -88,7 +89,8 @@ AZIMUTHS = {
 PROPS = ({"dumbbell": lambda: equipment.free_weight("dumbbell", web=True),
           "barbell": lambda: equipment.free_weight("barbell", web=True)}
          | equipment.PROPS | hips_props.PROPS | leg_machines_props.PROPS
-         | presses_props.PROPS | {"pull-up-bar": pulls_props.pull_up_bar} | cables_props.PROPS)
+         | presses_props.PROPS | {"pull-up-bar": pulls_props.pull_up_bar} | cables_props.PROPS
+         | plyo_props.PROPS)
 
 
 def encode(value):

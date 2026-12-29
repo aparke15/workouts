@@ -106,6 +106,10 @@
       "file": "rope-grip.6573fe518036ff5f.glb",
       "bytes": 3852
     },
+    "cone": {
+      "file": "cone.8440c9a1b9d0658f.glb",
+      "bytes": 2280
+    },
     "skipping-rope": {
       "file": "skipping-rope.81cf0f913c7e014b.glb",
       "bytes": 5500
@@ -4761,6 +4765,228 @@
       "props": [],
       "track": "supported-shoulderstand.1d399131dd326664.track",
       "trackBytes": 7668
+    },
+    "pogo jump": {
+      "props": [],
+      "track": "pogo-jump.1bb7b8a86a3f9e23.track",
+      "trackBytes": 3851
+    },
+    "single-leg pogo jump": {
+      "props": [],
+      "track": "single-leg-pogo-jump.e41395fbb24261e5.track",
+      "trackBytes": 3404
+    },
+    "vertical jump": {
+      "props": [],
+      "track": "vertical-jump.68f8f94776fca75e.track",
+      "trackBytes": 3712
+    },
+    "vertical jump and stick": {
+      "props": [],
+      "track": "vertical-jump-and-stick.67bed18d0ad5293f.track",
+      "trackBytes": 4463
+    },
+    "repeated vertical jumps": {
+      "props": [],
+      "track": "repeated-vertical-jumps.d295ea35e660603b.track",
+      "trackBytes": 3820
+    },
+    "jump and reach": {
+      "props": [],
+      "track": "jump-and-reach.443543849079c168.track",
+      "trackBytes": 3872
+    },
+    "single-leg jump and reach": {
+      "props": [],
+      "track": "single-leg-jump-and-reach.a3f4e4cee36c81d3.track",
+      "trackBytes": 3566
+    },
+    "single-leg tuck jump": {
+      "props": [],
+      "track": "single-leg-tuck-jump.1a528270c810d382.track",
+      "trackBytes": 3384
+    },
+    "pike jump": {
+      "props": [],
+      "track": "pike-jump.b2224226ab88aed0.track",
+      "trackBytes": 3734
+    },
+    "split squat jump": {
+      "props": [],
+      "track": "split-squat-jump.3561413c45a57f66.track",
+      "trackBytes": 4839
+    },
+    "double-leg butt kick jump": {
+      "props": [],
+      "track": "double-leg-butt-kick-jump.8c210a9e257d9bcc.track",
+      "trackBytes": 3747
+    },
+    "single-leg butt kick jump": {
+      "props": [],
+      "track": "single-leg-butt-kick-jump.1e33e50b45b32d6c.track",
+      "trackBytes": 3926
+    },
+    "frog hops": {
+      "props": [],
+      "track": "frog-hops.bec903b178a4f8c8.track",
+      "trackBytes": 6955,
+      "preview": 0.192
+    },
+    "pop squat": {
+      "props": [],
+      "track": "pop-squat.c9295f13b18945da.track",
+      "trackBytes": 5607
+    },
+    "quarter-turn jump": {
+      "props": [],
+      "track": "quarter-turn-jump.694948a7b6b94c50.track",
+      "trackBytes": 6223
+    },
+    "backward and forward jump": {
+      "props": [],
+      "track": "backward-and-forward-jump.8ab4d6600ccee859.track",
+      "trackBytes": 5818
+    },
+    "front-to-back line hop": {
+      "props": [],
+      "track": "front-to-back-line-hop.48fd4c5d5e7e9d03.track",
+      "trackBytes": 2709
+    },
+    "lateral line hop": {
+      "props": [],
+      "track": "lateral-line-hop.901cd568e639ce50.track",
+      "trackBytes": 5339
+    },
+    "single-leg front-to-back line hop": {
+      "props": [],
+      "track": "single-leg-front-to-back-line-hop.36a3955f4817f6a5.track",
+      "trackBytes": 2533
+    },
+    "single-leg lateral line hop": {
+      "props": [],
+      "track": "single-leg-lateral-line-hop.27852a48a8c22472.track",
+      "trackBytes": 4195
+    },
+    "broad jump and stick": {
+      "props": [],
+      "track": "broad-jump-and-stick.115aef0c3bb55086.track",
+      "trackBytes": 3739
+    },
+    "repeated broad jumps": {
+      "props": [],
+      "track": "repeated-broad-jumps.e2abc1c1662bda91.track",
+      "trackBytes": 7762,
+      "preview": 0.221
+    },
+    "lateral broad jump": {
+      "props": [],
+      "track": "lateral-broad-jump.5cbf8b86cc7ceb1f.track",
+      "trackBytes": 6309
+    },
+    "single-leg hop": {
+      "props": [],
+      "track": "single-leg-hop.7dba844eec4a2156.track",
+      "trackBytes": 8490,
+      "preview": 0.232
+    },
+    "single-leg hop and stick": {
+      "props": [],
+      "track": "single-leg-hop-and-stick.880bdd73b1b1ea0b.track",
+      "trackBytes": 4443
+    },
+    "single-leg lateral hop": {
+      "props": [
+        "cone"
+      ],
+      "track": "single-leg-lateral-hop.55984a77e13bff0e.track",
+      "trackBytes": 6150
+    },
+    "dumbbell squat jump": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-squat-jump.68a2cbbaee8454be.track",
+      "trackBytes": 3408
+    },
+    "barbell squat jump": {
+      "props": [
+        "barbell"
+      ],
+      "track": "barbell-squat-jump.2d1202e024e39619.track",
+      "trackBytes": 2927
+    },
+    "trap bar jump": {
+      "props": [],
+      "track": "trap-bar-jump.190d1bea40147b0c.track",
+      "trackBytes": 7722
+    },
+    "dumbbell split squat jump": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-split-squat-jump.8ccbe4d60bde9056.track",
+      "trackBytes": 4214
+    },
+    "lateral bound": {
+      "props": [],
+      "track": "lateral-bound.544e4ce7ed9a0df1.track",
+      "trackBytes": 5007
+    },
+    "lateral bound and stick": {
+      "props": [],
+      "track": "lateral-bound-and-stick.dbe556cd327f3108.track",
+      "trackBytes": 9046
+    },
+    "diagonal bound": {
+      "props": [],
+      "track": "diagonal-bound.9c350a00229e2a54.track",
+      "trackBytes": 8736,
+      "preview": 0.15
+    },
+    "uphill bound": {
+      "props": [],
+      "track": "uphill-bound.78f4ee6d190fcf00.track",
+      "trackBytes": 8613,
+      "preview": 0.154
+    },
+    "power skip for height": {
+      "props": [],
+      "track": "power-skip-for-height.0704ca95172ce965.track",
+      "trackBytes": 8537,
+      "preview": 0.173
+    },
+    "power skip for distance": {
+      "props": [],
+      "track": "power-skip-for-distance.4023fd49c681ccf5.track",
+      "trackBytes": 8235,
+      "preview": 0.174
+    },
+    "lateral skip": {
+      "props": [],
+      "track": "lateral-skip.ccc7c58bbf1a689e.track",
+      "trackBytes": 9293,
+      "preview": 0.152
+    },
+    "backward skip": {
+      "props": [],
+      "track": "backward-skip.c21ab54ee4c4c62b.track",
+      "trackBytes": 9338,
+      "preview": 0.123
+    },
+    "fast skip": {
+      "props": [],
+      "track": "fast-skip.1bd2d035e7bbbb20.track",
+      "trackBytes": 3471
+    },
+    "carioca": {
+      "props": [],
+      "track": "carioca.cbd0b962734dd8a2.track",
+      "trackBytes": 6172
+    },
+    "wall sprint drill": {
+      "props": [],
+      "track": "wall-sprint-drill.408dd3b2b86d128f.track",
+      "trackBytes": 3713
     }
   }
 }

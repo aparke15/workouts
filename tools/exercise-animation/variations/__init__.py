@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[3]
 SOURCES = ROOT / "src/data/exercises"
 GUIDES = json.loads((ROOT / "src/data/howtos/howtos.json").read_text("utf-8"))["howtos"]
 # Imported sources in reverse precedence (see src/domain/catalog.ts).
-ENTRIES = {entry["name"]: entry for filename in ("grid-view", "exercises")
+ENTRIES = {entry["name"]: entry for filename in ("plyometrics", "grid-view", "exercises")
            for entry in json.loads((SOURCES / f"{filename}.json").read_text("utf-8"))["exercises"]}
 MOVES = {}
 
@@ -81,4 +81,5 @@ def catalog():
     from . import leg_mobility, balances, forward_folds, warriors, low_lunges, crossed, kneeling
     from . import floor_mobility, pilates_side, prone, dogs, dog_flows, hip_switch, seated_hips
     from . import seated_folds, band_stretches, supine_stretches, wall_rest, overhead_rolls
+    from . import plyo_jumps, plyo_bounds
     return MOVES
