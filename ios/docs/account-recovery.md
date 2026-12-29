@@ -220,6 +220,27 @@ swift test --package-path ios/WorkoutKit --filter 'GoalReview|testRestoredGoal'
 ios/scripts/verify.sh -only-testing:WorkoutGuyUITests/AccountSyncTests
 ```
 
+### Ordinary sync in the isolated goal draft
+
+In the [version 2 rehearsal](../../src/sync/goal-draft/README.md), an
+already synced iPhone can meet a different manual goal on upload or
+download. If either decision time is missing or the times tie, Account
+offers **Review goals**. The sheet shows both values or an explicit
+return to automatic progression. Nothing starts selected. Closing the
+sheet or restarting leaves the comparison available on the next sync.
+
+Only an owner can publish a new choice. A client can accept the current
+trainer goal on this iPhone or cancel. Changed units, set counts or
+incompatible exercises block the choice. A changed goal or review context
+requires a fresh comparison. The phone rechecks the stored version and
+account before sending and again before accepting the reply. A lost
+reply can be recovered without writing the same choice twice.
+
+An incompatible service pauses the draft with the unsent edit still on
+the phone. This path requires the synthetic Debug environment or the
+[isolated Supabase test](isolated-supabase.md#manual-goal-conflicts).
+The ordinary app still uses its existing sync protocol.
+
 ### Keeping both copies
 
 During a blocked first sync, an owner who can publish the whole program
@@ -228,6 +249,13 @@ flow in #223. If a day or exercise moved between programs, the review
 includes each affected program, following chains of moves. A new local
 write, an incoming change, a different destination, reopening the database
 or a change to the previewed date requires a fresh comparison.
+
+**Keep both copies and sync** opens a confirmation on web and iPhone.
+Cancel returns to the same review without creating or sending anything.
+On iPhone, swiping the confirmation sheet closed also cancels.
+**Create Copies and Sync** approves only the preview that opened the
+sheet. A changed review cancels the request. This extra step protects
+against an accidental press while scrolling through the names.
 
 [KeepBothCopies.swift](../WorkoutKit/Sources/WorkoutStore/KeepBothCopies.swift)
 copies the device history under new IDs, checks for existing and staged

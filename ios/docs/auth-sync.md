@@ -182,7 +182,8 @@ operation (S4).
     drops after the load settled, the review is gone and the push waits.
   - If the programs or their histories are incompatible, the owner can
     choose **Keep both copies and sync**. The review names each dated
-    device copy before writing anything. The account keeps its program
+    device copy before writing anything. A separate confirmation is
+    required before sync resumes. The account keeps its program
     and lineup. The iPhone's goals, sets, notes and current workout move
     together into a separate program. Shared training counts once in
     Calendar and Progress. See [copy recovery](account-recovery.md#keeping-both-copies).
@@ -274,8 +275,11 @@ Work needed before opening the gate:
    load (#223). The deployed protocol can still let automatic progression
    replace a manual edit on another device (#109, #111). The
    [compatibility experiment](../../src/sync/goal-draft/README.md) requires
-   updated web, iPhone and service writers. Its separate clock and review
-   protocol run only against synthetic test data.
+   updated web, iPhone and service writers. The [ordinary comparison](account-recovery.md#ordinary-sync-in-the-isolated-goal-draft)
+   and [local Supabase runs](isolated-supabase.md#manual-goal-conflicts)
+   cover version mismatches, ambiguous edits, stale decisions and a lost
+   reply with synthetic data. Published build enforcement and coverage
+   of every writer remain open.
 2. **Leaving and deleting.** Coaching runs through the session, but a
    signed-in person can't leave a trainer or delete a client's space on
    iPhone until the server contract in
@@ -474,6 +478,7 @@ text size and at `UICTContentSizeCategoryAccessibilityM`. Use a fresh
 | CAPTCHA build | Add `-syntheticCaptcha` | `signIn.send` |
 | Choose account type | Sign in as `new@example.invalid` | `onboarding.heading` |
 | Ready, synced | Sign in as `a@example.invalid`, Account tab | `account.syncStatus` |
+| Open Account from the header | Tap the sync status button while signed in | `account.openSync` |
 | Client role | Sign in as `client@example.invalid`, Account tab | `account.space` |
 | Switcher | Sign in as `both@example.invalid`, Workout tab, `workout.space` | `spaces.row.space-both` |
 | Offline relaunch | Sign in, relaunch with `-syntheticServerOffline` | `gate.offline` |

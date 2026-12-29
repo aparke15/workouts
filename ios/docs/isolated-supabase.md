@@ -53,11 +53,63 @@ starts with a new Keychain namespace, reads the saved session on reopen,
 checks refresh rotation and verifies removal. A Keychain error fails the
 test. The signed physical device still needs its own check.
 
+## Manual goal conflicts
+
+Use the same CLI and optional cache as above. With the CLI on PATH,
+run each command from the repository root.
+
+```sh
+pnpm ios:supabase --goals
+SIMULATOR_UDID="<template UDID>" pnpm ios:supabase --goals --simulator
+```
+
+Each command creates its own empty database. The optional scenario
+reads the [web version](../../src/sync/goal-draft/version.ts) and
+[iPhone version](../WorkoutKit/Sources/WorkoutDomain/ManualGoals.swift)
+from this checkout. Both must match the draft protocol before the
+runner can install its private version table and SQL in the scratch
+stack. An iPhone, browser or service reporting a different version
+pauses the draft. The normal run omits this step and exercises the
+unchanged schema.
+
+The [driver](../../scripts/ios-supabase/goal-run.ts) uses synthetic
+addresses, a fresh Chromium profile, the actual Account review sheet on
+web and the iPhone account service. The [browser
+scenario](../../scripts/ios-supabase/goal-scenario.ts) checks these outcomes.
+
+- An older client cannot read or write the space. An unrelated user
+  cannot fetch the comparison. The iPhone retains its queued edit.
+- The browser changes an 80 lb goal to 85 lb during a review. The
+  earlier answer is refused. The owner picks the iPhone's 70 lb goal
+  from the updated comparison. A lost acknowledgement and restart
+  leave the accepted revision unchanged.
+- The iPhone clears the goal while a 95 lb edit without a reliable
+  decision time is pending in the browser. Switching browser accounts
+  exposes no training, preferences or pending comparison to the other
+  account. The original owner can cancel, reload and accept the clear.
+- A third browser profile restores an older, incompatible exercise.
+  Cancelling the **Keep both copies** prompt leaves every server record
+  and revision unchanged. Confirming it preserves the older 60 lb goal,
+  leaves the original decision intact and counts the shared workout once.
+- SQLite, IndexedDB and PostgREST must agree on all nine space tables,
+  the private settings and both cursors. Pending and refused queues must
+  be empty.
+
+On a desktop, `node scripts/ios-supabase/goal-browser.ts` exercises the
+web side with two isolated Chromium sessions and PGlite. It also simulates
+a mismatched release and checks that the version probe is the only data
+request. When one browser changes the goal during the other browser's
+review, confirming the stale selection must leave the records and
+revisions unchanged. The replacement review starts with both choices
+unselected. The native test uses real local Auth and PostgREST responses.
+
 ## Boundaries
 
 - [Stack setup](../../scripts/ios-supabase/stack.ts) makes a temporary CLI
   home and a unique stack, copies [schema.sql](../../supabase/schema.sql)
-  as the sole migration and disables seed files. The CLI uses a separate
+  and disables seed files. Only `--goals` adds a second migration generated
+  from the [isolated draft](../../src/sync/goal-draft/install.ts) in that
+  temporary directory. The CLI uses a separate
   environment. The test reads only loopback API and Mailpit endpoints and a
   public client key from CLI status.
 - [Web peers](../../scripts/ios-supabase/browser.ts) start with fresh browser
@@ -77,6 +129,33 @@ test. The signed physical device still needs its own check.
   and timings.
 
 ## Recorded results
+
+### Isolated goal protocol on December 28, 2026
+
+Gaius ran the full goal scenario at [`ee04664`](https://github.com/aparke15/workouts/commit/ee04664c23f17e4090ea05868fde1d687a22bfe2).
+Each run used its own stack and synthetic accounts. All four completed
+the account switch, reopened the original comparison and agreed on the
+nine space tables, settings and both cursors.
+
+| Client paired with Chromium | Session storage | Result | Elapsed |
+| --- | --- | --- | --- |
+| macOS 27.3 | In memory | Passed | 32.6 s |
+| macOS 27.3, fresh repeat | In memory | Passed | 29.5 s |
+| iPhone 17 simulator, iOS 27.3 | iOS Keychain | Passed | 66.8 s |
+| iPhone 17 simulator, iOS 26.3.1 | iOS Keychain | Passed | 69.9 s |
+
+The [follow-up at `04db255`](https://github.com/aparke15/workouts/commit/04db255fb2d71bb143d9c19fdfe277d33cfe60df)
+added an explicit confirmation before creating copies. All three
+fresh stacks passed, on macOS in 37 seconds, iOS 27.3 in 67 seconds
+and iOS 26.3.1 in 71 seconds. Chromium cancelled the prompt, verified
+that the records and revisions stayed unchanged, then approved one copy.
+The clients agreed on all nine tables and both cursors.
+
+The earlier run at `994d049` covered the same goal conflicts before
+the account switch was added. The standard macOS scenario also passed
+at that revision in 39.4 s, reaching space and account cursors 22 and 11.
+
+### Existing protocol on December 27, 2026
 
 On 2026-12-27, Gaius ran [the scenario](../../scripts/ios-supabase/run.ts)
 using Node 26.15.0, pnpm 10.29.2, Xcode 27.3, Swift 6.4.4, Supabase

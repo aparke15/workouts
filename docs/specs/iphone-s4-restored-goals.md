@@ -8,7 +8,9 @@ Keep training available. Compare explicit manual choices independently of the ge
 
 On the existing protocol the iPhone can now [keep both programs](../../ios/docs/account-recovery.md#keeping-both-copies) when choosing individual goals would mix incompatible histories. Only the owner can confirm that operation during a staged first sync. It does not extend the permissions of a file restore.
 
-The [isolated draft](../../src/sync/goal-draft/README.md) exercises a separate manual timestamp, explicit clears and review under version 2. The test service uses disposable PGlite. No deployed schema, hosted account or live transport participates. Leave live sync disabled while writers, the upgrade policy and recovery on the actual service are outstanding.
+The [isolated draft](../../src/sync/goal-draft/README.md) exercises a separate manual timestamp, explicit clears and version 2 review during both first load and ordinary sync. The browser and iPhone can reopen a comparison after cancellation, decline a stale choice and retry after a lost reply. A trainer's client can accept the current trainer goal locally or cancel. A mismatched protocol preserves unsent edits and prevents space reads and writes.
+
+The tests use disposable PGlite and [local Supabase with Auth, PostgREST and PostgreSQL](../../ios/docs/isolated-supabase.md#manual-goal-conflicts). No deployed schema or hosted account participates. Keep live sync disabled pending writer coverage, rollout controls for published builds and recovery on an isolated hosted service.
 
 ## Web candidate after #144
 
