@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react';
 import { progressionIn } from '../../db/templates';
 import { describeBlock, type IntervalTimer } from '../../domain/intervals';
-import type { Equipment } from '../../domain/library';
 import { SIDE, perSideOf } from '../../domain/perSide';
 import { formatSeconds } from '../../domain/repRange';
-import { groupMoves, type TemplateMove } from '../../domain/templateInfo';
+import { groupMoves, type TemplateEquipment, type TemplateMove } from '../../domain/templateInfo';
 import type { Unit } from '../../domain/types';
 import { cx, fmtProgression } from '../format';
 
@@ -73,7 +72,7 @@ function moveText(x: TemplateMove, unit: Unit, oneOff: boolean): string {
 export interface TemplateContentsProps {
   summary: string;
   about?: string;
-  equipment: Equipment[];
+  equipment: TemplateEquipment[];
   /** A one-off workout is one day with no name of its own. */
   days: { name?: string; notes?: string; exercises?: TemplateMove[] }[];
   unit: Unit;

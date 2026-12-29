@@ -2421,7 +2421,7 @@
       "level": "intermediate",
       "equipment": [
         "bodyweight",
-        "other"
+        "plyo box"
       ],
       "weeks": 6,
       "days": [
@@ -2579,7 +2579,7 @@
         "bench",
         "pull-up bar",
         "bodyweight",
-        "other"
+        "plyo box"
       ],
       "weeks": 8,
       "days": [
@@ -4348,7 +4348,7 @@
       "level": "intermediate",
       "equipment": [
         "bodyweight",
-        "other"
+        "plyo box"
       ],
       "exercises": [
         {
@@ -4514,7 +4514,7 @@
       "level": "intermediate",
       "equipment": [
         "bodyweight",
-        "other"
+        "medicine ball"
       ],
       "exercises": [
         {

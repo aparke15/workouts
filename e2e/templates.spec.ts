@@ -104,6 +104,7 @@ test('a jump program needs no start weights, and its first session shows the jum
   await page.getByRole('button', { name: "what's in jump up and out, 2 days" }).click();
   const sheet = page.getByRole('dialog', { name: 'jump up and out, 2 days' });
   await expect(sheet).toContainText('low, sturdy box');
+  await expect(sheet).toContainText('you need: plyo box');
   await expect(sheet).toContainText('leave two or three days between sessions');
   await expect(sheet.getByRole('region', { name: 'up', exact: true })).toContainText('depth jump3 × 2-3 · rest 3m');
   await expect(sheet.getByRole('region', { name: 'out', exact: true })).toContainText('single-leg hop and stick2 × 3-4 / side · rest 1:30');

@@ -1,10 +1,10 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { isValidTimer } from '../domain/intervals';
-import { BUILT_IN, findInLibrary, groupsOf, historyKey, mainMuscles, type Equipment, type MuscleGroup } from '../domain/library';
+import { BUILT_IN, findInLibrary, groupsOf, historyKey, mainMuscles, type MuscleGroup } from '../domain/library';
 import { perSideOf } from '../domain/perSide';
 import { parseRepRange } from '../domain/repRange';
-import { fitsEquipment, liftsOf } from '../domain/templateInfo';
+import { fitsEquipment, liftsOf, type TemplateEquipment } from '../domain/templateInfo';
 import type { SetPlan } from '../domain/types';
 import { LIMITS, isValidRecord } from '../domain/validate';
 import { db } from './db';
@@ -122,7 +122,7 @@ describe('start weights', () => {
 
 // ---------- what's written in them, programs and one-off workouts alike ----------
 
-const ALL: { id: string; name: string; summary: string; about?: string; equipment: Equipment[]; days: TemplateExercise[][] }[] = [
+const ALL: { id: string; name: string; summary: string; about?: string; equipment: TemplateEquipment[]; days: TemplateExercise[][] }[] = [
   ...BUILTIN_TEMPLATES.map((t) => ({ ...t, days: t.days.map((d) => d.exercises ?? []) })),
   ...WORKOUT_TEMPLATES.map((t) => ({ ...t, days: [t.exercises] })),
 ];
@@ -170,9 +170,11 @@ describe('template content', () => {
         expect(entry?.metric, `${t.id}: ${x.name}`).toBe(x.metric);
         // Jump rope is in the first template's circuit; nobody needs telling.
         if (x.name === 'jump rope') continue;
+        // The library calls a box or a medicine ball "other"; a template names it.
+        const needs = entry!.equipment.map((q) => (q !== 'other' ? q : x.name.startsWith('medicine ball') ? 'medicine ball' : 'plyo box'));
         expect(
-          entry!.equipment.some((q) => q === 'bodyweight' || t.equipment.includes(q)),
-          `${t.id}: ${x.name} needs ${entry!.equipment}`,
+          needs.some((q) => q === 'bodyweight' || t.equipment.includes(q)),
+          `${t.id}: ${x.name} needs ${needs}`,
         ).toBe(true);
       }
     }
