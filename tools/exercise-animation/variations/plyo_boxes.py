@@ -312,8 +312,8 @@ def up_and_over(top=0.32):
 
 
 def skipping():
-    top, gap = 0.26, 0.8
-    spots = [(s * 0.07, -gap * i - 0.1 * (i == 4), top * (i % 2)) for i, s in enumerate((1, -1, 1, -1, 1))]
+    top, gap = 0.26, 0.62
+    spots = [(s * 0.07, -gap * i - 0.24 * (i == 4), top * (i % 2)) for i, s in enumerate((1, -1, 1, -1, 1))]
     a = travel(4, spots, air=0.4, knee=(82, 104), lean=(10, 8, 10), low=0.78,
                trail=((0.25, -18, 62), (0.55, -6, 104), (0.85, 14, 106)))
     for y in (-gap, -3 * gap):
