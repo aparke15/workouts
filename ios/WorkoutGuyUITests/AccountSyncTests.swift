@@ -239,7 +239,10 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(check.isEnabled)
         copy.tap()
         XCTAssertTrue(question.waitForExistence(timeout: 5))
-        question.swipeDown()
+        // Use the full sheet height for the downward swipe from the title.
+        let start = question.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
         XCTAssertTrue(copy.wait(for: \.isHittable, toEqual: true, timeout: 5))
         XCTAssertEqual(name.label, expected)
