@@ -59,6 +59,7 @@ class Plant:
         self.spot, self.yaw = Vector(spot), yaw
         self.on, self.flat, self.off = on, flat, flat
         self.out = out
+        self.spin = 0
 
     def pitch(self, t):
         a, b = self.start, self.end
@@ -72,7 +73,7 @@ class Plant:
 
     def ankle(self, s, pitch):
         front = self.spot + Z * SOLE + rz(self.yaw + s * self.out) @ sole(s)
-        turn = shoe(s, self.yaw, pitch, out=self.out)
+        turn = shoe(s, self.yaw + self.spin, pitch, out=self.out)
         return front - turn @ sole(s), turn
 
 
@@ -106,9 +107,10 @@ class Act:
 
     # Scalar channels. Each is a monotone curve through its own keys.
     def set(self, name, value, at=0):
-        keys = self.tracks.setdefault(name, [])
-        keys.append((self.t + at, value))
-        keys.sort(key=lambda k: k[0])
+        """Key a channel. A second value at the same moment replaces the first."""
+        time = self.t + at
+        keys = [k for k in self.tracks.get(name, []) if abs(k[0] - time) > 1e-6]
+        self.tracks[name] = sorted([*keys, (time, value)])
 
     def value(self, name, t, default=0):
         keys = self.tracks.get(name)
@@ -334,7 +336,9 @@ class Act:
         before = after = None
         for foot in self.plants[s]:
             if foot.start <= t <= foot.end:
-                pitch = foot.pitch(t)
+                # A standing foot may also raise its heel or pivot on the ball.
+                pitch = max(foot.pitch(t), self.value(f"heel{s}", t))
+                foot.spin = self.value(f"spin{s}", t)
                 return (*foot.ankle(s, pitch), foot, pitch)
             if foot.end < t:
                 before = foot
@@ -358,6 +362,14 @@ class Act:
         frame = self.frame(t)
         joint = self.hips(t) + frame @ (X * s * HIP)
         return joint + frame @ rel, shoe(s, self.value("yaw", t) + yaw, pitch, self.value("roll", t), self.out), None, pitch
+
+
+def free_arms(f, act, time, sides=SIDES):
+    turn = rz(act.value("yaw", time))
+    for s in sides:
+        swing, bend, spread = (act.value(f"{k}{s}", time) for k in ("swing", "bend", "spread"))
+        arm(f.pose, s, turn @ ry(act.value("roll", time) * 0.6) @ rx(swing) @ ry(-s * spread),
+            turn @ rx(swing - bend) @ ry(-s * spread * 0.7))
 
 
 def play(rig, t, *, act, upper=None, decor=None, knees=None, splay=None):
@@ -403,14 +415,7 @@ def play(rig, t, *, act, upper=None, decor=None, knees=None, splay=None):
         pole = axis.normalized().cross(side) + side * (s * wide)
         p.leg(s, ankle, pole, turn)
     f = Frame(p)
-    turn = rz(act.value("yaw", time))
-    if upper:
-        upper(f, act, time)
-    else:
-        for s in SIDES:
-            swing, bend, spread = (act.value(f"{k}{s}", time) for k in ("swing", "bend", "spread"))
-            arm(p, s, turn @ ry(act.value("roll", time) * 0.6) @ rx(swing) @ ry(-s * spread),
-                turn @ rx(swing - bend) @ ry(-s * spread * 0.7))
+    (upper or free_arms)(f, act, time)
     for x, y, top, width, length in act.boxes:
         platform(f, y, top, width, length, x)
     for x, y in act.cones:

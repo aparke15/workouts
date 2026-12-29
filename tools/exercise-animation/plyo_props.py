@@ -1,4 +1,7 @@
-"""Floor markers for the plyometric drills. Origin on the floor under the middle."""
+"""Floor markers, a tire and a sledgehammer for the plyometric drills.
+
+Origins sit on the floor under the middle, except the hammer's, at the lower hand.
+"""
 import math
 
 from equipment import _materials, block, rod
@@ -30,4 +33,23 @@ def hurdle():
     return parts
 
 
-PROPS = {"cone": cone, "hurdle": hurdle}
+def tire():
+    """A truck tire lying flat."""
+    dark, _ = _materials()
+    n = 28
+    profile = [(0.23, 0.03), (0.25, 0), (0.4, 0), (0.44, 0.045), (0.44, 0.175), (0.4, 0.22), (0.25, 0.22), (0.23, 0.19)]
+    k = len(profile)
+    vertices = [(r * math.cos(math.tau * i / n), r * math.sin(math.tau * i / n), z) for i in range(n) for r, z in profile]
+    faces = [(i * k + j, (i + 1) % n * k + j, (i + 1) % n * k + (j + 1) % k, i * k + (j + 1) % k)
+             for i in range(n) for j in range(k)]
+    return [surface("Tire", vertices, faces, dark)]
+
+
+def sledgehammer():
+    """The handle runs up Z from the lower hand and the head lies across it, along Y."""
+    dark, steel = _materials()
+    return [rod("Handle", (0, 0, -0.06), (0, 0, 0.81), 0.016, dark, 10, None),
+            block("Head", (0.075, 0.19, 0.075), (0, 0, 0.79), steel, 0.01)]
+
+
+PROPS = {"cone": cone, "hurdle": hurdle, "tire": tire, "sledgehammer": sledgehammer}

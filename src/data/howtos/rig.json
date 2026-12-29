@@ -114,6 +114,14 @@
       "file": "hurdle.c8ab25246e7c031d.glb",
       "bytes": 4044
     },
+    "tire": {
+      "file": "tire.6d50f841b0d2034b.glb",
+      "bytes": 7316
+    },
+    "sledgehammer": {
+      "file": "sledgehammer.af14b794259c4993.glb",
+      "bytes": 2872
+    },
     "skipping-rope": {
       "file": "skipping-rope.81cf0f913c7e014b.glb",
       "bytes": 5500
@@ -5192,6 +5200,199 @@
       "track": "single-leg-depth-jump.cce61234339e1ed0.track",
       "trackBytes": 6006,
       "preview": 0.508
+    },
+    "plank side hop": {
+      "props": [],
+      "track": "plank-side-hop.4d10f5f140ef4c12.track",
+      "trackBytes": 5911
+    },
+    "wall plyo push-up": {
+      "props": [],
+      "track": "wall-plyo-push-up.89f75bcb2d75f511.track",
+      "trackBytes": 2787
+    },
+    "kneeling plyo push-up": {
+      "props": [],
+      "track": "kneeling-plyo-push-up.3be026a1824bcb74.track",
+      "trackBytes": 2909
+    },
+    "incline plyo push-up": {
+      "props": [
+        "bench"
+      ],
+      "track": "incline-plyo-push-up.05b23270f1968d30.track",
+      "trackBytes": 2902
+    },
+    "depth push-up": {
+      "props": [],
+      "track": "depth-push-up.49b285c50544a6ca.track",
+      "trackBytes": 2571
+    },
+    "feet-elevated depth push-up": {
+      "props": [],
+      "track": "feet-elevated-depth-push-up.03aabfe5c1c984d2.track",
+      "trackBytes": 2561
+    },
+    "drop push-up": {
+      "props": [],
+      "track": "drop-push-up.b2a5a984ff36e3d5.track",
+      "trackBytes": 3700
+    },
+    "medicine ball plyo push-up": {
+      "props": [],
+      "track": "medicine-ball-plyo-push-up.27380f8a621d6a0b.track",
+      "trackBytes": 2712
+    },
+    "plyo pull-up": {
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "plyo-pull-up.2907a1a9ee0fed40.track",
+      "trackBytes": 3966
+    },
+    "clap pull-up": {
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "clap-pull-up.3485de329fe02f2c.track",
+      "trackBytes": 4098
+    },
+    "medicine ball chest pass": {
+      "props": [],
+      "track": "medicine-ball-chest-pass.4ea2daf9d294fc28.track",
+      "trackBytes": 3725
+    },
+    "medicine ball overhead throw": {
+      "props": [],
+      "track": "medicine-ball-overhead-throw.c48785b2169ef70a.track",
+      "trackBytes": 4139
+    },
+    "medicine ball diagonal throw": {
+      "props": [],
+      "track": "medicine-ball-diagonal-throw.3db75d914b87323a.track",
+      "trackBytes": 6443
+    },
+    "medicine ball backward overhead throw": {
+      "props": [],
+      "track": "medicine-ball-backward-overhead-throw.b53b4ee60316d914.track",
+      "trackBytes": 4992,
+      "preview": 0.482
+    },
+    "medicine ball vertical scoop throw": {
+      "props": [],
+      "track": "medicine-ball-vertical-scoop-throw.64b797227dd2da75.track",
+      "trackBytes": 6202,
+      "preview": 0.356
+    },
+    "medicine ball vertical push throw": {
+      "props": [],
+      "track": "medicine-ball-vertical-push-throw.3501051a2c57e02a.track",
+      "trackBytes": 5806,
+      "preview": 0.356
+    },
+    "medicine ball chest pass to sprint": {
+      "props": [],
+      "track": "medicine-ball-chest-pass-to-sprint.74ef3c418aade850.track",
+      "trackBytes": 6831,
+      "preview": 0.223
+    },
+    "medicine ball three-point chest pass": {
+      "props": [],
+      "track": "medicine-ball-three-point-chest-pass.575d0055b2243385.track",
+      "trackBytes": 6979,
+      "preview": 0.529
+    },
+    "medicine ball toss to slam": {
+      "props": [],
+      "track": "medicine-ball-toss-to-slam.560610f6ca59085d.track",
+      "trackBytes": 6030
+    },
+    "medicine ball cross slam": {
+      "props": [],
+      "track": "medicine-ball-cross-slam.3e3f2fa637cbbd77.track",
+      "trackBytes": 7460
+    },
+    "medicine ball shot put": {
+      "props": [],
+      "track": "medicine-ball-shot-put.92683f82a9cf7c11.track",
+      "trackBytes": 6183,
+      "preview": 0.453
+    },
+    "one-arm medicine ball throw": {
+      "props": [],
+      "track": "one-arm-medicine-ball-throw.848a788c48304f7c.track",
+      "trackBytes": 4087
+    },
+    "one-arm backhand medicine ball throw": {
+      "props": [],
+      "track": "one-arm-backhand-medicine-ball-throw.349454bb6ebde8c3.track",
+      "trackBytes": 4056
+    },
+    "medicine ball row and catch": {
+      "props": [],
+      "track": "medicine-ball-row-and-catch.c5ea01b1e281b377.track",
+      "trackBytes": 1899
+    },
+    "medicine ball supine chest throw": {
+      "props": [],
+      "track": "medicine-ball-supine-chest-throw.3231d7332d846ea9.track",
+      "trackBytes": 1915
+    },
+    "medicine ball power drop": {
+      "props": [],
+      "track": "medicine-ball-power-drop.b7759c6654aa18bd.track",
+      "trackBytes": 2874
+    },
+    "medicine ball incline chest pass": {
+      "props": [],
+      "track": "medicine-ball-incline-chest-pass.676b18b21caee32d.track",
+      "trackBytes": 2787
+    },
+    "medicine ball recline catch and pass": {
+      "props": [],
+      "track": "medicine-ball-recline-catch-and-pass.43df50325ec1dae9.track",
+      "trackBytes": 4145
+    },
+    "medicine ball supine overhead throw": {
+      "props": [],
+      "track": "medicine-ball-supine-overhead-throw.6ae8505875b97410.track",
+      "trackBytes": 4220,
+      "preview": 0.387
+    },
+    "one-arm medicine ball supine overhead throw": {
+      "props": [],
+      "track": "one-arm-medicine-ball-supine-overhead-throw.7a41c7c82381e22e.track",
+      "trackBytes": 4860,
+      "preview": 0.387
+    },
+    "medicine ball seated overhead toss": {
+      "props": [],
+      "track": "medicine-ball-seated-overhead-toss.398173fed1149ff5.track",
+      "trackBytes": 2270
+    },
+    "medicine ball kneeling chest pass": {
+      "props": [],
+      "track": "medicine-ball-kneeling-chest-pass.7a1e6842ac391a0c.track",
+      "trackBytes": 3789,
+      "preview": 0.39
+    },
+    "medicine ball back-to-back pass": {
+      "props": [],
+      "track": "medicine-ball-back-to-back-pass.93491dce2808fcfa.track",
+      "trackBytes": 10479
+    },
+    "heavy bag thrust": {
+      "props": [],
+      "track": "heavy-bag-thrust.57f026e91ade6e20.track",
+      "trackBytes": 6381
+    },
+    "sledgehammer swing": {
+      "props": [
+        "sledgehammer",
+        "tire"
+      ],
+      "track": "sledgehammer-swing.b60a7915ff8f823e.track",
+      "trackBytes": 6688
     }
   }
 }
