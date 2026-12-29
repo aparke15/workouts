@@ -45,8 +45,14 @@ struct GoalReviewForm: View {
     let busy: Bool
     let confirm: (GoalResolution) -> Void
 
+    private struct CopyRequest: Identifiable {
+        let id = UUID()
+        let review: GoalConflict
+    }
+
     @State private var choices: [Int: GoalSide] = [:]
-    @State private var copyRequest: GoalConflict?
+    @State private var copyRequest: CopyRequest?
+    @State private var approvedCopy: GoalConflict?
     @AccessibilityFocusState private var focused: Bool
 
     var body: some View {
@@ -61,9 +67,32 @@ struct GoalReviewForm: View {
         .onAppear { focused = true }
         .onChange(of: conflict) {
             choices = [:]
-            copyRequest = nil
+            cancelCopy()
         }
-        .onChange(of: busy) { if busy { copyRequest = nil } }
+        .onChange(of: busy) { if busy { cancelCopy() } }
+        .sheet(item: $copyRequest, onDismiss: finishCopy) { request in
+            CopyConfirmation { approved in
+                guard copyRequest?.id == request.id else { return }
+                approvedCopy = approved ? request.review : nil
+                copyRequest = nil
+            }
+            .workoutSheet()
+        }
+    }
+
+    private func cancelCopy() {
+        approvedCopy = nil
+        copyRequest = nil
+    }
+
+    // A swipe dismisses the prompt without approving anything. Wait until
+    // dismissal so a stale review can present its own error immediately.
+    private func finishCopy() {
+        let reviewed = approvedCopy
+        approvedCopy = nil
+        guard !busy, let reviewed, reviewed == conflict,
+              let decision = reviewed.keepBothCopies() else { return }
+        confirm(decision)
     }
 
     private var comparison: some View {
@@ -164,22 +193,9 @@ struct GoalReviewForm: View {
                                     .accessibilityIdentifier("account.goals.copy.\(index)")
                             }
                             Text("Calendar and Progress count shared training once.")
-                            Button("Keep both copies and sync") { copyRequest = conflict }
+                            Button("Keep both copies and sync") { copyRequest = CopyRequest(review: conflict) }
                                 .buttonStyle(WorkoutButtonStyle(variant: .primary))
                                 .accessibilityIdentifier("account.goals.keepBoth")
-                                .alert("Keep both copies and sync?", isPresented: Binding(
-                                    get: { copyRequest != nil },
-                                    set: { if !$0 { copyRequest = nil } }
-                                ), presenting: copyRequest) { reviewed in
-                                    Button("Cancel", role: .cancel) {}
-                                    Button("Create Copies and Sync") {
-                                        guard !busy, reviewed == conflict,
-                                              let decision = reviewed.keepBothCopies() else { return }
-                                        confirm(decision)
-                                    }
-                                } message: { _ in
-                                    Text("Your account keeps the original programs. This iPhone’s goals, sets, workouts and notes will sync as separate copies.")
-                                }
                         }
                         .fixedSize(horizontal: false, vertical: true)
                     }
@@ -269,6 +285,37 @@ struct GoalReviewForm: View {
                 .accessibilityIdentifier("\(key).set.\(goal.number)")
             }
         }
+    }
+}
+
+private struct CopyConfirmation: View {
+    @Environment(\.dynamicTypeSize) private var size
+    let finish: (Bool) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Keep both copies and sync?")
+                    .font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("account.goals.copyQuestion")
+                Text("Your account keeps the original programs. This iPhone’s goals, sets, workouts and notes will sync as separate copies.")
+                    .font(.body)
+                Button("Create Copies and Sync") { finish(true) }
+                    .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                    .accessibilityIdentifier("account.goals.confirmCopy")
+                Button("Cancel", role: .cancel) { finish(false) }
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                    .accessibilityIdentifier("account.goals.cancelCopy")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(24)
+            .frame(maxWidth: 560, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .presentationDetents(size.isAccessibilitySize ? [.large] : [.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 
