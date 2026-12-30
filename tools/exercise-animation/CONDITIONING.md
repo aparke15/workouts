@@ -9,7 +9,7 @@ without highlighting a region. Trainer and physical-device review are pending.
 ## Motion and contacts
 
 - The two jumping jack landings share a forefoot pivot. High knees and level
-  treadmill running use opposite-arm drives. During support the runner travels
+  treadmill use opposite-arm drives. During support the runner travels
   at belt speed. The run shows the steady stride, omitting startup and stopping.
 - The skipping rope is a single continuous loop of motion. A shaped cord and
   two grips turn together about a horizontal axis. The hands follow small

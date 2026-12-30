@@ -1,8 +1,8 @@
 # Exercise animation authoring
 
-All 742 built-in exercises have a written guide, an interactive demo on
+All 807 built-in exercises have a written guide, an interactive demo on
 the [shared WebGL rig](#shared-webgl-rig) and a silent MP4 fallback. The
-559 loops wrap continuously. The other 183 play once and stop. Most are
+588 loops wrap continuously. The other 219 play once and stop. Most are
 setups into holds. The rest are mainly Olympic lifts, jumps, carries and
 sled work. The normal app build and tests need neither Blender nor Python.
 
@@ -151,7 +151,7 @@ use the same UV tile.
 
 ### Authoring a movement
 
-The 662 additions in `variations/` share movement families. Each sampler
+The 770 additions in `variations/` share movement families. Each sampler
 returns a `Frame` for a normalized phase, including the pose, active hand
 shapes, attached props and any equipment built from primitives. Register
 the canonical guide name with `add()` and import the family in
@@ -171,6 +171,17 @@ alone needs no new video, but register a clip to update the second manifest.
 between samples. See
 `variations/dogs.py` for a transition with planted palms and
 `variations/presses.py` for shared equipment and grips.
+
+Jumps, hops, bounds and throws are scripts in seconds rather than phases.
+`variations/flight.py` has the `Act` engine: plant and lift each foot, sink to
+a hip height, `jump` for a given time in the air. The hips follow gravity and
+take-off and landing heights come from the planted legs, so shoes meet the
+floor, box or step when the script says. `plyo_jumps.py`, `plyo_bounds.py`
+and `plyo_boxes.py` use it directly. `plyo_throws.py` adds a ball that leaves
+and returns to the hands, `plyo_partner.py` a plain grey partner and
+`plyo_push.py` hands that leave their surface. Their props are in
+`plyo_props.py`. A hand is open or closed for a whole demo, so the plyo and
+clap pull-ups let go of the bar with closed hands.
 
 Each module in `exercises/` sets `NAME` (the library key), optional
 `VARIANT`, `FRAMES`, `ACTIVE` muscles and optional `LOOP = False` or

@@ -93,13 +93,15 @@ test('toe raises use the anterior shin and heel raises use the calf contours', (
 });
 
 test('conditioning shows only drawable catalog regions, including supporting muscles', () => {
-  for (const name of ['jumping jacks', 'high knees', 'treadmill', 'stationary bike', 'elliptical']) {
+  for (const name of ['jumping jacks', 'high knees', 'stationary bike']) {
     expect(catalog.get(name)?.muscles, name).toEqual(['cardio']);
     expect(motion(rig.demos[name]!).muscles, name).toEqual([]);
   }
   expect(motion(rig.demos['jump rope']!).muscles).toEqual(['calves']);
   expect(motion(rig.demos['rowing machine']!).muscles).toEqual(['upper back']);
   expect(motion(rig.demos['stair climber']!).muscles).toEqual(['glutes']);
+  expect(motion(rig.demos['treadmill']!).muscles).toEqual(['calves']);
+  expect(motion(rig.demos['elliptical']!).muscles).toEqual(['glutes']);
 });
 
 test('shared geometry stays within the mobile budgets', () => {

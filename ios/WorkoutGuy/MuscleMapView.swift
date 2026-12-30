@@ -89,7 +89,7 @@ struct MuscleMapView: View {
                 Text("Unclassified · \(week.unknown) \(week.unknown == 1 ? "set" : "sets") · \(week.unknownNames.joined(separator: ", "))")
                     .accessibilityIdentifier("muscles.unknown")
             }
-            Text("Each main muscle earns one set. Helping muscles earn half a set. Warm-ups and stretches don’t count. Cardio counts only for the muscles it works.")
+            Text("Each main muscle earns one set. Helping muscles earn half a set. A jump or throw earns half a set for every muscle. Warm-ups and stretches don’t count. Cardio counts only for the muscles it works.")
                 .font(.footnote).foregroundStyle(theme.dim)
         }
         .foregroundStyle(theme.ink)

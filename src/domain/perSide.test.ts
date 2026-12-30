@@ -24,7 +24,9 @@ describe('per side', () => {
     expect(guessPerSide('barbell bulgarian split squat', 'weight_reps')).toEqual({ amount: true });
     // The library does them with dumbbells.
     expect(guessPerSide('bulgarian split squat', 'weight_reps')).toEqual({ weight: true, amount: true });
-    expect(guessPerSide('one arm dumbbell row', 'weight_reps')).toEqual({ amount: true });
+    // One arm braced on a bench, whichever name it goes by; bent over with two dumbbells is another exercise.
+    for (const name of ['one arm dumbbell row', 'dumbbell row', ' Dumbbell Rows ', 'single-arm dumbbell row']) expect(guessPerSide(name, 'weight_reps'), name).toEqual({ amount: true });
+    for (const name of ['bent-over dumbbell row', 'chest-supported dumbbell row']) expect(guessPerSide(name, 'weight_reps'), name).toEqual({ weight: true });
     expect(guessPerSide('single-leg glute bridge', 'reps_only')).toEqual({ amount: true });
     expect(guessPerSide('side plank', 'time')).toEqual({ amount: true });
     expect(guessPerSide('dumbbell lunge', 'weight_reps')).toEqual({ weight: true, amount: true });

@@ -13,7 +13,7 @@ slice has a SHA-256 digest. Missing or damaged media and renderer setup failures
 offer Retry. A missing index leaves the text-only experience. There is no audio
 session, network loader, JavaScript, remote cache or video fallback.
 
-All 742 built-in exercises have a demo. Swift computes the web joint
+All 807 built-in exercises have a demo. Swift computes the web joint
 hierarchy, root and quaternion interpolation, dual-quaternion palette,
 attachment transforms, equipment channels and cable segments. Metal draws the
 original quantized mesh, and Core Graphics paints the web's muscle outlines
@@ -44,9 +44,9 @@ standing Muscle View is not part of this player.
 
 The player runs at up to 30 updates per second. Playback suspends outside the
 active scene or scroll viewport and restarts its clock on return. Seeking
-pauses. The 183 non-looping tracks stop on the final sample and replay from
+pauses. The 222 non-looping tracks stop on the final sample and replay from
 the beginning. Reduce Motion starts loops paused a quarter through and holds
-at the end. Eighteen jumps, carries and similar movements that finish standing
+at the end. The 55 jumps, throws, carries and similar movements that finish standing
 open on a key pose instead, and still play from their setup. Reduce Motion also
 pauses active playback when enabled and snaps angle changes.
 Dragging and four labeled angle buttons share one orbit. VoiceOver gets the
@@ -80,7 +80,7 @@ The packer is specific to the shipped rig and track versions 2 and 3.
 
 The comparison uses the actual web viewer and GLTFLoader with a stub for
 unpainted canvas allocation. Six sample times include interpolation, the
-endpoint and a second cycle. Across 742 demos the native test checks 4,452
+endpoint and a second cycle. Across 807 demos the native test checks 4,842
 poses, their world and skin matrices, equipment, cable segments, fixtures and
 bent cords with absolute tolerance 0.0001. It also checks the open hands,
 camera angles, motion controls,

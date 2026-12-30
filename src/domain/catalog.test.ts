@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as script from '../../scripts/import-exercises';
 import { SOURCES, importedEntries, looseKey, type ExerciseFile } from './catalog';
-import { EQUIPMENT, MUSCLES, isValidLibraryName, type LibraryEntry } from './library';
+import { BUILT_IN, EQUIPMENT, findInLibrary, historyKey, INTENSITIES, MUSCLES, isValidLibraryName, type LibraryEntry } from './library';
 
 const dir = new URL('../data/exercises/', import.meta.url);
 const files = readdirSync(dir).filter((f) => f.endsWith('.json'));
@@ -16,13 +16,15 @@ describe('converted exercise lists', () => {
     const names = file.exercises.map((x) => x.name);
     expect(names).toEqual([...new Set(names)].sort((a, b) => a.localeCompare(b)));
     for (const x of file.exercises) {
-      expect(Object.keys(x).filter((k) => k !== 'mains' && k !== 'stretch').sort(), x.name).toEqual(['equipment', 'metric', 'muscles', 'name']);
+      expect(Object.keys(x).filter((k) => !['aliases', 'mains', 'stretch', 'plyometric'].includes(k)).sort(), x.name).toEqual(['equipment', 'metric', 'muscles', 'name']);
       expect(isValidLibraryName(x.name) && x.name === x.name.toLowerCase(), x.name).toBe(true);
       expect(['weight_reps', 'reps_only', 'time'], x.name).toContain(x.metric);
       expect(x.muscles.length, x.name).toBeGreaterThan(0);
       expect(x.muscles.length, x.name).toBeLessThanOrEqual(6);
+      if (x.aliases !== undefined) expect(x.aliases.length > 0 && x.aliases.every((a) => isValidLibraryName(a) && a === a.toLowerCase()), x.name).toBe(true);
       if (x.mains !== undefined) expect(x.mains > 1 && x.mains <= x.muscles.length, x.name).toBe(true);
       if (x.stretch !== undefined) expect(x.stretch, x.name).toBe(true);
+      if (x.plyometric !== undefined) expect(INTENSITIES, x.name).toContain(x.plyometric);
       expect(x.equipment.length, x.name).toBeLessThanOrEqual(4);
       expect(
         x.muscles.every((m) => (MUSCLES as readonly string[]).includes(m)),
@@ -35,9 +37,24 @@ describe('converted exercise lists', () => {
     }
   });
 
+  it('every other name in a list reaches the library, and finds its own entry', () => {
+    const listed = SOURCES.flatMap((s) => s.exercises.flatMap((x) => (x.aliases ?? []).map((a) => [a, x.name])));
+    expect(listed.length).toBeGreaterThan(0);
+    expect(listed.map(([a]) => [a, findInLibrary(a!, BUILT_IN)?.name])).toEqual(listed);
+  });
+
   it('the converter uses the same muscle and equipment lists as the app', () => {
     expect(script.MUSCLES).toEqual([...MUSCLES]);
     expect(script.EQUIPMENT).toEqual([...EQUIPMENT]);
+  });
+
+  it('the plyometrics list is what its CSV converts to, and every entry reaches the library', () => {
+    const csv = readFileSync(new URL('../../docs/plyometrics/plyometrics.csv', import.meta.url), 'utf8');
+    const { file, report } = script.convert(csv, 'plyometrics.csv', 'plyometrics');
+    expect(readFileSync(new URL('plyometrics.json', dir), 'utf8')).toBe(script.serialize(file));
+    expect([report.skipped, report.unknownMuscles.size, report.unknownEquipment.size]).toEqual([[], 0, 0]);
+    const names = new Set(BUILT_IN.map((x) => x.name));
+    expect(file.exercises.filter((x) => !names.has(x.name) || !x.plyometric)).toEqual([]);
   });
 
   it('every source the app uses is a converted file', () => {
@@ -151,6 +168,17 @@ describe('import-exercises', () => {
     });
   });
 
+  it('leaves out a merged row, keeps its name on the kept one, and keeps the old name of a renamed one', () => {
+    const csv = ['name,equipment,target', 'halo,kettlebell,shoulders', 'leg raise,,abs', 'military plank,,abs', 'plain row,cable,lats'].join('\n');
+    const { file, report } = script.convert(csv, 'Grid view.csv', 'grid-view');
+    expect(file.exercises.map((x) => [x.name, x.aliases])).toEqual([
+      ['halo', ['kettlebell halo']],
+      ['plain row', undefined],
+      ['plank up-down', ['military plank']],
+    ]);
+    expect(report.skipped).toEqual([{ name: 'leg raise', why: 'left out (FIXES)' }]);
+  });
+
   it('says which column it needs when there is no name', () => {
     expect(() => script.convert('foo,bar\n1,2', 'odd.csv')).toThrow(/no exercise name column. Headers: foo, bar/);
   });
@@ -179,6 +207,15 @@ describe('importedEntries', () => {
     expect(got).toEqual(['trap bar deadlift', 'zercher squat', 'pistol squat']);
   });
 
+  it("drops another entry's old name from any list, but not an entry whose own old name reads the same", () => {
+    const got = importedEntries([], [file('leg raise', 'sit-up'), { ...file(), exercises: [e('lying leg raise', ['bodyweight'], ['leg raise']), e('sit-up and throw', ['other'], ['situp and throw'])] }]);
+    expect(got.map((x) => [x.name, x.aliases])).toEqual([
+      ['sit-up', undefined],
+      ['lying leg raise', ['leg raise']],
+      ['sit-up and throw', ['situp and throw']],
+    ]);
+  });
+
   it('keeps the stretch mark from imported files', () => {
     const src: ExerciseFile = {
       format: 'workout-guy/exercises@1',
@@ -190,6 +227,72 @@ describe('importedEntries', () => {
     };
     const got = Object.fromEntries(importedEntries([], [src]).map((x) => [x.name, x.stretch]));
     expect(got).toEqual({ 'hip stretch': true, 'wall hold': undefined });
+  });
+
+  it('marks jumps and throws in every list, and leaves cardio and barbell lifts alone', () => {
+    const mark = (n: string) => BUILT_IN.find((x) => x.name === n)!.plyometric;
+    expect(['pogo jump', 'box jump', 'depth jump', 'jump squats', 'tuck jump', 'medicine ball slam'].map(mark)).toEqual(['low', 'medium', 'high', 'low', 'medium', 'low']);
+    expect(['jump rope', 'jumping jacks', 'burpees', 'back squat', 'clean', 'pistol squat'].map(mark)).toEqual(Array(6).fill(undefined));
+    expect(script.INTENSITIES).toEqual(INTENSITIES);
+  });
+
+  // Every name taken out of the catalog on 2026-12-29, and the one its history moved to.
+  it.each([
+    ['bent-over barbell row', 'barbell row'],
+    ['single-arm dumbbell row', 'dumbbell row'],
+    ['dumbbell bench pull', 'chest-supported dumbbell row'],
+    ['plank row', 'renegade row'],
+    ['seated dumbbell shoulder press', 'dumbbell shoulder press'],
+    ['seated smith machine shoulder press', 'smith machine shoulder press'],
+    ['bodyweight overhead press', 'pike push ups'],
+    ['straight-bar cable front raise', 'cable front raise'],
+    ['kettlebell halo', 'halo'],
+    ['single dumbbell svend press', 'dumbbell svend press'],
+    ['dumbbell tricep extension', 'overhead tricep extension'],
+    ['seated dumbbell tricep extension', 'overhead tricep extension'],
+    ['tricep kick-back', 'dumbbell tricep kickback'],
+    ['barbell preacher curl', 'preacher curl'],
+    ['bilateral dumbbell wrist curl', 'dumbbell wrist curl'],
+    ['double dumbbell kickstand deadlift', 'dumbbell kickstand deadlift'],
+    ['one-arm single-leg kettlebell romanian deadlift', 'kettlebell single leg deadlift'],
+    ['single leg squat', 'pistol squat'],
+    ['leg pull apart', 'banded seated hip abduction'],
+    ['standing oblique crunch', 'dumbbell side bend'],
+    ['jackknife sit-up', 'v ups'],
+    ['leg raise', 'lying leg raise'],
+    ['v-sit', 'boat pose'],
+    ['elliptical trainer', 'elliptical'],
+    ['treadmill running', 'treadmill'],
+    ['heel flicks', 'butt kickers'],
+    ['chest dips', 'dip'],
+    ['ez-bar lying triceps extension', 'skull crusher'],
+    ['v-bar tricep pushdown', 'tricep pushdown'],
+    ['v-bar lat pulldown', 'close grip lat pulldown'],
+    ['ez-bar bench press', 'close-grip ez-bar bench press'],
+    ['kettlebell squat', 'goblet squat'],
+    ['plate-loaded seated dip machine', 'seated dip machine'],
+    ['rings inverted row', 'ring row'],
+    ['bent-arm ez-bar pullover', 'ez bar pullover'],
+    ['floor kettlebell pullover', 'kettlebell pullover'],
+    ['one arm dumbbell preacher curl', 'dumbbell preacher curl'],
+    ['double kettlebell bicep curl', 'kettlebell curl'],
+    ['one-arm single-leg dumbbell romanian deadlift', 'single leg romanian deadlift'],
+    ['kettlebell offset reverse lunge and press', 'kettlebell lunge press'],
+    ['double dumbbell overhead carry', 'dumbbell overhead carry'],
+    ['double kettlebell overhead carry', 'kettlebell overhead carry'],
+    ['hanging pike', 'toes to bar'],
+    ['straightup situp', 'straight-arm sit-up'],
+    ['situp and throw', 'sit-up and throw'],
+    ['pushup walk', 'push-up walk'],
+    ['curtsey lunges', 'curtsy lunge'],
+    ['kettlebell turkish get ups', 'kettlebell turkish get-up'],
+    ['military plank', 'plank up-down'],
+  ])('%s is now %s: found by either name, with one history', (old, name) => {
+    expect(BUILT_IN.filter((x) => x.name === old)).toEqual([]);
+    const entry = findInLibrary(old, BUILT_IN)!;
+    expect(entry.name).toBe(name);
+    expect(historyKey(old, entry.metric)).toBe(name);
+    expect(historyKey(name, entry.metric)).toBe(name);
   });
 
   it('keys loosely', () => {

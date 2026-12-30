@@ -19,6 +19,7 @@ import hips_props
 import leg_machines_props
 import presses_props
 import pulls_props
+import plyo_props
 import cables_props
 import conditioning_props
 import rig
@@ -78,17 +79,19 @@ ELEVATIONS = {
     bodyweight_lateral_raise: 22, seated_dumbbell_lateral_raise: 22, lateral_raise: 22,
     dumbbell_front_raise: 17, barbell_front_raise: 17,
     barbell_row: 20, dumbbell_row: 24, rear_delt_fly: 27,
+    treadmill: 13, elliptical: 14,
 }
 # Keep both elbows inside the uprights throughout the default view. The
 # wider overhand grip needs more space at the top of the pull than a chin-up.
 AZIMUTHS = {
     pull_up: 164, pull_up_negatives: 164, chin_up: 158, scapular_pull_ups: 150,
-    dead_hang: 30, hanging_leg_raise: 28,
+    dead_hang: 30, hanging_leg_raise: 28, treadmill: 58, elliptical: 53,
 }
 PROPS = ({"dumbbell": lambda: equipment.free_weight("dumbbell", web=True),
           "barbell": lambda: equipment.free_weight("barbell", web=True)}
          | equipment.PROPS | hips_props.PROPS | leg_machines_props.PROPS
-         | presses_props.PROPS | {"pull-up-bar": pulls_props.pull_up_bar} | cables_props.PROPS)
+         | presses_props.PROPS | {"pull-up-bar": pulls_props.pull_up_bar} | cables_props.PROPS
+         | plyo_props.PROPS)
 
 
 def encode(value):

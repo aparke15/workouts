@@ -132,7 +132,7 @@ def wall(rig, t):
 
 
 add("sit-ups", rise, az=56, el=21, frames=82)
-add("straightup situp", rise, weight=True, az=49, el=18, frames=88)
+add("straight-arm sit-up", rise, weight=True, az=49, el=18, frames=88)
 add("bicycle crunch", across, cycle=True, az=41, el=32, frames=108)
 add("cross-body crunch", across, az=29, el=31, frames=112)
 add("heel touches", heels, az=26, el=36, frames=83)

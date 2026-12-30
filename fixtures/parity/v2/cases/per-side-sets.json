@@ -66,7 +66,7 @@
     {
       "args": {
         "metric": "weight_reps",
-        "name": "bulgarian split squat"
+        "name": "dumbbell row"
       },
       "at": 1783443604000,
       "atLocal": "2026-07-07T17:00:04+00:00",
@@ -74,10 +74,26 @@
       "ids": [],
       "op": "perSide.guessPerSide",
       "result": {
+        "amount": true
+      },
+      "step": 5,
+      "type": "check"
+    },
+    {
+      "args": {
+        "metric": "weight_reps",
+        "name": "bulgarian split squat"
+      },
+      "at": 1783443605000,
+      "atLocal": "2026-07-07T17:00:05+00:00",
+      "atUtc": "2026-07-07T17:00:05.000Z",
+      "ids": [],
+      "op": "perSide.guessPerSide",
+      "result": {
         "amount": true,
         "weight": true
       },
-      "step": 5,
+      "step": 6,
       "type": "check"
     },
     {
@@ -85,13 +101,13 @@
         "metric": "time",
         "name": "jump lunge"
       },
-      "at": 1783443605000,
-      "atLocal": "2026-07-07T17:00:05+00:00",
-      "atUtc": "2026-07-07T17:00:05.000Z",
+      "at": 1783443606000,
+      "atLocal": "2026-07-07T17:00:06+00:00",
+      "atUtc": "2026-07-07T17:00:06.000Z",
       "ids": [],
       "op": "perSide.guessPerSide",
       "result": {},
-      "step": 6,
+      "step": 7,
       "type": "check"
     },
     {
@@ -99,35 +115,21 @@
         "metric": "time",
         "name": "side plank"
       },
-      "at": 1783443606000,
-      "atLocal": "2026-07-07T17:00:06+00:00",
-      "atUtc": "2026-07-07T17:00:06.000Z",
-      "ids": [],
-      "op": "perSide.guessPerSide",
-      "result": {
-        "amount": true
-      },
-      "step": 7,
-      "type": "check"
-    },
-    {
-      "args": {
-        "metric": "weight_reps",
-        "name": "barbell back squat"
-      },
       "at": 1783443607000,
       "atLocal": "2026-07-07T17:00:07+00:00",
       "atUtc": "2026-07-07T17:00:07.000Z",
       "ids": [],
       "op": "perSide.guessPerSide",
-      "result": {},
+      "result": {
+        "amount": true
+      },
       "step": 8,
       "type": "check"
     },
     {
       "args": {
         "metric": "weight_reps",
-        "name": "kettlebell swings"
+        "name": "barbell back squat"
       },
       "at": 1783443608000,
       "atLocal": "2026-07-07T17:00:08+00:00",
@@ -141,37 +143,37 @@
     {
       "args": {
         "metric": "weight_reps",
-        "name": "concentration curl"
+        "name": "kettlebell swings"
       },
       "at": 1783443609000,
       "atLocal": "2026-07-07T17:00:09+00:00",
       "atUtc": "2026-07-07T17:00:09.000Z",
       "ids": [],
       "op": "perSide.guessPerSide",
-      "result": {
-        "amount": true
-      },
+      "result": {},
       "step": 10,
       "type": "check"
     },
     {
       "args": {
         "metric": "weight_reps",
-        "name": "cable row"
+        "name": "concentration curl"
       },
       "at": 1783443610000,
       "atLocal": "2026-07-07T17:00:10+00:00",
       "atUtc": "2026-07-07T17:00:10.000Z",
       "ids": [],
       "op": "perSide.guessPerSide",
-      "result": {},
+      "result": {
+        "amount": true
+      },
       "step": 11,
       "type": "check"
     },
     {
       "args": {
         "metric": "weight_reps",
-        "name": ""
+        "name": "cable row"
       },
       "at": 1783443611000,
       "atLocal": "2026-07-07T17:00:11+00:00",
@@ -184,21 +186,35 @@
     },
     {
       "args": {
+        "metric": "weight_reps",
+        "name": ""
+      },
+      "at": 1783443612000,
+      "atLocal": "2026-07-07T17:00:12+00:00",
+      "atUtc": "2026-07-07T17:00:12.000Z",
+      "ids": [],
+      "op": "perSide.guessPerSide",
+      "result": {},
+      "step": 13,
+      "type": "check"
+    },
+    {
+      "args": {
         "input": {
           "isTemplate": false,
           "name": "sides",
           "weeks": 1
         }
       },
-      "at": 1783443612000,
-      "atLocal": "2026-07-07T17:00:12+00:00",
-      "atUtc": "2026-07-07T17:00:12.000Z",
+      "at": 1783443613000,
+      "atLocal": "2026-07-07T17:00:13+00:00",
+      "atUtc": "2026-07-07T17:00:13.000Z",
       "ids": [
         "00000000-0000-4000-8000-000000000001"
       ],
       "op": "repo.createProgram",
       "result": "00000000-0000-4000-8000-000000000001",
-      "step": 13,
+      "step": 14,
       "type": "command"
     },
     {
@@ -207,15 +223,15 @@
         "programId": "00000000-0000-4000-8000-000000000001",
         "type": "strength"
       },
-      "at": 1783443613000,
-      "atLocal": "2026-07-07T17:00:13+00:00",
-      "atUtc": "2026-07-07T17:00:13.000Z",
+      "at": 1783443614000,
+      "atLocal": "2026-07-07T17:00:14+00:00",
+      "atUtc": "2026-07-07T17:00:14.000Z",
       "ids": [
         "00000000-0000-4000-8000-000000000002"
       ],
       "op": "repo.addDay",
       "result": "00000000-0000-4000-8000-000000000002",
-      "step": 14,
+      "step": 15,
       "type": "command"
     },
     {
@@ -235,15 +251,15 @@
           "startWeight": 17.5
         }
       },
-      "at": 1783443614000,
-      "atLocal": "2026-07-07T17:00:14+00:00",
-      "atUtc": "2026-07-07T17:00:14.000Z",
+      "at": 1783443615000,
+      "atLocal": "2026-07-07T17:00:15+00:00",
+      "atUtc": "2026-07-07T17:00:15.000Z",
       "ids": [
         "00000000-0000-4000-8000-000000000003"
       ],
       "op": "repo.addExercise",
       "result": "00000000-0000-4000-8000-000000000003",
-      "step": 15,
+      "step": 16,
       "type": "command"
     },
     {
@@ -267,15 +283,15 @@
           "startWeight": 12.5
         }
       },
-      "at": 1783443615000,
-      "atLocal": "2026-07-07T17:00:15+00:00",
-      "atUtc": "2026-07-07T17:00:15.000Z",
+      "at": 1783443616000,
+      "atLocal": "2026-07-07T17:00:16+00:00",
+      "atUtc": "2026-07-07T17:00:16.000Z",
       "ids": [
         "00000000-0000-4000-8000-000000000004"
       ],
       "op": "repo.addExercise",
       "result": "00000000-0000-4000-8000-000000000004",
-      "step": 16,
+      "step": 17,
       "type": "command"
     },
     {
@@ -296,15 +312,15 @@
           "startWeight": 30
         }
       },
-      "at": 1783443616000,
-      "atLocal": "2026-07-07T17:00:16+00:00",
-      "atUtc": "2026-07-07T17:00:16.000Z",
+      "at": 1783443617000,
+      "atLocal": "2026-07-07T17:00:17+00:00",
+      "atUtc": "2026-07-07T17:00:17.000Z",
       "ids": [
         "00000000-0000-4000-8000-000000000005"
       ],
       "op": "repo.addExercise",
       "result": "00000000-0000-4000-8000-000000000005",
-      "step": 17,
+      "step": 18,
       "type": "command"
     },
     {
@@ -323,15 +339,15 @@
           "restSeconds": 30
         }
       },
-      "at": 1783443617000,
-      "atLocal": "2026-07-07T17:00:17+00:00",
-      "atUtc": "2026-07-07T17:00:17.000Z",
+      "at": 1783443618000,
+      "atLocal": "2026-07-07T17:00:18+00:00",
+      "atUtc": "2026-07-07T17:00:18.000Z",
       "ids": [
         "00000000-0000-4000-8000-000000000006"
       ],
       "op": "repo.addExercise",
       "result": "00000000-0000-4000-8000-000000000006",
-      "step": 18,
+      "step": 19,
       "type": "command"
     },
     {
@@ -351,15 +367,15 @@
           "startWeight": 100
         }
       },
-      "at": 1783443618000,
-      "atLocal": "2026-07-07T17:00:18+00:00",
-      "atUtc": "2026-07-07T17:00:18.000Z",
+      "at": 1783443619000,
+      "atLocal": "2026-07-07T17:00:19+00:00",
+      "atUtc": "2026-07-07T17:00:19.000Z",
       "ids": [
         "00000000-0000-4000-8000-000000000007"
       ],
       "op": "repo.addExercise",
       "result": "00000000-0000-4000-8000-000000000007",
-      "step": 19,
+      "step": 20,
       "type": "command"
     },
     {
@@ -368,9 +384,9 @@
         "programId": "00000000-0000-4000-8000-000000000001",
         "week": 1
       },
-      "at": 1783443619000,
-      "atLocal": "2026-07-07T17:00:19+00:00",
-      "atUtc": "2026-07-07T17:00:19.000Z",
+      "at": 1783443620000,
+      "atLocal": "2026-07-07T17:00:20+00:00",
+      "atUtc": "2026-07-07T17:00:20.000Z",
       "ids": [],
       "op": "views.dayView",
       "projection": true,
@@ -495,16 +511,16 @@
           }
         ]
       },
-      "step": 20,
+      "step": 21,
       "type": "query"
     },
     {
       "args": {
         "exerciseId": "00000000-0000-4000-8000-000000000003"
       },
-      "at": 1783443620000,
-      "atLocal": "2026-07-07T17:00:20+00:00",
-      "atUtc": "2026-07-07T17:00:20.000Z",
+      "at": 1783443621000,
+      "atLocal": "2026-07-07T17:00:21+00:00",
+      "atUtc": "2026-07-07T17:00:21.000Z",
       "ids": [],
       "op": "views.exercisePlates",
       "projection": true,
@@ -514,16 +530,16 @@
         },
         "usesBar": false
       },
-      "step": 21,
+      "step": 22,
       "type": "query"
     },
     {
       "args": {
         "exerciseId": "00000000-0000-4000-8000-000000000004"
       },
-      "at": 1783443621000,
-      "atLocal": "2026-07-07T17:00:21+00:00",
-      "atUtc": "2026-07-07T17:00:21.000Z",
+      "at": 1783443622000,
+      "atLocal": "2026-07-07T17:00:22+00:00",
+      "atUtc": "2026-07-07T17:00:22.000Z",
       "ids": [],
       "op": "views.exercisePlates",
       "projection": true,
@@ -534,16 +550,16 @@
         },
         "usesBar": false
       },
-      "step": 22,
+      "step": 23,
       "type": "query"
     },
     {
       "args": {
         "exerciseId": "00000000-0000-4000-8000-000000000005"
       },
-      "at": 1783443622000,
-      "atLocal": "2026-07-07T17:00:22+00:00",
-      "atUtc": "2026-07-07T17:00:22.000Z",
+      "at": 1783443623000,
+      "atLocal": "2026-07-07T17:00:23+00:00",
+      "atUtc": "2026-07-07T17:00:23.000Z",
       "ids": [],
       "op": "views.exercisePlates",
       "projection": true,
@@ -551,16 +567,16 @@
         "perSide": {},
         "usesBar": false
       },
-      "step": 23,
+      "step": 24,
       "type": "query"
     },
     {
       "args": {
         "exerciseId": "00000000-0000-4000-8000-000000000006"
       },
-      "at": 1783443623000,
-      "atLocal": "2026-07-07T17:00:23+00:00",
-      "atUtc": "2026-07-07T17:00:23.000Z",
+      "at": 1783443624000,
+      "atLocal": "2026-07-07T17:00:24+00:00",
+      "atUtc": "2026-07-07T17:00:24.000Z",
       "ids": [],
       "op": "views.exercisePlates",
       "projection": true,
@@ -570,16 +586,16 @@
         },
         "usesBar": false
       },
-      "step": 24,
+      "step": 25,
       "type": "query"
     },
     {
       "args": {
         "exerciseId": "00000000-0000-4000-8000-000000000007"
       },
-      "at": 1783443624000,
-      "atLocal": "2026-07-07T17:00:24+00:00",
-      "atUtc": "2026-07-07T17:00:24.000Z",
+      "at": 1783443625000,
+      "atLocal": "2026-07-07T17:00:25+00:00",
+      "atUtc": "2026-07-07T17:00:25.000Z",
       "ids": [],
       "op": "views.exercisePlates",
       "projection": true,
@@ -587,7 +603,7 @@
         "perSide": {},
         "usesBar": true
       },
-      "step": 25,
+      "step": 26,
       "type": "query"
     },
     {
@@ -599,15 +615,15 @@
         "done": true,
         "planId": "00000000-0000-4000-8000-000000000003:w1:s1"
       },
-      "at": 1783443625000,
-      "atLocal": "2026-07-07T17:00:25+00:00",
-      "atUtc": "2026-07-07T17:00:25.000Z",
+      "at": 1783443626000,
+      "atLocal": "2026-07-07T17:00:26+00:00",
+      "atUtc": "2026-07-07T17:00:26.000Z",
       "ids": [
         "00000000-0000-4000-8000-000000000008"
       ],
       "op": "repo.logSet",
       "result": null,
-      "step": 26,
+      "step": 27,
       "type": "command"
     },
     {
@@ -619,15 +635,15 @@
         "done": true,
         "planId": "00000000-0000-4000-8000-000000000004:w1:s1"
       },
-      "at": 1783443626000,
-      "atLocal": "2026-07-07T17:00:26+00:00",
-      "atUtc": "2026-07-07T17:00:26.000Z",
+      "at": 1783443627000,
+      "atLocal": "2026-07-07T17:00:27+00:00",
+      "atUtc": "2026-07-07T17:00:27.000Z",
       "ids": [
         "00000000-0000-4000-8000-000000000009"
       ],
       "op": "repo.logSet",
       "result": null,
-      "step": 27,
+      "step": 28,
       "type": "command"
     },
     {
@@ -638,22 +654,22 @@
         "done": true,
         "planId": "00000000-0000-4000-8000-000000000006:w1:s1"
       },
-      "at": 1783443627000,
-      "atLocal": "2026-07-07T17:00:27+00:00",
-      "atUtc": "2026-07-07T17:00:27.000Z",
+      "at": 1783443628000,
+      "atLocal": "2026-07-07T17:00:28+00:00",
+      "atUtc": "2026-07-07T17:00:28.000Z",
       "ids": [
         "00000000-0000-4000-8000-000000000010"
       ],
       "op": "repo.logSet",
       "result": null,
-      "step": 28,
+      "step": 29,
       "type": "command"
     },
     {
       "args": {},
-      "at": 1783443628000,
-      "atLocal": "2026-07-07T17:00:28+00:00",
-      "atUtc": "2026-07-07T17:00:28.000Z",
+      "at": 1783443629000,
+      "atLocal": "2026-07-07T17:00:29+00:00",
+      "atUtc": "2026-07-07T17:00:29.000Z",
       "ids": [],
       "op": "views.histories",
       "result": [
@@ -666,7 +682,7 @@
             "sessions": [
               {
                 "best1rm": 24.5,
-                "date": 1783443625000,
+                "date": 1783443626000,
                 "mostReps": 12,
                 "programId": "00000000-0000-4000-8000-000000000001",
                 "programName": "sides",
@@ -696,7 +712,7 @@
             "sessions": [
               {
                 "best1rm": 16.7,
-                "date": 1783443626000,
+                "date": 1783443627000,
                 "mostReps": 10,
                 "programId": "00000000-0000-4000-8000-000000000001",
                 "programName": "sides",
@@ -725,7 +741,7 @@
             "name": "side plank",
             "sessions": [
               {
-                "date": 1783443627000,
+                "date": 1783443628000,
                 "longest": 32.5,
                 "programId": "00000000-0000-4000-8000-000000000001",
                 "programName": "sides",
@@ -742,17 +758,17 @@
           }
         ]
       ],
-      "step": 29,
+      "step": 30,
       "type": "query"
     },
     {
       "args": {
         "count": 1,
-        "now": 1783443629000
+        "now": 1783443630000
       },
-      "at": 1783443629000,
-      "atLocal": "2026-07-07T17:00:29+00:00",
-      "atUtc": "2026-07-07T17:00:29.000Z",
+      "at": 1783443630000,
+      "atLocal": "2026-07-07T17:00:30+00:00",
+      "atUtc": "2026-07-07T17:00:30.000Z",
       "ids": [],
       "op": "views.weeklySummary",
       "result": [
@@ -763,7 +779,7 @@
           "workouts": 0
         }
       ],
-      "step": 30,
+      "step": 31,
       "type": "query"
     }
   ],
@@ -810,20 +826,20 @@
     "space": {
       "days": [
         {
-          "createdAt": 1783443613000,
+          "createdAt": 1783443614000,
           "id": "00000000-0000-4000-8000-000000000002",
           "name": "day",
           "order": 0,
           "programId": "00000000-0000-4000-8000-000000000001",
           "type": "strength",
-          "updatedAt": 1783443613000
+          "updatedAt": 1783443614000
         }
       ],
       "exerciseNotes": [],
       "exercises": [
         {
           "activeFromWeek": 1,
-          "createdAt": 1783443614000,
+          "createdAt": 1783443615000,
           "dayId": "00000000-0000-4000-8000-000000000002",
           "defaultSets": 2,
           "id": "00000000-0000-4000-8000-000000000003",
@@ -839,12 +855,12 @@
           "repRange": "8-12",
           "restSeconds": 90,
           "startWeight": 17.5,
-          "updatedAt": 1783443614000,
+          "updatedAt": 1783443615000,
           "weekSetCounts": {}
         },
         {
           "activeFromWeek": 1,
-          "createdAt": 1783443615000,
+          "createdAt": 1783443616000,
           "dayId": "00000000-0000-4000-8000-000000000002",
           "defaultSets": 2,
           "id": "00000000-0000-4000-8000-000000000004",
@@ -864,12 +880,12 @@
           "repRange": "8-10",
           "restSeconds": 90,
           "startWeight": 12.5,
-          "updatedAt": 1783443615000,
+          "updatedAt": 1783443616000,
           "weekSetCounts": {}
         },
         {
           "activeFromWeek": 1,
-          "createdAt": 1783443616000,
+          "createdAt": 1783443617000,
           "dayId": "00000000-0000-4000-8000-000000000002",
           "defaultSets": 1,
           "id": "00000000-0000-4000-8000-000000000005",
@@ -886,12 +902,12 @@
           "repRange": "10",
           "restSeconds": 60,
           "startWeight": 30,
-          "updatedAt": 1783443616000,
+          "updatedAt": 1783443617000,
           "weekSetCounts": {}
         },
         {
           "activeFromWeek": 1,
-          "createdAt": 1783443617000,
+          "createdAt": 1783443618000,
           "dayId": "00000000-0000-4000-8000-000000000002",
           "defaultSets": 1,
           "id": "00000000-0000-4000-8000-000000000006",
@@ -906,12 +922,12 @@
           },
           "repRange": "30s",
           "restSeconds": 30,
-          "updatedAt": 1783443617000,
+          "updatedAt": 1783443618000,
           "weekSetCounts": {}
         },
         {
           "activeFromWeek": 1,
-          "createdAt": 1783443618000,
+          "createdAt": 1783443619000,
           "dayId": "00000000-0000-4000-8000-000000000002",
           "defaultSets": 1,
           "id": "00000000-0000-4000-8000-000000000007",
@@ -927,7 +943,7 @@
           "repRange": "5",
           "restSeconds": 180,
           "startWeight": 100,
-          "updatedAt": 1783443618000,
+          "updatedAt": 1783443619000,
           "weekSetCounts": {}
         }
       ],
@@ -935,12 +951,12 @@
       "programStates": [],
       "programs": [
         {
-          "createdAt": 1783443612000,
+          "createdAt": 1783443613000,
           "id": "00000000-0000-4000-8000-000000000001",
           "isTemplate": false,
           "name": "sides",
           "notes": "",
-          "updatedAt": 1783443612000,
+          "updatedAt": 1783443613000,
           "weeks": 1
         }
       ],
@@ -948,71 +964,49 @@
         {
           "actualReps": 12,
           "actualWeight": 17.5,
-          "createdAt": 1783443625000,
-          "date": 1783443625000,
+          "createdAt": 1783443626000,
+          "date": 1783443626000,
           "done": true,
           "exerciseId": "00000000-0000-4000-8000-000000000003",
           "id": "00000000-0000-4000-8000-000000000008",
           "programId": "00000000-0000-4000-8000-000000000001",
           "setPlanId": "00000000-0000-4000-8000-000000000003:w1:s1",
-          "updatedAt": 1783443625000,
+          "updatedAt": 1783443626000,
           "week": 1
         },
         {
           "actualReps": 10,
           "actualWeight": 12.5,
-          "createdAt": 1783443626000,
-          "date": 1783443626000,
+          "createdAt": 1783443627000,
+          "date": 1783443627000,
           "done": true,
           "exerciseId": "00000000-0000-4000-8000-000000000004",
           "id": "00000000-0000-4000-8000-000000000009",
           "programId": "00000000-0000-4000-8000-000000000001",
           "setPlanId": "00000000-0000-4000-8000-000000000004:w1:s1",
-          "updatedAt": 1783443626000,
+          "updatedAt": 1783443627000,
           "week": 1
         },
         {
           "actualTime": 32.5,
-          "createdAt": 1783443627000,
-          "date": 1783443627000,
+          "createdAt": 1783443628000,
+          "date": 1783443628000,
           "done": true,
           "exerciseId": "00000000-0000-4000-8000-000000000006",
           "id": "00000000-0000-4000-8000-000000000010",
           "programId": "00000000-0000-4000-8000-000000000001",
           "setPlanId": "00000000-0000-4000-8000-000000000006:w1:s1",
-          "updatedAt": 1783443627000,
+          "updatedAt": 1783443628000,
           "week": 1
         }
       ],
       "setPlans": [
         {
-          "createdAt": 1783443614000,
+          "createdAt": 1783443615000,
           "exerciseId": "00000000-0000-4000-8000-000000000003",
           "goalReps": 12,
           "goalWeight": 17.5,
           "id": "00000000-0000-4000-8000-000000000003:w1:s1",
-          "programId": "00000000-0000-4000-8000-000000000001",
-          "setNumber": 1,
-          "updatedAt": 1783443614000,
-          "week": 1
-        },
-        {
-          "createdAt": 1783443614000,
-          "exerciseId": "00000000-0000-4000-8000-000000000003",
-          "goalReps": 12,
-          "goalWeight": 17.5,
-          "id": "00000000-0000-4000-8000-000000000003:w1:s2",
-          "programId": "00000000-0000-4000-8000-000000000001",
-          "setNumber": 2,
-          "updatedAt": 1783443614000,
-          "week": 1
-        },
-        {
-          "createdAt": 1783443615000,
-          "exerciseId": "00000000-0000-4000-8000-000000000004",
-          "goalReps": 10,
-          "goalWeight": 12.5,
-          "id": "00000000-0000-4000-8000-000000000004:w1:s1",
           "programId": "00000000-0000-4000-8000-000000000001",
           "setNumber": 1,
           "updatedAt": 1783443615000,
@@ -1020,10 +1014,10 @@
         },
         {
           "createdAt": 1783443615000,
-          "exerciseId": "00000000-0000-4000-8000-000000000004",
-          "goalReps": 10,
-          "goalWeight": 12.5,
-          "id": "00000000-0000-4000-8000-000000000004:w1:s2",
+          "exerciseId": "00000000-0000-4000-8000-000000000003",
+          "goalReps": 12,
+          "goalWeight": 17.5,
+          "id": "00000000-0000-4000-8000-000000000003:w1:s2",
           "programId": "00000000-0000-4000-8000-000000000001",
           "setNumber": 2,
           "updatedAt": 1783443615000,
@@ -1031,20 +1025,32 @@
         },
         {
           "createdAt": 1783443616000,
-          "exerciseId": "00000000-0000-4000-8000-000000000005",
+          "exerciseId": "00000000-0000-4000-8000-000000000004",
           "goalReps": 10,
-          "goalWeight": 30,
-          "id": "00000000-0000-4000-8000-000000000005:w1:s1",
+          "goalWeight": 12.5,
+          "id": "00000000-0000-4000-8000-000000000004:w1:s1",
           "programId": "00000000-0000-4000-8000-000000000001",
           "setNumber": 1,
           "updatedAt": 1783443616000,
           "week": 1
         },
         {
+          "createdAt": 1783443616000,
+          "exerciseId": "00000000-0000-4000-8000-000000000004",
+          "goalReps": 10,
+          "goalWeight": 12.5,
+          "id": "00000000-0000-4000-8000-000000000004:w1:s2",
+          "programId": "00000000-0000-4000-8000-000000000001",
+          "setNumber": 2,
+          "updatedAt": 1783443616000,
+          "week": 1
+        },
+        {
           "createdAt": 1783443617000,
-          "exerciseId": "00000000-0000-4000-8000-000000000006",
-          "goalTime": 30,
-          "id": "00000000-0000-4000-8000-000000000006:w1:s1",
+          "exerciseId": "00000000-0000-4000-8000-000000000005",
+          "goalReps": 10,
+          "goalWeight": 30,
+          "id": "00000000-0000-4000-8000-000000000005:w1:s1",
           "programId": "00000000-0000-4000-8000-000000000001",
           "setNumber": 1,
           "updatedAt": 1783443617000,
@@ -1052,13 +1058,23 @@
         },
         {
           "createdAt": 1783443618000,
+          "exerciseId": "00000000-0000-4000-8000-000000000006",
+          "goalTime": 30,
+          "id": "00000000-0000-4000-8000-000000000006:w1:s1",
+          "programId": "00000000-0000-4000-8000-000000000001",
+          "setNumber": 1,
+          "updatedAt": 1783443618000,
+          "week": 1
+        },
+        {
+          "createdAt": 1783443619000,
           "exerciseId": "00000000-0000-4000-8000-000000000007",
           "goalReps": 5,
           "goalWeight": 100,
           "id": "00000000-0000-4000-8000-000000000007:w1:s1",
           "programId": "00000000-0000-4000-8000-000000000001",
           "setNumber": 1,
-          "updatedAt": 1783443618000,
+          "updatedAt": 1783443619000,
           "week": 1
         }
       ],
@@ -1120,8 +1136,8 @@
   },
   "setup": [],
   "source": {
-    "commit": "a5d9b469c0a398075a29e73ca0268e28821590ee",
-    "tree": "040a0123fcb25d3847a3e0e78acb61de91b8b109"
+    "commit": "86b0f81457e8020c517bde73f240d400d9b46e0f",
+    "tree": "e48161a7d2fd2df973ab968456600386d73f5da9"
   },
   "title": "Per-side exercises: guessed from the name or chosen; weights logged per hand and reps per side; whether plates show",
   "zone": "UTC"

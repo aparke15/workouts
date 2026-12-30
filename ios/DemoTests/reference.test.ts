@@ -54,7 +54,7 @@ test('sample every shipped rig and its equipment for iPhone comparison', async (
       loop: demo.loop, muscles: demo.muscles, view: [...demo.center.toArray(), demo.size], duration: demo.duration };
     demo.dispose();
   }
-  expect(Object.keys(demos)).toHaveLength(742);
+  expect(Object.keys(demos)).toHaveLength(807);
   if (process.env.DEMO_OUTPUT) {
     // A tenth of the comparison's tolerance is plenty, and keeps the file small.
     writeFileSync(process.env.DEMO_OUTPUT, JSON.stringify({ demos, hands },

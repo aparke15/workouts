@@ -29,8 +29,11 @@ export interface TemplateMove {
   supersetWithNext?: boolean;
 }
 
+/** What a template needs: the library's words, but the things the library only calls "other" by name. */
+export type TemplateEquipment = Exclude<Equipment, 'other'> | 'plyo box' | 'medicine ball';
+
 interface WithEquipment {
-  equipment: Equipment[];
+  equipment: TemplateEquipment[];
 }
 
 interface WithDays {
@@ -89,7 +92,7 @@ export const daysPerWeek = (tpl: WithDays): number => tpl.days.length;
 export const EQUIPMENT_FILTERS = ['dumbbells', 'no equipment'] as const;
 export type EquipmentFilter = (typeof EQUIPMENT_FILTERS)[number];
 
-const HAS: Record<EquipmentFilter, Equipment[]> = { dumbbells: ['dumbbell', 'bodyweight'], 'no equipment': ['bodyweight'] };
+const HAS: Record<EquipmentFilter, TemplateEquipment[]> = { dumbbells: ['dumbbell', 'bodyweight'], 'no equipment': ['bodyweight'] };
 
 /** Whether everything the template needs is there. */
 export const fitsEquipment = (tpl: WithEquipment, filter: EquipmentFilter): boolean => tpl.equipment.every((q) => HAS[filter].includes(q));

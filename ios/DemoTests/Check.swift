@@ -40,7 +40,7 @@ private func matches(_ a: [Float], _ b: [Float]) -> Bool {
         let catalog = try JSONDecoder().decode(DemoCatalog.self, from: Data(contentsOf: path.appending(path: "demo-index.json")))
         let web = try JSONDecoder().decode(References.self, from: Data(contentsOf: URL(filePath: CommandLine.arguments[1])))
         let refs = web.demos
-        precondition(refs.count == 742 && Set(refs.keys) == Set(catalog.demos.keys))
+        precondition(refs.count == 807 && Set(refs.keys) == Set(catalog.demos.keys))
         try checkFailure(catalog, archive)
         var frames = 0, parts = 0, lines = 0, solids = 0, cords = 0
         var hands = Set<String>()
