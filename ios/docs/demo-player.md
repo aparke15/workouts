@@ -36,6 +36,11 @@ by a joint or on its own path. A tube with extra knots bends as one mesh.
 Handles can also turn within a fixed grip. Floor work replaces the vertices of
 either hand with its open shape once, on load.
 
+Version 4 tracks also list when each hand is open, for a release and catch or a
+hand-over-hand climb. The renderer prepares one vertex buffer for each set of
+open hands in use and `DemoScene.pose` picks one from the position, so seeking
+and looping need no extra state. Other demos keep a single buffer.
+
 One-sided exercises highlight only the working limb. Both limbs share one
 drawing, so its alpha channel marks those muscles and the shader applies the
 accent to one side. A small pass first records which pixels the figure covers.
@@ -76,13 +81,14 @@ layout and repacks geometry and channels without resampling motion. After
 intentional web media changes, regenerate with `--write` and inspect both
 `demo-index.json` and `demo-media.bin`. The check without flags compares both
 files byte for byte. No workflow runs it, so check it after changing web media.
-The packer is specific to the shipped rig and track versions 2 and 3.
+The packer is specific to the shipped rig and track versions 2 to 4.
 
 The comparison uses the actual web viewer and GLTFLoader with a stub for
 unpainted canvas allocation. Six sample times include interpolation, the
-endpoint and a second cycle. Across 807 demos the native test checks 4,842
+endpoint and a second cycle. Demos with changing hands add three around each
+change, in reverse order. Across 807 demos the native test checks 4,878
 poses, their world and skin matrices, equipment, cable segments, fixtures and
-bent cords with absolute tolerance 0.0001. It also checks the open hands,
+bent cords with absolute tolerance 0.0001. It also checks the vertices of every hand shape and which one each pose shows,
 camera angles, motion controls,
 reduce motion, loop and hold behavior, damaged resources and retry.
 

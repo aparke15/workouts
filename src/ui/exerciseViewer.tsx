@@ -9,6 +9,7 @@ import { cableLines } from './exerciseCable';
 import { stillPosition } from '../domain/exerciseAnimation';
 import { equipmentFor } from './exerciseEquipment';
 import { fixturesFor, type Fixture } from './exerciseFixtures';
+import { handShapes, type OpenSpan } from './exerciseHands';
 import { preserveVolume } from './exerciseSkinning';
 import { paintAtlas } from './exerciseTexture';
 
@@ -30,6 +31,8 @@ interface Track {
   workingSide?: -1 | 1;
   /** Extend the fingers on floor supports or reaches. */
   openHands?: (-1 | 1)[];
+  /** Version 4, instead of openHands. A hand opens at one sample and is closed again from another. */
+  openSpans?: OpenSpan[];
   /** Muscles used on both sides during an otherwise unilateral movement. */
   bilateral?: string[];
   // Version 1 attachments name only a joint and use the demo's single prop.
@@ -86,29 +89,14 @@ function views({ muscles, workingSide: side = 1, elevation, azimuth, attachments
 
 export async function loadDemo(body: ArrayBuffer, motion: ArrayBuffer, props: Record<string, ArrayBuffer>) {
   const track: Track = JSON.parse(strFromU8(unzlibSync(new Uint8Array(motion))));
-  if (![1, 2, 3].includes(track.version) || !track.root.length || !(track.durationMs > 0)) throw new Error('Invalid motion');
+  if (![1, 2, 3, 4].includes(track.version) || !track.root.length || !(track.durationMs > 0)) throw new Error('Invalid motion');
   if (track.focus) track.muscles = [track.focus];
   const loader = new GLTFLoader();
   const names = Object.keys(props);
   const [rig, ...equipment] = await Promise.all([body, ...Object.values(props)].map((data) => loader.parseAsync(data, '')));
   const model = rig!.scene;
   const athlete = model.getObjectByName('Athlete') as SkinnedMesh;
-  // Hand shape is fixed for a whole exercise. Apply the sparse GLB deltas
-  // once, so even an open palm needs no extra texture reads while playing.
-  const geometry = athlete.geometry;
-  for (const side of track.openHands ?? []) {
-    const index = athlete.morphTargetDictionary?.[side === 1 ? 'openRight' : 'openLeft'];
-    if (index === undefined || !geometry.morphTargetsRelative) throw new Error('Missing hand shape');
-    for (const name of ['position', 'normal'] as const) {
-      const base = geometry.getAttribute(name);
-      const delta = geometry.morphAttributes[name]![index]!;
-      for (let i = 0; i < base.count; i++) {
-        const x = delta.getX(i), y = delta.getY(i), z = delta.getZ(i);
-        if (x || y || z) base.setXYZ(i, base.getX(i) + x, base.getY(i) + y, base.getZ(i) + z);
-      }
-    }
-  }
-  geometry.morphAttributes = {};
+  const hands = handShapes(athlete, track.root.length, track);
   const joint = (name: string) => {
     const bone = athlete.skeleton.getBoneByName(name);
     if (!bone) throw new Error('Missing joint ' + name);
@@ -207,6 +195,7 @@ export async function loadDemo(body: ArrayBuffer, motion: ArrayBuffer, props: Re
         if (standing) {
           pelvis.position.copy(rest);
           for (const { bone } of channels) bone.quaternion.identity();
+          hands?.close();
         }
         // Leave space between the arms and trunk, and between the thighs.
         // Restore even joints with no animation channel when leaving the view.
@@ -227,6 +216,7 @@ export async function loadDemo(body: ArrayBuffer, motion: ArrayBuffer, props: Re
       pelvis.position.lerpVectors(positions[i]!, positions[next]!, t);
       for (const { bone, samples } of channels) bone.quaternion.slerpQuaternions(samples[i]!, samples[next]!, t);
       for (const { prop, samples } of swivels) prop.quaternion.slerpQuaternions(samples[i]!, samples[next]!, t);
+      hands?.pose(frame);
       gear.pose(phase);
       if (fixtures) {
         pelvis.updateWorldMatrix(true, true);
@@ -243,7 +233,7 @@ export async function loadDemo(body: ArrayBuffer, motion: ArrayBuffer, props: Re
       floor.geometry.dispose();
       (floor.material as MeshBasicMaterial).dispose();
       athlete.skeleton.dispose();
-      athlete.geometry.dispose();
+      (hands ?? athlete.geometry).dispose();
       skin.dispose();
       gear.dispose();
     },

@@ -323,21 +323,34 @@ def quaternion(matrix):
     return [round(v, 6) for v in (q.x, q.y, q.z, q.w)]
 
 
+def hand_shapes(frames):
+    """The hands open throughout, or `[side, first sample, sample after the last]` if any hand changes."""
+    assert all(set(sides) <= {-1, 1} for sides in frames)
+    if all(sides == frames[0] for sides in frames):
+        return frames[0], []
+    spans = []
+    for side in (-1, 1):
+        for i, sides in enumerate(frames):
+            if side not in sides:
+                continue
+            if spans and spans[-1][0] == side and spans[-1][2] == i:
+                spans[-1][2] = i + 1
+            else:
+                spans.append([side, i, i + 1])
+    return (), spans
+
+
 def track(skeleton, surface, exercise, props, rigid, opened=None):
     """Sample the keyed motion, place the props and frame the whole movement."""
     bones = skeleton.data.bones
     frames = []
     fixtures = []
     swivels = {}
-    open_hands = ()
+    open_hands, open_spans = (), []
     if isinstance(exercise, Movement):
         frames = list(exercise.poses(skeleton))
         attachments = frames[0].attachments
-        open_hands = frames[0].open_hands
-        if open_hands:
-            assert set(open_hands) <= {-1, 1} and opened
-            assert all(f.open_hands == open_hands for f in frames)
-            rigid = {**rigid, **{f'hand{s}': opened[f'hand{s}'] for s in open_hands}}
+        open_hands, open_spans = hand_shapes([f.open_hands for f in frames])
         for index in frames[0].swivels:
             swivels[index] = []
         loop = exercise.loop
@@ -384,7 +397,10 @@ def track(skeleton, surface, exercise, props, rigid, opened=None):
         clouds.append(surface.transformed(transforms) @ np.array(UP).T)
         skin.append(clouds[-1][:, 1].min())
         lowest.append(clouds[-1][clouds[-1][:, 1].argmin()])
+        fists = {f"hand{s}" for s in (-1, 1) if not frames or s not in frames[frame - 1].open_hands}
         for joint, points in rigid.items():
+            if joint.startswith("hand") and joint not in fists:
+                points = opened[joint]
             clouds.append(apply(posed[joint], points))
         for index, (prop, joint, placement) in enumerate(attachments):
             if index in swivels:
@@ -428,9 +444,12 @@ def track(skeleton, surface, exercise, props, rigid, opened=None):
         if index in swivels:
             entry["swivel"] = swivels[index]
         placed.append(entry)
-    motion = dict(version=3 if fixtures or swivels else 2, durationMs=(count - (0 if loop else 1)) * 50)
+    motion = dict(version=4 if open_spans else 3 if fixtures or swivels else 2,
+                  durationMs=(count - (0 if loop else 1)) * 50)
     if open_hands:
         motion["openHands"] = list(open_hands)
+    if open_spans:
+        motion["openSpans"] = open_spans
     if fixtures:
         motion["fixtures"] = fixtures
     if not loop:

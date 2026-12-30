@@ -3394,8 +3394,8 @@
     },
     "rope climb": {
       "props": [],
-      "track": "rope-climb.03c9c72d98cd00f9.track",
-      "trackBytes": 13950
+      "track": "rope-climb.e7763d45301d6c01.track",
+      "trackBytes": 14015
     },
     "captain's chair knee raise": {
       "props": [],
@@ -4961,15 +4961,15 @@
       "props": [
         "pull-up-bar"
       ],
-      "track": "plyo-pull-up.2907a1a9ee0fed40.track",
-      "trackBytes": 3966
+      "track": "plyo-pull-up.10d2d11cab3934aa.track",
+      "trackBytes": 3988
     },
     "clap pull-up": {
       "props": [
         "pull-up-bar"
       ],
-      "track": "clap-pull-up.3485de329fe02f2c.track",
-      "trackBytes": 4098
+      "track": "clap-pull-up.bf9528fe2bace3bf.track",
+      "trackBytes": 4110
     },
     "medicine ball chest pass": {
       "props": [],

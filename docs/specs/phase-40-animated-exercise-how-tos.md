@@ -525,7 +525,7 @@ e2e (playwright, production build) + physical devices:
    Trainer review and the physical-device checks remain separate from automated coverage.
 10. **Plyometrics.** 108 more exercises bring the catalog to 850. A cone, a hurdle, a tire and a
    sledgehammer make 40 props, which total 235,344 B (under 90,000 B gzip). The 850 tracks total
-   4,236,637 B, and the active 3D assets 4,693,045 B. The videos total 67,244,812 B and 51 minutes
+   4,236,736 B, and the active 3D assets 4,693,144 B. The videos total 67,245,775 B and 51 minutes
    40 seconds. The coverage test still holds the 3D catalog to the 12 MiB an on-device clip cache
    may use, with every demo counted at the size of the largest track. 850 demos leave 14,266 B a
    track, so `rope climb` and `inchworm` lost five samples each and `sled push`, at 14,154 B, is now
