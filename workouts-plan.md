@@ -144,7 +144,7 @@ more get added as program structures are collected.
     merging (newer copy wins, nothing deleted, undo); a nudge when nothing has left the phone
     for 30 days (snooze 7 days); persistent storage requested.
 27. exercise how-tos (`docs/specs/phase-27-exercise-how-tos.md`): short plain-text how-tos
-    (setup, steps, cues, mistakes) for all 850 built-in catalog exercises in a lazy offline-precached
+    (setup, steps, cues, mistakes) for all 807 built-in catalog exercises in a lazy offline-precached
     chunk; shown in the logger (collapsed under exercise notes), exercise page, exercise form
     ("use the how-to's cues"), library picker, swap sheet, and exercise progress; outbound
     "search for a demo" link for built-ins; optional admin-reviewed how-tos on shared library

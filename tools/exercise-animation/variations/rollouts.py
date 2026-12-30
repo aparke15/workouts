@@ -129,6 +129,6 @@ def ball_work(rig, t, *, pike=False):
 
 add("ab wheel rollout", roll, az=63, el=16, frames=86)
 add("barbell ab rollout", roll, bar=True, az=56, el=20, frames=88)
-add("military plank", military, frames=112, az=49, el=24)
+add("plank up-down", military, frames=112, az=49, el=24)
 add("ball pike", ball_work, pike=True, az=66, el=14, frames=83)
 add("stability ball knee tuck", ball_work, az=71, el=17)

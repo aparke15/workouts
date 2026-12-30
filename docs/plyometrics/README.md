@@ -3,7 +3,7 @@
 `plyometrics.csv` is the list: 108 exercises the catalog didn't have, each with an intensity, its
 sources and a short description in our own words. `pnpm import-exercises
 docs/plyometrics/plyometrics.csv` converts it to `src/data/exercises/plyometrics.json`, which keeps
-only the name, how it's logged, muscles and equipment. The descriptions are the checked mechanics to
+only the name, how it's logged, muscles, equipment and intensity (`plyometric`). The descriptions are the checked mechanics to
 write how-tos from; `docs/howtos/STYLE.md` still applies.
 
 To change an exercise, edit the CSV and convert it again (a test compares the two).
@@ -61,8 +61,13 @@ Left out of the list because the catalog has them, sometimes under another name:
 | plyo push-up, clap push-up | plyo push-up, clap push-ups |
 | overhead slam, dead ball slam | medicine ball slam |
 | rotational throw, scoop toss | medicine ball side throw |
-| sit-up and throw, wall ball | situp and throw, wall ball |
+| sit-up and throw, wall ball | sit-up and throw, wall ball |
 | jump rope, burpee, burpee broad jump, mountain climber | the same |
+
+Of these, the jumps and throws are marked with an intensity by hand: in `FIXES` in
+`scripts/import-exercises.ts`, and jump squats in `library.ts`. Those are our judgement. Jump rope,
+jumping jacks, burpees, burpee broad jump, mountain climber, wall ball and sit-up and throw aren't
+marked: they're done as conditioning or as an ab exercise.
 
 Left out for other reasons: isometric chest squeezes, kneeling arm drill, sprint-start technique and
 strap rows (not plyometric), and straddle jumps, flying-start hops and sandpit jumps (named, but never
@@ -71,6 +76,8 @@ described).
 ## programming
 
 For templates. The numbers are widely taught conventions, not one body's rule.
+`src/db/plyometricTemplates.test.ts` holds the built-in ones to them: it counts every landing at the top
+of the rep range (both legs of a set each side, two for a depth jump, none for throws and push-ups).
 
 - **foot contacts a session**: 80-100 beginner, 100-120 intermediate, 120-140 advanced
   ([CPA paper](https://ojs.ub.uni-konstanz.de/cpa/article/view/6015/5496), citing Potach & Chu 2008).

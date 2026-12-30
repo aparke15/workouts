@@ -504,7 +504,7 @@ extension BackupTests {
         tap("workout.programs")
         tap("Ended strength program, Winter")
         tap("Program results")
-        let row = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Dumbbell row")).firstMatch
+        let row = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Bent-over dumbbell row")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         for text in ["15 kg per side", "20 kg per side", "Change · +5 kg per side"] {
             XCTAssertTrue(row.label.contains(text), row.label)

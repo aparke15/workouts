@@ -56,9 +56,9 @@ function apart(a: Pose, b: Pose, inPlace = false) {
 // stretch, carry or jump that plays once and stops.
 const REPEATED = [
   'mountain climbers', 'burpees', 'jumping jacks', 'high knees', 'jump rope', 'stationary bike', 'rowing machine',
-  'stair climber', 'front-to-back leg swing', 'lateral leg swing', 'treadmill running', 'treadmill', 'elliptical',
-  'elliptical trainer', 'incline treadmill walk', 'air bike', 'weighted jumping jacks', 'seal jacks', 'butt kickers',
-  'heel flicks', 'skierg', 'battle ropes', 'battle rope double slam', 'jump lunges', 'compass jump', 'skaters',
+  'stair climber', 'front-to-back leg swing', 'lateral leg swing', 'treadmill', 'elliptical',
+  'incline treadmill walk', 'air bike', 'weighted jumping jacks', 'seal jacks', 'butt kickers',
+  'skierg', 'battle ropes', 'battle rope double slam', 'jump lunges', 'compass jump', 'skaters',
   'cat-cow', 'plank jack', 'twisted mountain climbers', 'crab crawl', 'thoracic bridge', 'standing side bend flow',
   'torso twists', 'pilates roll down', 'banded shoulder stretch', 'standing forward fold to half lift',
   'half-kneeling hip flexor rock', 'low lunge to half split', "world's greatest stretch", 'thread the needle flow',
@@ -103,7 +103,7 @@ test.each([
   'flexed arm hang', 'hanging tuck hold', 'hanging l-sit', 'front lever', 'back lever', 'human flag', 'ring l-sit',
   'triceps dip hold on dip bars', 'triceps dip hold on bench', 'copenhagen plank', 'trx side plank',
   'side plank leg lift hold', 'reverse plank', 'reverse tabletop hold', 'six inch hold', 'bench hollow hold',
-  'dead bug hold', 'boat pose', 'v-sit', 'plow pose', 'supported shoulderstand', 'reclined butterfly', 'fish pose',
+  'dead bug hold', 'boat pose', 'plow pose', 'supported shoulderstand', 'reclined butterfly', 'fish pose',
 ])('%s sets up, then holds the finished position', (key) => {
   const { loop, poses } = load(key);
   expect(loop).toBe(false);

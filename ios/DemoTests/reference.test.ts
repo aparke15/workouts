@@ -71,7 +71,7 @@ test('sample every shipped rig and its equipment for iPhone comparison', async (
       loop: demo.loop, muscles: demo.muscles, view: [...demo.center.toArray(), demo.size], duration: demo.duration };
     demo.dispose();
   }
-  expect(Object.keys(demos)).toHaveLength(850);
+  expect(Object.keys(demos)).toHaveLength(807);
   // Fists, either hand open, and both.
   expect(Object.keys(hands)).toHaveLength(4);
   if (process.env.DEMO_OUTPUT) {

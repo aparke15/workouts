@@ -87,4 +87,4 @@ def walk(rig, t):
 add("plyo push-up", spring, frames=40, az=54, el=13)
 add("clap push-ups", spring, clap=True, frames=42, az=32, el=14)
 add("spiderman push-up", spider, az=52, el=23, frames=105)
-add("pushup walk", walk, az=33, el=29, frames=114)
+add("push-up walk", walk, az=33, el=29, frames=114)

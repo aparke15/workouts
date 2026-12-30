@@ -18,9 +18,9 @@ test('text how-tos are precached, while the 3D viewer stays lazy and works under
   expect(howtosJs).toBeTruthy();
   expect(viewer).toBeTruthy();
 
-  // The entry is ~202 kB gzip. Leave room for build variation without absorbing Three.js.
+  // The entry is ~211 kB gzip, much of it the catalog and templates. Leave room for build variation without absorbing Three.js.
   const mainText = readFileSync(join(assetsDir, mainJs!), 'utf8');
-  expect(gzipSync(mainText).length).toBeLessThanOrEqual(210_000);
+  expect(gzipSync(mainText).length).toBeLessThanOrEqual(215_000);
   expect(mainText).not.toContain('elbows track inside your knees');
   expect(mainText).not.toContain('WebGLRenderer');
   const viewerText = readFileSync(join(assetsDir, viewer!), 'utf8');
@@ -569,7 +569,7 @@ for (const [index, group] of groups.entries()) {
           }
         }
         const inspect = sheet.getByRole('button', { name: 'muscle view' });
-        if (['jumping jacks', 'weighted jumping jacks', 'high knees', 'treadmill', 'stationary bike', 'elliptical'].includes(exercise)) {
+        if (['jumping jacks', 'weighted jumping jacks', 'high knees', 'stationary bike'].includes(exercise)) {
           await expect(inspect).toHaveCount(0);
         } else {
           const position = await slider.inputValue();
@@ -584,7 +584,7 @@ for (const [index, group] of groups.entries()) {
             expect(Math.min(left, right), exercise + ' front and rear targets in profile').toBeGreaterThan(50);
           }
           const paired = sheet.getByRole('button', { name: 'front and back', exact: true });
-          if (['bird-dog', 'seated spinal twist', 'kettlebell turkish get ups'].includes(exercise)) {
+          if (['bird-dog', 'seated spinal twist', 'kettlebell turkish get-up'].includes(exercise)) {
             await expect(paired).toHaveAttribute('aria-pressed', 'true');
             expect(Math.min(left, right), exercise + ' highlights on both figures').toBeGreaterThan(250);
             const { ink, contacts, halfMargin } = await sampleCanvas(canvas, true);

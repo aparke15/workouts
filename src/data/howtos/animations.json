@@ -285,9 +285,9 @@
       "durationMs": 3000
     },
     "elliptical": {
-      "file": "elliptical.4b8c23825b4a561c.mp4",
+      "file": "elliptical.6e0a941647cd5600.mp4",
       "variant": "moving handles",
-      "bytes": 88936,
+      "bytes": 93227,
       "durationMs": 1500
     },
     "face pull": {
@@ -430,9 +430,9 @@
       "durationMs": 4200
     },
     "treadmill": {
-      "file": "treadmill.408b487ccb6f07af.mp4",
+      "file": "treadmill.abe3d2c0ca88f470.mp4",
       "variant": "running",
-      "bytes": 42164,
+      "bytes": 45507,
       "durationMs": 800
     },
     "tricep pushdown": {
@@ -455,19 +455,9 @@
       "bytes": 50488,
       "durationMs": 3600
     },
-    "barbell preacher curl": {
-      "file": "barbell-preacher-curl.9a9dde5ae304babb.mp4",
-      "bytes": 94674,
-      "durationMs": 3900
-    },
     "barbell wrist curl": {
       "file": "barbell-wrist-curl.4ac149add1b2015b.mp4",
       "bytes": 36881,
-      "durationMs": 3100
-    },
-    "bilateral dumbbell wrist curl": {
-      "file": "bilateral-dumbbell-wrist-curl.c6663be4010bcad1.mp4",
-      "bytes": 40065,
       "durationMs": 3100
     },
     "cable curl": {
@@ -511,11 +501,6 @@
       "bytes": 82675,
       "durationMs": 5000
     },
-    "double kettlebell bicep curl": {
-      "file": "double-kettlebell-bicep-curl.dd79cfbf080f627b.mp4",
-      "bytes": 54785,
-      "durationMs": 3600
-    },
     "drag curl": {
       "file": "drag-curl.a58d61b64cc88c2c.mp4",
       "bytes": 81007,
@@ -531,12 +516,6 @@
       "bytes": 34132,
       "durationMs": 3100
     },
-    "dumbbell tricep extension": {
-      "file": "dumbbell-tricep-extension.19459adcffdeab3a.mp4",
-      "variant": "standing",
-      "bytes": 29732,
-      "durationMs": 3600
-    },
     "dumbbell tricep kickback": {
       "file": "dumbbell-tricep-kickback.b787414e6aecdf9e.mp4",
       "bytes": 54409,
@@ -550,11 +529,6 @@
     "ez-bar curl": {
       "file": "ez-bar-curl.0f26758ca1bb2316.mp4",
       "bytes": 60621,
-      "durationMs": 3600
-    },
-    "ez-bar lying triceps extension": {
-      "file": "ez-bar-lying-triceps-extension.7f0b352d9f264c7a.mp4",
-      "bytes": 49172,
       "durationMs": 3600
     },
     "ez-bar overhead tricep extension": {
@@ -639,11 +613,6 @@
       "bytes": 59882,
       "durationMs": 3600
     },
-    "one arm dumbbell preacher curl": {
-      "file": "one-arm-dumbbell-preacher-curl.f0ce315c4e5c37eb.mp4",
-      "bytes": 50255,
-      "durationMs": 3600
-    },
     "one arm kettlebell bicep curl": {
       "file": "one-arm-kettlebell-bicep-curl.2e6b4bd68445464b.mp4",
       "bytes": 38227,
@@ -665,11 +634,6 @@
       "bytes": 101968,
       "durationMs": 3600
     },
-    "seated dumbbell tricep extension": {
-      "file": "seated-dumbbell-tricep-extension.8aca9c63b6dcbadf.mp4",
-      "bytes": 37006,
-      "durationMs": 3600
-    },
     "single-arm dumbbell overhead tricep extension": {
       "file": "single-arm-dumbbell-overhead-tricep-extension.38064048dce4dde0.mp4",
       "bytes": 31964,
@@ -683,11 +647,6 @@
     "strict curl": {
       "file": "strict-curl.5eb46156572ae3df.mp4",
       "bytes": 53720,
-      "durationMs": 3600
-    },
-    "tricep kick-back": {
-      "file": "tricep-kick-back.f860e604d382a745.mp4",
-      "bytes": 54942,
       "durationMs": 3600
     },
     "wrist roller": {
@@ -708,11 +667,6 @@
     "bent arm barbell pullover": {
       "file": "bent-arm-barbell-pullover.733e3e618b9a1884.mp4",
       "bytes": 77762,
-      "durationMs": 4000
-    },
-    "bent-arm ez-bar pullover": {
-      "file": "bent-arm-ez-bar-pullover.a4372f9f59716a3e.mp4",
-      "bytes": 71059,
       "durationMs": 4000
     },
     "cable chest press": {
@@ -792,11 +746,6 @@
       "bytes": 44387,
       "durationMs": 3600
     },
-    "ez-bar bench press": {
-      "file": "ez-bar-bench-press.1cf13c37a736051e.mp4",
-      "bytes": 67849,
-      "durationMs": 3600
-    },
     "ez bar pullover": {
       "file": "ez-bar-pullover.524fabb9e6165564.mp4",
       "bytes": 63048,
@@ -806,11 +755,6 @@
       "file": "floor-ez-bar-press.6e76319f99d43e5b.mp4",
       "bytes": 67164,
       "durationMs": 3600
-    },
-    "floor kettlebell pullover": {
-      "file": "floor-kettlebell-pullover.d19178132dd2641d.mp4",
-      "bytes": 54117,
-      "durationMs": 4000
     },
     "floor press": {
       "file": "floor-press.1c0cc40f0d77a326.mp4",
@@ -890,11 +834,6 @@
     "single arm dumbbell bench press": {
       "file": "single-arm-dumbbell-bench-press.d3991509eab38126.mp4",
       "bytes": 44345,
-      "durationMs": 3600
-    },
-    "single dumbbell svend press": {
-      "file": "single-dumbbell-svend-press.69671eeb2a010f03.mp4",
-      "bytes": 45708,
       "durationMs": 3600
     },
     "smith machine bench press": {
@@ -1049,16 +988,6 @@
       "bytes": 80270,
       "durationMs": 3600
     },
-    "seated dumbbell shoulder press": {
-      "file": "seated-dumbbell-shoulder-press.89b1d7857c61ae56.mp4",
-      "bytes": 66938,
-      "durationMs": 3600
-    },
-    "seated smith machine shoulder press": {
-      "file": "seated-smith-machine-shoulder-press.6a77c70979a0f465.mp4",
-      "bytes": 69696,
-      "durationMs": 3900
-    },
     "shoulder press": {
       "file": "shoulder-press.912c5c7c256a8b31.mp4",
       "variant": "standing dumbbells",
@@ -1166,11 +1095,6 @@
       "bytes": 78433,
       "durationMs": 3600
     },
-    "straight-bar cable front raise": {
-      "file": "straight-bar-cable-front-raise.9d5610b10c0d9e4b.mp4",
-      "bytes": 77992,
-      "durationMs": 3800
-    },
     "balance dome single-leg stand": {
       "file": "balance-dome-single-leg-stand.8fd8835bc65640f2.mp4",
       "bytes": 52047,
@@ -1182,20 +1106,6 @@
       "bytes": 50822,
       "durationMs": 3600,
       "loop": false
-    },
-    "double dumbbell overhead carry": {
-      "file": "double-dumbbell-overhead-carry.f277d6968f62e654.mp4",
-      "bytes": 67903,
-      "durationMs": 3600,
-      "loop": false,
-      "preview": 0.5
-    },
-    "double kettlebell overhead carry": {
-      "file": "double-kettlebell-overhead-carry.535fa1b4111c6460.mp4",
-      "bytes": 68200,
-      "durationMs": 3600,
-      "loop": false,
-      "preview": 0.5
     },
     "dumbbell farmer's walk": {
       "file": "dumbbell-farmer-s-walk.80163d28715a750f.mp4",
@@ -1235,11 +1145,6 @@
       "durationMs": 3600,
       "loop": false,
       "preview": 0.5
-    },
-    "kettlebell halo": {
-      "file": "kettlebell-halo.11074953f14b2776.mp4",
-      "bytes": 88802,
-      "durationMs": 4400
     },
     "kettlebell overhead carry": {
       "file": "kettlebell-overhead-carry.f5fbc75c2e2d8321.mp4",
@@ -1306,16 +1211,6 @@
       "bytes": 53031,
       "durationMs": 1050
     },
-    "elliptical trainer": {
-      "file": "elliptical-trainer.6e0a941647cd5600.mp4",
-      "bytes": 93227,
-      "durationMs": 1500
-    },
-    "heel flicks": {
-      "file": "heel-flicks.78fe90d3e8b1b2af.mp4",
-      "bytes": 43403,
-      "durationMs": 950
-    },
     "incline treadmill walk": {
       "file": "incline-treadmill-walk.60d849c30a4befe5.mp4",
       "bytes": 62936,
@@ -1335,11 +1230,6 @@
       "file": "skierg.bb0e63e56de14e1e.mp4",
       "bytes": 65524,
       "durationMs": 2050
-    },
-    "treadmill running": {
-      "file": "treadmill-running.abe3d2c0ca88f470.mp4",
-      "bytes": 45507,
-      "durationMs": 800
     },
     "weighted jumping jacks": {
       "file": "weighted-jumping-jacks.034c60dc66d0a919.mp4",
@@ -1428,11 +1318,6 @@
       "bytes": 114499,
       "durationMs": 3600
     },
-    "kettlebell squat": {
-      "file": "kettlebell-squat.c9e5f677726ca7c6.mp4",
-      "bytes": 98366,
-      "durationMs": 3600
-    },
     "one arm kettlebell front squat": {
       "file": "one-arm-kettlebell-front-squat.6ffbcb2e34bd5293.mp4",
       "bytes": 98979,
@@ -1515,8 +1400,8 @@
       "bytes": 79322,
       "durationMs": 3300
     },
-    "curtsey lunges": {
-      "file": "curtsey-lunges.08c515418022f0a7.mp4",
+    "curtsy lunge": {
+      "file": "curtsy-lunge.08c515418022f0a7.mp4",
       "variant": "dumbbells",
       "bytes": 104871,
       "durationMs": 3900
@@ -1552,11 +1437,6 @@
       "variant": "double kettlebell",
       "bytes": 100784,
       "durationMs": 4950
-    },
-    "kettlebell offset reverse lunge and press": {
-      "file": "kettlebell-offset-reverse-lunge-and-press.b7ac2c1a41deacaf.mp4",
-      "bytes": 90252,
-      "durationMs": 5050
     },
     "kettlebell reverse lunge": {
       "file": "kettlebell-reverse-lunge.0eef142318962afd.mp4",
@@ -1642,11 +1522,6 @@
     "single-leg box squat": {
       "file": "single-leg-box-squat.aea61df372461e8b.mp4",
       "bytes": 110164,
-      "durationMs": 4050
-    },
-    "single leg squat": {
-      "file": "single-leg-squat.843023cf2fc2319e.mp4",
-      "bytes": 109001,
       "durationMs": 4050
     },
     "sissy squat": {
@@ -1852,11 +1727,6 @@
       "bytes": 85952,
       "durationMs": 3600
     },
-    "double dumbbell kickstand deadlift": {
-      "file": "double-dumbbell-kickstand-deadlift.42321df735184776.mp4",
-      "bytes": 97330,
-      "durationMs": 3700
-    },
     "dumbbell kickstand deadlift": {
       "file": "dumbbell-kickstand-deadlift.5650be0c77010012.mp4",
       "bytes": 99180,
@@ -1901,16 +1771,6 @@
       "file": "one-arm-kettlebell-swing.d04f2ba76804ff4b.mp4",
       "bytes": 76749,
       "durationMs": 2150
-    },
-    "one-arm single-leg dumbbell romanian deadlift": {
-      "file": "one-arm-single-leg-dumbbell-romanian-deadlift.4e40b68a19c0e064.mp4",
-      "bytes": 117019,
-      "durationMs": 4050
-    },
-    "one-arm single-leg kettlebell romanian deadlift": {
-      "file": "one-arm-single-leg-kettlebell-romanian-deadlift.831d7090bf104f3a.mp4",
-      "bytes": 111715,
-      "durationMs": 4050
     },
     "single leg rdl hold": {
       "file": "single-leg-rdl-hold.c2179feb00ac4e76.mp4",
@@ -2511,8 +2371,8 @@
       "bytes": 75322,
       "durationMs": 2000
     },
-    "pushup walk": {
-      "file": "pushup-walk.43c873121997b6d3.mp4",
+    "push-up walk": {
+      "file": "push-up-walk.43c873121997b6d3.mp4",
       "bytes": 182653,
       "durationMs": 5700
     },
@@ -2533,11 +2393,6 @@
       "durationMs": 3600,
       "loop": false
     },
-    "leg pull apart": {
-      "file": "leg-pull-apart.b8eb514b45d13d2d.mp4",
-      "bytes": 61908,
-      "durationMs": 3800
-    },
     "pilates leg pull front": {
       "file": "pilates-leg-pull-front.d3b61ae7ba5b01c6.mp4",
       "bytes": 82800,
@@ -2552,11 +2407,6 @@
       "file": "plank-knee-tuck.e9365ad08078dfee.mp4",
       "bytes": 92586,
       "durationMs": 4500
-    },
-    "plank row": {
-      "file": "plank-row.ea5cfbcf8dd583fe.mp4",
-      "bytes": 63927,
-      "durationMs": 5250
     },
     "renegade row": {
       "file": "renegade-row.68eb15a7a5769cb2.mp4",
@@ -2595,19 +2445,14 @@
       "bytes": 87701,
       "durationMs": 4400
     },
-    "military plank": {
-      "file": "military-plank.3c81b9ef6524a0c3.mp4",
+    "plank up-down": {
+      "file": "plank-up-down.3c81b9ef6524a0c3.mp4",
       "bytes": 126657,
       "durationMs": 5600
     },
     "stability ball knee tuck": {
       "file": "stability-ball-knee-tuck.3a00d8b8fcff4ae9.mp4",
       "bytes": 82754,
-      "durationMs": 3600
-    },
-    "bodyweight overhead press": {
-      "file": "bodyweight-overhead-press.bd38fe57bd9a0cb3.mp4",
-      "bytes": 139653,
       "durationMs": 3600
     },
     "handstand hold": {
@@ -2717,11 +2562,6 @@
       "durationMs": 3150,
       "loop": false
     },
-    "hanging pike": {
-      "file": "hanging-pike.180dd1a9037b9b0b.mp4",
-      "bytes": 77971,
-      "durationMs": 4400
-    },
     "hanging tuck hold": {
       "file": "hanging-tuck-hold.3866abba58d0e166.mp4",
       "bytes": 35231,
@@ -2738,11 +2578,6 @@
       "file": "toes-to-bar.12911960eee91358.mp4",
       "bytes": 75816,
       "durationMs": 4600
-    },
-    "chest dips": {
-      "file": "chest-dips.1aa1d60a6848ecaf.mp4",
-      "bytes": 57775,
-      "durationMs": 3600
     },
     "l sit": {
       "file": "l-sit.77e9b524cbc2c90c.mp4",
@@ -2829,11 +2664,6 @@
       "bytes": 62399,
       "durationMs": 3600
     },
-    "plate-loaded seated dip machine": {
-      "file": "plate-loaded-seated-dip-machine.7e64d4cfe11bbd2c.mp4",
-      "bytes": 82561,
-      "durationMs": 3600
-    },
     "seated dip machine": {
       "file": "seated-dip-machine.78b8d79bbeef8dd9.mp4",
       "bytes": 75233,
@@ -2848,11 +2678,6 @@
     "barbell rear delt row": {
       "file": "barbell-rear-delt-row.2fd588102358434a.mp4",
       "bytes": 85320,
-      "durationMs": 3600
-    },
-    "bent-over barbell row": {
-      "file": "bent-over-barbell-row.b17c4edb74e3a7c2.mp4",
-      "bytes": 95336,
       "durationMs": 3600
     },
     "bent-over dumbbell row": {
@@ -2941,19 +2766,9 @@
       "bytes": 58902,
       "durationMs": 3600
     },
-    "dumbbell bench pull": {
-      "file": "dumbbell-bench-pull.f513417c562b9e67.mp4",
-      "bytes": 85733,
-      "durationMs": 3600
-    },
     "single-arm chest-supported dumbbell row": {
       "file": "single-arm-chest-supported-dumbbell-row.26aab1a24703ab6d.mp4",
       "bytes": 58476,
-      "durationMs": 3600
-    },
-    "single-arm dumbbell row": {
-      "file": "single-arm-dumbbell-row.928c9488a57a741e.mp4",
-      "bytes": 69178,
       "durationMs": 3600
     },
     "banded standing row": {
@@ -3011,16 +2826,6 @@
       "bytes": 53972,
       "durationMs": 3600
     },
-    "v-bar lat pulldown": {
-      "file": "v-bar-lat-pulldown.834bc414cc8580af.mp4",
-      "bytes": 56923,
-      "durationMs": 3600
-    },
-    "v-bar tricep pushdown": {
-      "file": "v-bar-tricep-pushdown.e88ffe90a4ee34b5.mp4",
-      "bytes": 53410,
-      "durationMs": 3600
-    },
     "inverted row": {
       "file": "inverted-row.43000e3afa6838f0.mp4",
       "bytes": 94451,
@@ -3034,11 +2839,6 @@
     "ring row": {
       "file": "ring-row.7bfdf3f5c8e8ae7b.mp4",
       "bytes": 83216,
-      "durationMs": 3600
-    },
-    "rings inverted row": {
-      "file": "rings-inverted-row.bdc5fce7a3ea5f8a.mp4",
-      "bytes": 96747,
       "durationMs": 3600
     },
     "trx bicep curl": {
@@ -3168,12 +2968,6 @@
       "bytes": 64765,
       "durationMs": 3400
     },
-    "leg raise": {
-      "file": "leg-raise.c725ae3a3d005f98.mp4",
-      "variant": "flat bench",
-      "bytes": 60647,
-      "durationMs": 3600
-    },
     "lying leg raise": {
       "file": "lying-leg-raise.8c5b0735770ac4da.mp4",
       "bytes": 60792,
@@ -3225,8 +3019,8 @@
       "bytes": 122113,
       "durationMs": 4100
     },
-    "straightup situp": {
-      "file": "straightup-situp.2408db6cfad777ba.mp4",
+    "straight-arm sit-up": {
+      "file": "straight-arm-sit-up.2408db6cfad777ba.mp4",
       "bytes": 113254,
       "durationMs": 4400
     },
@@ -3251,21 +3045,10 @@
       "bytes": 110498,
       "durationMs": 4400
     },
-    "jackknife sit-up": {
-      "file": "jackknife-sit-up.c819e82c9f4f567e.mp4",
-      "bytes": 104746,
-      "durationMs": 3600
-    },
     "kettlebell russian twist": {
       "file": "kettlebell-russian-twist.55d9bdb2ec364cac.mp4",
       "bytes": 135387,
       "durationMs": 4350
-    },
-    "v-sit": {
-      "file": "v-sit.9c8749711c61599a.mp4",
-      "bytes": 97318,
-      "durationMs": 3350,
-      "loop": false
     },
     "v ups": {
       "file": "v-ups.d511756304481663.mp4",
@@ -3307,11 +3090,6 @@
       "bytes": 116259,
       "durationMs": 5550
     },
-    "standing oblique crunch": {
-      "file": "standing-oblique-crunch.d8c09ebf06f54fb4.mp4",
-      "bytes": 54434,
-      "durationMs": 3850
-    },
     "standing side bend flow": {
       "file": "standing-side-bend-flow.fdfdd3410f6e5c14.mp4",
       "bytes": 85219,
@@ -3338,8 +3116,8 @@
       "bytes": 93673,
       "durationMs": 3200
     },
-    "situp and throw": {
-      "file": "situp-and-throw.684f790dac1c29fc.mp4",
+    "sit-up and throw": {
+      "file": "sit-up-and-throw.684f790dac1c29fc.mp4",
       "bytes": 66870,
       "durationMs": 3550
     },
@@ -3348,8 +3126,8 @@
       "bytes": 59042,
       "durationMs": 3100
     },
-    "kettlebell turkish get ups": {
-      "file": "kettlebell-turkish-get-ups.e3fae0c458073c7f.mp4",
+    "kettlebell turkish get-up": {
+      "file": "kettlebell-turkish-get-up.e3fae0c458073c7f.mp4",
       "bytes": 208551,
       "durationMs": 8800
     },

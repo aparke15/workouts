@@ -1,8 +1,8 @@
 # Exercise animation authoring
 
-All 850 built-in exercises have a written guide, an interactive demo on
+All 807 built-in exercises have a written guide, an interactive demo on
 the [shared WebGL rig](#shared-webgl-rig) and a silent MP4 fallback. The
-628 loops wrap continuously. The other 222 play once and stop. Most are
+588 loops wrap continuously. The other 219 play once and stop. Most are
 setups into holds. The rest are mainly Olympic lifts, jumps, carries and
 sled work. The normal app build and tests need neither Blender nor Python.
 

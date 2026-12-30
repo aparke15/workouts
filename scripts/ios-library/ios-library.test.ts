@@ -110,7 +110,7 @@ function swaps(name: string, entries: BundledEntry[]): string[] {
   const main = groups(self.muscles.slice(0, self.mains ?? 1));
   const all = groups(self.muscles);
   return entries
-    .filter((x) => x !== self && x.metric === self.metric && groups(x.muscles).some((m) => main.includes(m)))
+    .filter((x) => x !== self && x.metric === self.metric && !x.plyometric === !self.plyometric && groups(x.muscles).some((m) => main.includes(m)))
     .map((x): [number, number, BundledEntry] => {
       const theirs = groups(x.muscles.slice(0, x.mains ?? 1));
       return [

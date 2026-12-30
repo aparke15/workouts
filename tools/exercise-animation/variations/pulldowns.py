@@ -112,10 +112,8 @@ def pushdown(rig, t, *, single=False):
 
 
 add("close grip lat pulldown", lat, mode="close", az=151, el=13)
-add("v-bar lat pulldown", lat, mode="v", az=131, el=15)
 add("reverse grip lat pulldown", lat, mode="reverse", az=142, el=12)
 add("one-arm lat pulldown", lat, mode="single", side=1, az=133, el=14)
 add("behind-the-neck lat pulldown", lat, mode="behind", az=149, el=11)
 add("straight-arm pulldown", sweep, az=127, el=16)
 add("single arm tricep pushdown", pushdown, single=True, side=1, az=112, el=14)
-add("v-bar tricep pushdown", pushdown, az=52, el=17)
