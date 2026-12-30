@@ -88,6 +88,9 @@ struct DemoTrack: Decodable, Sendable {
     let workingSide: Side?
     let bilateral: [String]?
     let openHands: [Side]?
+    /// Version 4, instead of openHands. Each is a side, the first sample with
+    /// that hand open, and the sample at which it is closed again.
+    let openSpans: [SIMD3<Int>]?
     let fixtures: [DemoFixture]?
     let attachments: [Attachment]
     let root: [SIMD3<Float>]
@@ -204,6 +207,8 @@ struct DemoScene: Sendable {
     }
 
     struct Pose {
+        /// The hands that are open.
+        let hands: [DemoTrack.Side]
         let joints: [simd_float4x4]
         let palette: [SIMD4<Float>]
         let parts: [[simd_float4x4]]
@@ -222,13 +227,15 @@ struct DemoScene: Sendable {
     let props: [String: DemoModel]
     let contours: [DemoContour]
     let instances: [Instance]
+    /// The open hands at each sample, or a single entry if they never change.
+    let hands: [[DemoTrack.Side]]
     private let swivels: [[simd_quatf]?]
     private let samples: [[simd_quatf]?]
     var loops: Bool { track.loop != false }
 
     init(track: DemoTrack, actor: DemoModel, props: [String: DemoModel], contours: [DemoContour]) throws {
         let joints = actor.nodes.compactMap(\.name)
-        guard [2,3].contains(track.version), track.durationMs > 0, track.view.w > 0, !track.root.isEmpty,
+        guard [2,3,4].contains(track.version), track.durationMs > 0, track.view.w > 0, !track.root.isEmpty,
               actor.nodes.count == 17, actor.nodes.first?.name == "pelvis", actor.meshes.count == 1,
               actor.nodes.allSatisfy({ $0.inverse != nil && $0.translation != nil }),
               Set(track.rotations.keys).isSubset(of: joints),
@@ -240,6 +247,19 @@ struct DemoScene: Sendable {
         self.actor = actor
         self.props = props
         self.contours = contours
+        if let spans = track.openSpans {
+            for span in spans {
+                guard abs(span.x) == 1, span.y >= 0, span.y < span.z, span.z <= track.root.count
+                else { throw DemoFailure.unavailable }
+            }
+            hands = track.root.indices.map { i in
+                [DemoTrack.Side.left, .right].filter { side in
+                    spans.contains { $0.x == side.rawValue && $0.y <= i && i < $0.z }
+                }
+            }
+        } else {
+            hands = [track.openHands ?? []]
+        }
         func unit(_ values: [SIMD4<Float>]) -> [simd_quatf] { values.map { simd_quatf(vector: $0).normalized } }
         swivels = (track.fixtures ?? []).map { $0.swivel.map(unit) }
         samples = actor.nodes.map { node in
@@ -260,6 +280,9 @@ struct DemoScene: Sendable {
         let i = min(Int(frame), count - 1)
         let j = loops ? (i + 1) % count : min(i + 1, count - 1)
         let t = frame - floor(frame)
+        // Match exerciseHands.ts. Each sample keeps its shape until the next
+        // one. Allow for rounding just below a whole sample.
+        let shape = hands[Int(frame + 0.001) % hands.count]
         var joints = [simd_float4x4]()
         var palette = [SIMD4<Float>]()
         for (index, bone) in actor.nodes.enumerated() {
@@ -311,7 +334,7 @@ struct DemoScene: Sendable {
             solids.append(DemoSolid(shape: part.shape, finish: part.finish,
                                     model: transform(center, rotation) * simd_float4x4(diagonal: SIMD4(scale, 1))))
         }
-        return Pose(joints: joints, palette: palette, parts: parts, lines: cables(parts), solids: solids, cords: cords)
+        return Pose(hands: shape, joints: joints, palette: palette, parts: parts, lines: cables(parts), solids: solids, cords: cords)
     }
 
     // Read sockets after interpolation. Two 38 cm rope strands meet at a
