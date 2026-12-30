@@ -213,10 +213,12 @@ final class DemoTests: XCTestCase {
         capture("clap-hang")
         let figure = app.images["demo.figure"]
         let hang = figure.screenshot().pngRepresentation
-        // The hands are open from 0.28 to 0.42. A drag can land well off its target,
-        // so try others until it stops inside. Outside, only the body has moved.
+        // The hands are open from 0.28 to 0.42. A drag can run about 0.08 past its
+        // target, so aim short first, and start each try from 0 so they don't affect
+        // each other. Outside, only the body has moved.
         let open: ClosedRange<CGFloat> = 0.29...0.41
-        for target in [0.35, 0.2, 0.3, 0.25, 0.38] as [CGFloat] {
+        for target in [0.27, 0.35, 0.31, 0.23] as [CGFloat] {
+            slider.adjust(toNormalizedSliderPosition: 0)
             slider.adjust(toNormalizedSliderPosition: target)
             if open.contains(slider.normalizedSliderPosition) { break }
         }
