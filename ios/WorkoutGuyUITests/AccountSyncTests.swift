@@ -652,23 +652,41 @@ final class AccountSyncTests: XCTestCase {
         see("Own plan", timeout: 12)
     }
 
+    /// Scrolls the sheet until the whole button is above the keyboard. A tap
+    /// on a covered button counts as hittable, and lands on the keyboard.
+    private func aboveKeyboard(_ id: String, line: UInt = #line) -> XCUIElement {
+        let button = app.buttons[id].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 6), id, line: line)
+        let keyboard = app.keyboards.firstMatch, screen = app.windows.firstMatch.frame
+        let top = app.navigationBars["Sign in"].frame.maxY
+        func gap() -> CGFloat {
+            let bottom = (keyboard.exists ? keyboard.frame.minY - 50 : screen.maxY - 40), frame = button.frame
+            return frame.maxY > bottom ? frame.maxY - bottom : min(0, frame.minY - top)
+        }
+        for _ in 0..<8 where gap() != 0 {
+            let move = max(-250, min(250, gap())), from = move > 0 ? top + 270 : top + 20
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            origin.withOffset(CGVector(dx: screen.midX, dy: from))
+                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: screen.midX, dy: from - move - (move > 0 ? 15 : -15))),
+                       withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTAssertEqual(gap(), 0, id, line: line)
+        XCTAssertGreaterThanOrEqual(button.frame.minX, screen.minX, id, line: line)
+        XCTAssertLessThanOrEqual(button.frame.maxX, screen.maxX, id, line: line)
+        return button
+    }
+
     func testPasswordSignInFitsTheLargestText() {
         launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         tap("tab.account")
         revealEdit("account.signIn").tap()
         type("coach@example.invalid", into: "signIn.email")
-        revealEdit("signIn.usePassword").tap()
+        aboveKeyboard("signIn.usePassword").tap()
         typePassword("synthetic-password")
-        let window = app.windows.firstMatch.frame
-        func fits(_ element: XCUIElement, line: UInt = #line) {
-            XCTAssertGreaterThanOrEqual(element.frame.minX, window.minX, line: line)
-            XCTAssertLessThanOrEqual(element.frame.maxX, window.maxX, line: line)
-        }
-        fits(app.staticTexts["signIn.passwordNote"])
-        fits(revealEdit("signIn.useCode"))
-        let submit = revealEdit("signIn.withPassword")
-        fits(submit)
-        submit.tap()
+        let note = app.staticTexts["signIn.passwordNote"].frame, screen = app.windows.firstMatch.frame
+        XCTAssertTrue(note.minX >= screen.minX && note.maxX <= screen.maxX)
+        _ = aboveKeyboard("signIn.useCode")
+        aboveKeyboard("signIn.withPassword").tap()
         XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
     }
 
