@@ -23,7 +23,7 @@ extension RecordValue {
 }
 
 extension View {
-    /// Shows Done above the keyboard while something inside this list or form is being edited.
+    /// Shows Done above the on-screen keyboard while a field in this list or form is being edited.
     /// Goes outside its other bottom bars.
     func keyboardDone(_ identifier: String = "keyboard.done") -> some View {
         modifier(KeyboardDone(identifier: identifier))
@@ -32,18 +32,27 @@ extension View {
 
 /// From iOS 26 on, the system's bar above the keyboard is clear. It covers the field being edited
 /// and takes the taps around it. There, Done gets a bar that is part of the page, so the page ends
-/// above it.
+/// above it. A hardware keyboard needs no bar.
 private struct KeyboardDone: ViewModifier {
     let identifier: String
-    @FocusState private var typing: Bool
+    @State private var open = false
+    /// The keyboard is for a field on this page, not for one in a sheet above it.
+    @State private var here = false
+    @State private var marker = PageMarker()
     @Environment(\.workoutTheme) private var theme
 
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
             content
-                .focused($typing)
+                .background { marker }
+                .onReceive(posts(UITextField.textDidBeginEditingNotification)) { here = marker.page(has: $0.object) }
+                .onReceive(posts(UITextView.textDidBeginEditingNotification)) { here = marker.page(has: $0.object) }
+                .onReceive(posts(UIResponder.keyboardWillChangeFrameNotification)) { post in
+                    let keyboard = post.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+                    open = marker.window.map { $0.bounds.maxY - (keyboard?.minY ?? .infinity) > 100 } ?? false
+                }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if typing {
+                    if open, here {
                         HStack {
                             Spacer()
                             button.buttonStyle(WorkoutButtonStyle(variant: .ghost, size: .small, expand: false))
@@ -67,4 +76,32 @@ private struct KeyboardDone: ViewModifier {
         }
         .accessibilityIdentifier(identifier)
     }
+
+    private func posts(_ name: Notification.Name) -> NotificationCenter.Publisher {
+        NotificationCenter.default.publisher(for: name)
+    }
+}
+
+/// An empty view that knows which page it is on: a screen of a navigation stack, a sheet or the app's root.
+private struct PageMarker: UIViewRepresentable {
+    private final class Place { weak var view: UIView? }
+    private let place = Place()
+
+    var window: UIWindow? { place.view?.window }
+
+    func page(has field: Any?) -> Bool {
+        var above: UIResponder? = place.view
+        while let next = above, !(next is UIViewController) { above = next.next }
+        guard let page = (above as? UIViewController)?.view, let field = field as? UIView else { return false }
+        return field.isDescendant(of: page)
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        place.view = view
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) { place.view = view }
 }

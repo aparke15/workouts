@@ -54,8 +54,8 @@ scrolled away. A draft lasts as long as its set is the next one.
 
 ## Done above the keyboard
 
-`keyboardDone()` in `EntryFields.swift` shows **Done** while something in a
-list or form is being edited. Use it instead of
+`keyboardDone()` in `EntryFields.swift` shows **Done** while the on-screen
+keyboard is open for a field in a list or form. Use it instead of
 `ToolbarItem(placement: .keyboard)`, on the list or form itself and outside
 its other bottom bars.
 
