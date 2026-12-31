@@ -21,7 +21,8 @@ NO_MESSAGE = "The message is in the log of the job that ran it."
 
 
 def plan(tests, ios):
-    """The jobs of one run. A focused run builds and tests on one machine for each iOS version."""
+    """The jobs of one run. A focused run builds and tests on one machine for each iOS version.
+    `reports` has the report that each job writes, with the name of that job in ios-tests.yml."""
     args, only = verify.parse(shlex.split(tests))
     if args.build or args.products or args.part or args.report or args.passes > 1:
         sys.exit("Only --filter and -only-testing: work here")
@@ -29,11 +30,13 @@ def plan(tests, ios):
     if args.filter or only:
         # Swift tests run on the Mac itself, so without a simulator test one job is enough.
         focused = [{**leg, "name": f"focused-ios{leg['ios']}"} for leg in (legs if only else legs[:1])]
-        return {"focused": focused, "swift": [], "builds": [], "parts": [], "reports": [job["name"] for job in focused]}
+        return {"focused": focused, "swift": [], "builds": [], "parts": [],
+                "reports": {job["name"]: f"focused, iOS {job['ios']}" for job in focused}}
     parts = [{**leg, "mac": part, "part": f"{part}/{PARTS}", "name": f"ios{leg['ios']}-{part}of{PARTS}"}
              for leg in legs for part in range(1, PARTS + 1)]
     return {"focused": [], "swift": legs[:1], "builds": legs, "parts": parts,
-            "reports": ["swift", *(part["name"] for part in parts)]}
+            "reports": {"swift": f"swift, Xcode {legs[0]['ios']}",
+                        **{part["name"]: f"iOS {part['ios']}, part {part['part']}" for part in parts}}}
 
 
 def join(reports):
@@ -56,10 +59,25 @@ def join(reports):
     return suites
 
 
-def summary(suites, stopped):
+def without_mac():
+    """The jobs of this run that never started: GitHub cancelled them because it had no machine for them."""
+    run = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+    jobs = json.loads(verify.output("gh", "api", f"{run}/jobs?per_page=100"))["jobs"]
+    return [job["name"] for job in jobs if job["conclusion"] == "cancelled" and not job["runner_id"]]
+
+
+def summary(suites, stopped, no_mac):
     """A table and the tests to look at, for the run's page. No details means that everything passed."""
     table = ["| | Passed | Failed | Did not run | Time in tests |", "| --- | --- | --- | --- | --- |"]
     details = []
+    if no_mac:
+        details += ["", "### GitHub had no Mac for these jobs", "",
+                    "They never started. That is not a test failure. This repeats them and any job that failed: "
+                    f"`gh run rerun {os.getenv('GITHUB_RUN_ID', 'RUN_ID')} --failed`", "", *(f"- {job}" for job in no_mac)]
+    if stopped:
+        details += ["", "### Jobs without results", "",
+                    "Their logs say why. A failed Swift test stops a job before its simulator tests, and a part "
+                    "doesn't run without its build.", "", *(f"- {job}" for job in stopped)]
     for platform, suite in suites.items():
         found = verify.problems(suite["expected"], suite["cases"])
         failed, missing = found.pop("failed", []), found.get("did not run", [])
@@ -72,25 +90,26 @@ def summary(suites, stopped):
                 details.append(f"- `{case['id']}` {'' if case['result'] == 'Failed' else case['result']}".rstrip())
                 details += [f"  - {' '.join(message.split())}" for message in case["messages"] or [NO_MESSAGE]]
         for kind, tests in found.items():
-            details += ["", f"### {platform}: {kind}", "", *(f"- `{test}`" for test in tests)]
+            lines = [f"- `{test}`" for test in tests]
+            if len(lines) > 20:  # A whole part. Folded, it doesn't bury the rest of the page.
+                lines = [f"<details><summary>{len(lines)} tests</summary>", "", *lines, "", "</details>"]
+            details += ["", f"### {platform}: {kind}", "", *lines]
         if suite.get("incomplete"):
             details += ["", f"### {platform}: incomplete test discovery", "", "Fewer tests than verify.py's minimum."]
-    if stopped:
-        details += ["", "### Jobs that stopped early", "", "Their logs say why. A failed Swift test stops a job before its "
-                    "simulator tests. A cancelled job without a log never got a Mac. Repeat it: "
-                    f"`gh run rerun {os.getenv('GITHUB_RUN_ID', 'RUN_ID')} --failed`", "", *(f"- {name}" for name in stopped)]
     if any(case["result"] != "Passed" for platform, suite in suites.items() if platform != SWIFT for case in suite["cases"]):
         details += ["", "The `xcresult-` artifacts have the screenshots and logs of the failures on a simulator."]
     return "\n".join([*table, *details, ""]), not details
 
 
-def annotations(suites):
+def annotations(suites, no_mac):
     """Workflow commands that show each failure on the run's page, with its line."""
     def escape(text, more=""):
         for character in "%\r\n" + more:
             text = text.replace(character, f"%{ord(character):02X}")
         return text
 
+    for job in no_mac:
+        yield f"::error title={escape(job, ':,')} never started::GitHub had no Mac for it. That is not a test failure."
     for platform, suite in suites.items():
         for case in (case for case in suite["cases"] if case["result"] != "Passed"):
             target, name = case["id"].split("/", 1)
@@ -102,15 +121,16 @@ def annotations(suites):
             yield f"::error {where}title={escape(f'{name} on {platform}', ':,')}::{escape(message)}"
 
 
-def report(folder, names):
+def report(folder, jobs, no_mac):
     reports = {}
-    for name in names:
+    for name in jobs:
         path = folder / f"{name}.json"
         reports[name] = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     # A job that got as far as choosing a simulator should also have results from it.
-    stopped = [name for name, found in reports.items() if not found.get("cases" if found.get("runtime") else "swift")]
+    stopped = [jobs[name] for name, found in reports.items()
+               if jobs[name] not in no_mac and not found.get("cases" if found.get("runtime") else "swift")]
     suites = join(list(reports.values()))
-    return *summary(suites, stopped), list(annotations(suites))
+    return *summary(suites, stopped, no_mac), list(annotations(suites, no_mac))
 
 
 if __name__ == "__main__":
@@ -118,7 +138,7 @@ if __name__ == "__main__":
         for key, value in plan(os.environ["TESTS"], os.environ["IOS"]).items():
             print(f"{key}={json.dumps(value)}")
     else:
-        text, passed, errors = report(Path(sys.argv[2]), json.loads(os.environ["REPORTS"]))
+        text, passed, errors = report(Path(sys.argv[2]), json.loads(os.environ["REPORTS"]), without_mac())
         print("\n".join([text, *errors]))
         if os.getenv("GITHUB_STEP_SUMMARY"):
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as page:

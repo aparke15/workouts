@@ -1,5 +1,6 @@
 """Desktop checks for the plan and the joined report of ios-tests.yml."""
 import json
+import re
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -23,7 +24,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual([leg["ios"] for leg in jobs["builds"]], ["27", "26"])
         self.assertEqual(len(jobs["parts"]), 2 * ci.PARTS)
         self.assertEqual(jobs["focused"], [])
-        self.assertEqual(jobs["reports"], ["swift", *(part["name"] for part in jobs["parts"])])
+        self.assertEqual(list(jobs["reports"]), ["swift", *(part["name"] for part in jobs["parts"])])
         self.assertEqual({leg["ios"] for leg in ci.plan("", "26")["parts"]}, {"26"})
 
     def test_full_runs_leave_two_macs_to_a_few_tests(self):
@@ -31,11 +32,20 @@ class PlanTests(unittest.TestCase):
 
     def test_a_few_tests_take_one_job_for_each_version(self):
         jobs = ci.plan("--filter 'testA|test B' -only-testing:WorkoutGuyUITests/TrainingTests", "both")
-        self.assertEqual(jobs["reports"], ["focused-ios27", "focused-ios26"])
+        self.assertEqual(list(jobs["reports"]), ["focused-ios27", "focused-ios26"])
         self.assertEqual((jobs["builds"], jobs["parts"]), ([], []))
 
     def test_swift_tests_alone_need_one_job(self):
-        self.assertEqual(ci.plan("--filter testReplay", "both")["reports"], ["focused-ios27"])
+        self.assertEqual(list(ci.plan("--filter testReplay", "both")["reports"]), ["focused-ios27"])
+
+    def test_the_report_knows_jobs_by_their_names_in_the_workflow(self):
+        workflow = Path(__file__).parents[2] / ".github/workflows/ios-tests.yml"
+        names = re.findall(r"^    name: (.+)", workflow.read_text(encoding="utf-8"), re.MULTILINE)
+        for tests in ("", "-only-testing:WorkoutGuyUITests"):
+            jobs = ci.plan(tests, "both")
+            for leg in (*jobs["focused"], *jobs["swift"], *jobs["parts"]):
+                filled = [re.sub(r"\$\{\{ matrix\.(\w+) \}\}", lambda key: str(leg.get(key[1])), name) for name in names]
+                self.assertIn(jobs["reports"][leg.get("name", "swift")], filled)
 
     def test_other_options_stop_the_run_before_it_needs_a_mac(self):
         for tests in ("--part 1/5", "--passes 2", "--filter x --report y", "-only-testing:", "testReplay"):
@@ -66,11 +76,11 @@ class ReportTests(unittest.TestCase):
         found, = (case for file in files.values() for case in file.get("cases", []) if case["id"] == name)
         found.update(result="Failed", messages=list(messages))
 
-    def report(self, files, names=None):
+    def report(self, files, names=None, no_mac=()):
         with TemporaryDirectory() as folder:
             for name, content in files.items():
                 (Path(folder) / f"{name}.json").write_text(json.dumps(content))
-            return ci.report(Path(folder), names or list(files))
+            return ci.report(Path(folder), {name: f"job {name}" for name in names or files}, no_mac)
 
     def test_parts_that_ran_everything_pass(self):
         text, passed, errors = self.report(self.reports())
@@ -97,9 +107,34 @@ class ReportTests(unittest.TestCase):
         del files["ios27-2"]
         text, passed, _ = self.report(files, ["swift", "ios27-1", "ios27-2"])
         self.assertFalse(passed)
-        self.assertIn("### Jobs that stopped early\n\nTheir logs say why.", text)
-        self.assertIn(" --failed`\n\n- ios27-2\n", text)
+        self.assertIn("### Jobs without results\n\nTheir logs say why.", text)
+        self.assertIn("\n\n- job ios27-2\n", text)
         self.assertIn(f"- `{UI[1]}`", text)
+
+    def test_a_job_that_github_had_no_mac_for_is_not_a_test_failure(self):
+        files = self.reports()
+        del files["ios27-2"]
+        text, passed, errors = self.report(files, ["swift", "ios27-1", "ios27-2"], ["job ios27-2"])
+        self.assertFalse(passed)
+        self.assertIn("### GitHub had no Mac for these jobs\n\nThey never started. That is not a test failure.", text)
+        self.assertIn(" --failed`\n\n- job ios27-2\n", text)
+        self.assertNotIn("Jobs without results", text)
+        self.assertEqual(errors, ["::error title=job ios27-2 never started::"
+                                  "GitHub had no Mac for it. That is not a test failure."])
+
+    def test_only_a_cancelled_job_without_a_machine_never_started(self):
+        jobs = [{"name": name, "conclusion": conclusion, "runner_id": runner} for name, conclusion, runner in (
+            ("passed", "success", 1), ("stopped by hand", "cancelled", 2), ("not needed", "skipped", 0),
+            ("no Mac", "cancelled", 0), ("this report", None, 3))]
+        with patch.object(verify, "output", return_value=json.dumps({"jobs": jobs})) as output, \
+                patch.dict("os.environ", GITHUB_REPOSITORY="owner/app", GITHUB_RUN_ID="7"):
+            self.assertEqual(ci.without_mac(), ["no Mac"])
+        output.assert_called_once_with("gh", "api", "repos/owner/app/actions/runs/7/jobs?per_page=100")
+
+    def test_the_missing_tests_of_a_whole_part_are_folded(self):
+        tests = {f"WorkoutGuyUITests/TrainingTests/test{number}" for number in range(30)}
+        text, _ = ci.summary({"iOS 27.2": {"expected": tests, "cases": [case(max(tests))]}}, [], [])
+        self.assertIn("### iOS 27.2: did not run\n\n<details><summary>29 tests</summary>\n\n- `", text)
 
     def test_simulator_tests_that_a_failed_swift_test_prevented_are_not_forgotten(self):
         files = {"focused-ios27": {"runtime": "iOS-27-2", **self.reports()["swift"]}}
@@ -107,7 +142,7 @@ class ReportTests(unittest.TestCase):
         text, passed, _ = self.report(files)
         self.assertFalse(passed)
         self.assertIn(f"- `{UNIT}`", text)
-        self.assertIn(" --failed`\n\n- focused-ios27\n", text)
+        self.assertIn("\n\n- job focused-ios27\n", text)
         self.assertNotIn("xcresult", text)
 
     def test_a_test_left_out_of_the_simulator_must_run_on_the_mac(self):
@@ -135,7 +170,7 @@ class ReportTests(unittest.TestCase):
         text, passed, _ = self.report(files)
         self.assertFalse(passed)
         self.assertIn(f"### iOS 27.2: failed\n\n- `{UI[-1]}`", text)
-        self.assertIn("- swift", text)
+        self.assertIn("- job swift", text)
 
     def test_failures_are_listed_and_point_at_the_line(self):
         files = self.reports()
