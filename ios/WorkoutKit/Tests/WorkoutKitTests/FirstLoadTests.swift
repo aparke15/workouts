@@ -190,7 +190,7 @@ extension WorkoutStoreTests {
         do {
             _ = try await other.exportPhoneBackup(in: home, at: 100)
             XCTFail("Unexpected backup")
-        } catch PhoneBackupError.unsupportedDestination {}
+        } catch PhoneBackupError.loading {}
         do {
             _ = try await Replicator(store: other, transport: LoadTransport([])).replicate(.space, in: home)
             XCTFail("Ordinary pass bypassed loading")

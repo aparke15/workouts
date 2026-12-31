@@ -216,7 +216,7 @@ private struct GoalReplay {
 
     func file(_ backup: JSON, _ write: TrainingWrite) async throws -> PhoneRestorePreview {
         try await store.previewPhoneRestore(backup.jsonData(), in: space, includeAccount: true,
-                                            now: write.at, personalSource: true)
+                                            now: write.at)
     }
 
     mutating func step(_ operation: JSON, peerURL: URL) async throws {
@@ -405,7 +405,7 @@ private extension GoalReplay {
     func decide(_ preview: PhoneRestorePreview?, _ resolution: GoalResolution? = nil,
                 at: Int64 = decisionTime) async throws {
         if let preview {
-            _ = try await store.confirmPhoneRestore(preview, stamp("unused", at), resolution: resolution)
+            _ = try await store.confirmPhoneRestoreWithSnapshot(preview, stamp("unused", at), resolution: resolution)
         } else {
             try await sync(stamp("unused", at), resolution: resolution)
         }

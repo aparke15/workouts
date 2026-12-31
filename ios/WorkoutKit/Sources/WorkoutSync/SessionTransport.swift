@@ -48,6 +48,18 @@ package protocol SessionTransport: Sendable {
     /// owns the mapping from an operation name to an existing server call
     /// and refuses any name it does not know. The default refuses all.
     func scoped(_ request: ScopedRequest, for binding: SyncBinding, access: String) async throws -> Data
+    /// Read one page for a backup, from any space the account is in. The same
+    /// rows and normalized reply as a sync pull, and never a write.
+    func backupPage(_ page: BackupPage, for binding: SyncBinding, access: String) async throws -> Data
+}
+
+/// A nil space reads the account's own records.
+package struct BackupPage: Sendable, Equatable {
+    package static let limit: Int64 = 1_000
+    package let space: String?
+    package let after: Int64
+
+    var kinds: [RecordKind] { RecordKind.allCases.filter { $0.set == (space == nil ? .account : .space) } }
 }
 
 extension SessionTransport {
@@ -56,6 +68,10 @@ extension SessionTransport {
     }
 
     package func scoped(_ request: ScopedRequest, for binding: SyncBinding, access: String) async throws -> Data {
+        throw SessionError.unavailable
+    }
+
+    package func backupPage(_ page: BackupPage, for binding: SyncBinding, access: String) async throws -> Data {
         throw SessionError.unavailable
     }
 }

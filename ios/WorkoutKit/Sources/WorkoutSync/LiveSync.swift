@@ -288,6 +288,19 @@ package struct SupabaseSessionTransport: SessionTransport {
         }
     }
 
+    /// The GET that sync sends, with another space's id. Row-level security
+    /// already decides which spaces this account can read.
+    package func backupPage(_ page: BackupPage, for binding: SyncBinding, access: String) async throws -> Data {
+        guard case .account = binding.space.owner, !access.isEmpty else { throw SessionError.unauthorized }
+        let call: RecordValue = [
+            "table": page.space == nil ? "account_records" : "records", "after": .integer(page.after),
+            "limit": .integer(BackupPage.limit), "kinds": .array(page.kinds.map { .string($0.rawValue) }),
+        ]
+        let space = ShownSpace(owner: binding.space.owner, id: page.space ?? binding.space.id,
+                               generation: binding.space.generation)
+        return try await records(page.space == nil ? .account : .space, call.jsonData(), space: space, access: access)
+    }
+
     static func memberships(_ reply: RecordValue) throws -> [Membership] {
         guard let rows = reply.elements else { throw SessionError.unavailable }
         return try rows.map { row -> Membership in

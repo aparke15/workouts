@@ -297,6 +297,30 @@ final class SupabaseContractTests: XCTestCase {
         }
     }
 
+    /// A backup reads other spaces with the GET that sync sends. It never writes.
+    func testContractBackupPagesReadOnlyTheNamedTable() async throws {
+        let script = Script(), adapter = transport(script)
+        let binding = SyncBinding(ShownSpace(owner: .account("synthetic-a"), id: "space-a"))
+        for (space, table) in [("space-b", "records"), (nil, "account_records")] as [(String?, String)] {
+            script.expect(200, Data("[]".utf8)) { sent in
+                let parts = try XCTUnwrap(URLComponents(url: XCTUnwrap(sent.url), resolvingAgainstBaseURL: false))
+                let query = Dictionary(uniqueKeysWithValues: (parts.queryItems ?? []).map { ($0.name, $0.value) })
+                XCTAssertEqual(sent.httpMethod ?? "GET", "GET")
+                XCTAssertNil(sent.httpBody)
+                XCTAssertTrue(parts.path.hasSuffix("/" + table), parts.path)
+                XCTAssertEqual(query["space_id"] ?? nil, space.map { "eq." + $0 })
+                XCTAssertEqual(query["rev"], "gt.7")
+                XCTAssertEqual(query["limit"], "1000")
+            }
+            let reply = try await adapter.backupPage(BackupPage(space: space, after: 7), for: binding, access: "t")
+            XCTAssertEqual(reply, Data("[]".utf8))
+        }
+        XCTAssertEqual(script.remaining, 0)
+        await fails(.unauthorized) {
+            try await adapter.backupPage(BackupPage(space: "space-b", after: 0), for: SyncBinding(ShownSpace.local), access: "t")
+        }
+    }
+
     // MARK: replies
 
     func testContractRevisionsMustBeExactIntegers() throws {

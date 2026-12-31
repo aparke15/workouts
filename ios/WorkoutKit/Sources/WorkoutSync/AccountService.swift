@@ -1,4 +1,5 @@
 import Foundation
+import WorkoutDomain
 import WorkoutStore
 
 /// Everything a build needs to reach an identity provider and the record
@@ -669,6 +670,52 @@ public actor AccountService {
         do { result = try await session.command(body) } catch { throw AccountError.from(error) }
         guard current(scope) != nil else { throw AccountError.scopeChanged }
         return result
+    }
+
+    /// One backup file with every space this account can see, read from the
+    /// server, with this phone's unsent changes on top (web makeBackup).
+    /// Without the server, only what this phone has: check `source`.
+    /// Cancel the task to stop. Nothing is written anywhere.
+    public func backup(in scope: ScopeToken, online: Bool, at: Int64,
+                       progress: @escaping @Sendable (AccountBackup.Progress) -> Void = { _ in }) async throws -> AccountBackup {
+        guard let session = current(scope), let opened = context else { throw AccountError.scopeChanged }
+        // Refuses a loading space or a workout in progress before any request.
+        let unsent = try await perform(in: scope) { try $0.unsentRecords() }
+        let shown = opened.shownSpace
+        var reason = AccountBackup.Reason.offline
+        if online {
+            do {
+                let reader = BackupPages(shown: scope.shown.id, spaces: { try await session.backupSpaces() },
+                                         page: { try await session.backupPage($0) },
+                                         unsent: { try await session.command { try $0.unsentRecords() } },
+                                         phone: {
+                                             guard let info = shown?.backupInfo else { throw SessionError.scopeChanged }
+                                             let file = try RecordValue(json: await session.command { try $0.phoneBackup(as: info, at: at) })
+                                             return .init(info: info, records: file["spaces"].elements?.first?["records"] ?? [:])
+                                         },
+                                         progress: progress)
+                let made = try await reader.read(unsent, at: at)
+                guard current(scope) != nil else { throw AccountError.scopeChanged }
+                return made
+            } catch {
+                try Task.checkCancellation()
+                // Switching or signing out closes the session this was reading with.
+                guard current(scope) != nil else { throw AccountError.scopeChanged }
+                let failure = AccountError.from(error)
+                if failure as? AccountError == .signInAgain {
+                    // A switch or sync in progress settles the account itself.
+                    if syncing { throw AccountError.scopeChanged }
+                    lock(SessionError.unauthorized)
+                }
+                switch failure as? AccountError {
+                case .offline?: break
+                case .unavailable?, .expired?, .refused?, .denied?: reason = .unavailable
+                default: throw failure
+                }
+            }
+        }
+        let data = try await perform(in: scope) { try $0.phoneBackup(as: shown?.backupInfo, at: at) }
+        return try AccountBackup(data, at: at, source: .phone(reason, space: shown?.title))
     }
 
     /// Feature calls (coaching, #122) under the exact grant. See ScopedRequest.

@@ -418,6 +418,38 @@ package actor SessionCoordinator {
         return reply
     }
 
+    /// The spaces to read for a backup. Read only: a removal from the shown
+    /// space goes through the next sync, which closes it (S4).
+    func backupSpaces() async throws -> [Membership] {
+        try await reading { session in
+            let receive = try await session.prepare().start(.membership)
+            return try await SyncLifecycle.membershipReply(receive)
+        }
+    }
+
+    func backupPage(_ page: BackupPage) async throws -> Data {
+        try await reading { [remote] in try await remote.backupPage(page, for: $0.binding, access: $0.access) }
+    }
+
+    /// Reading twice changes nothing, so a request the server called expired
+    /// is sent once more with a renewed token.
+    private func reading<T: Sendable>(_ request: (AuthorizedTransport) async throws -> T) async throws -> T {
+        for retried in [false, true] {
+            let session = try await authorized()
+            do {
+                let reply = try await request(session)
+                guard session.permit.valid(), active?.binding === session.binding else { throw SessionError.scopeChanged }
+                return reply
+            } catch {
+                let failure = session.failure(error)
+                if failure as? SessionError == .expired, !retried { continue }
+                if failure as? SessionError == .unauthorized { try? await deny(session.binding) }
+                throw failure
+            }
+        }
+        throw SessionError.expired
+    }
+
     /// The changed scope must open a fresh coordinator and validate again.
     package func switchTo(_ id: String) async throws -> ShownSpace {
         let session = try await authorized()
