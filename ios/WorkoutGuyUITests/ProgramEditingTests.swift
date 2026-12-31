@@ -216,7 +216,7 @@ final class ProgramEditingTests: XCTestCase {
         let field = app.textFields[id].firstMatch
         reveal(field, line: line)
         XCTAssertEqual(field.value as? String, old, line: line)
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+        field.focus(atEnd: true)
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + new)
         field.expectText(new, line: line)
         tap("Done", line: line)

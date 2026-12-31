@@ -158,7 +158,7 @@ extension TrainingCase {
             field.tap()
             field.typeText(text)
         } else {
-            field.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+            field.focus(atEnd: true)
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + text)
         }
         field.expectText(text)
@@ -1617,7 +1617,7 @@ extension TimerTrainingTests {
         timerRepeats(true)
         let rest = app.textFields["Rest between"]
         XCTAssertEqual(rest.value as? String, "45")
-        rest.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+        rest.focus(atEnd: true)
         rest.typeText("oops")
         rest.expectText("45oops")
         tap("Done")
