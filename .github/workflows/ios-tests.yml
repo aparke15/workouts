@@ -187,6 +187,9 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read  # To tell a job that never got a Mac from one that failed.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -196,4 +199,5 @@ jobs:
           merge-multiple: true
       - env:
           REPORTS: ${{ needs.plan.outputs.reports }}
+          GH_TOKEN: ${{ github.token }}
         run: python3 ios/scripts/ci.py report reports
