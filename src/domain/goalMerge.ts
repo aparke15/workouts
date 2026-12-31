@@ -8,7 +8,7 @@ import type { BaseRecord, SetPlan } from './types';
  * chose last, everything else from the version that wins. See docs/adr/0012.
  *
  * The database merges the same way (push_records in supabase/schema.sql), and so does the iPhone
- * app (GoalMerge.swift). fixtures/goal-merge.json has the cases all three are tested with.
+ * app (GoalMerge.swift). fixtures/replication/goal-merge.json has the cases all three are tested with.
  */
 
 /** When someone last set or cleared the goal by hand, or 0 if nobody has since goals got a time. */

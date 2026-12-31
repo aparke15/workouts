@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import type { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
-import goalMerge from '../../fixtures/goal-merge.json' with { type: 'json' };
+import goalMerge from '../../fixtures/replication/goal-merge.json' with { type: 'json' };
 import { ACCOUNT_KINDS, CLIENT_WRITABLE, RECORD_KINDS, TRAINER_UNWRITABLE } from '../domain/kinds';
 import { db } from '../db/db';
 import { startWorkoutTemplate } from '../db/oneOff';

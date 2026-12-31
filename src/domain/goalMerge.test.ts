@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import goalMerge from '../../fixtures/goal-merge.json' with { type: 'json' };
+import goalMerge from '../../fixtures/replication/goal-merge.json' with { type: 'json' };
 import { chosenAt, goalTime, mergeAnswer, mergePlans, pickPlan, sameGoal } from './goalMerge';
 import type { SetPlan } from './types';
 

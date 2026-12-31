@@ -23,6 +23,7 @@ let package = Package(
             dependencies: ["WorkoutDomain", "WorkoutStore", "WorkoutSync"],
             exclude: ["ReplicationCases/README.md"],
             resources: [.process("ReplicationCases/v1"), .process("ReplicationCases/v1-manifest.json"),
+                        .process("ReplicationCases/goal-merge.json"),
                         .copy("ReplicationCases/restored-goals"), .copy("AccountCases")]
         ),
     ]
