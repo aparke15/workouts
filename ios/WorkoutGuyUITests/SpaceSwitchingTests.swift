@@ -93,6 +93,7 @@ final class SpaceSwitchingTests: XCTestCase {
             tap("Workout options")
             XCTAssertTrue(app.buttons["Exercise history"].waitForExistence(timeout: 6))
             XCTAssertEqual(app.buttons["Workout note"].exists, offered, space)
+            shot(self, app, "options " + space)
             // A workout in progress would keep the trainer in this space.
             tap("Discard workout")
             let alert = app.alerts["Discard this workout?"]

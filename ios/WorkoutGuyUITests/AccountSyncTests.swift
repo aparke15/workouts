@@ -277,6 +277,7 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertEqual(refused.label, "1 change couldn’t sync")
         XCTAssertEqual(app.staticTexts["account.refusedChange"].label, "Your settings: the server can’t read it")
         XCTAssertTrue(app.staticTexts["account.lastSynced"].label.hasPrefix("Last synced today "))
+        shot(self, app, "refused-change")
     }
 
     /// The edit is sent about two seconds later, while Undo is still offered.
@@ -319,6 +320,7 @@ final class AccountSyncTests: XCTestCase {
         let text = app.staticTexts["correction.notice"]
         XCTAssertTrue(text.waitForExistence(timeout: 5), notice, line: line)
         XCTAssertEqual(text.label, notice, line: line)
+        shot(self, app, notice)
         app.buttons["correction.undo"].tap()
         XCTAssertTrue(app.staticTexts["Change undone."].waitForExistence(timeout: 5), notice, line: line)
     }
@@ -725,4 +727,10 @@ extension AccountSyncTests {
         plum.tap()
         XCTAssertTrue(plum.wait(for: \.isSelected, toEqual: true, timeout: 6))
     }
+}
+
+@MainActor func shot(_ test: XCTestCase, _ app: XCUIApplication, _ name: String) {
+    let a = XCTAttachment(screenshot: app.screenshot())
+    a.name = name; a.lifetime = .keepAlways
+    test.add(a)
 }
