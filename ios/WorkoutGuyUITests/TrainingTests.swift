@@ -158,7 +158,7 @@ extension TrainingCase {
             field.tap()
             field.typeText(text)
         } else {
-            field.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+            field.focus(atEnd: true)
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + text)
         }
         field.expectText(text)
@@ -1616,7 +1616,7 @@ extension TimerTrainingTests {
         timerRepeats(true)
         let rest = app.textFields["Rest between"]
         XCTAssertEqual(rest.value as? String, "45")
-        rest.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+        rest.focus(atEnd: true)
         rest.typeText("oops")
         rest.expectText("45oops")
         tap("Done")
@@ -1951,6 +1951,8 @@ extension GymTrainingTests {
         enter("Exercise name", "Row")
         enter("Starting weight", "100")
         tap("Done")
+        // On an iPhone 16 this row is under the home indicator, where a tap doesn't open its menu.
+        if app.buttons["exercise.lastSet"].frame.maxY > app.frame.maxY - 34 { app.swipeUp(velocity: .slow) }
         tap("exercise.lastSet")
         tap("AMRAP")
         tap("Save exercise")

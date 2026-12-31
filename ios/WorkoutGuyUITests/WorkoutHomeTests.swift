@@ -18,6 +18,18 @@ extension XCUIElement {
         return false
     }
 
+    /// Taps this field, or puts the cursor after its text. On iOS 18 a field in
+    /// a form has the frame of its whole row. Its middle can be above the text,
+    /// under a label, and its end is in the margin. A tap there does nothing.
+    func focus(atEnd: Bool = false) {
+        if #available(iOS 26, *) {
+            return atEnd ? coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap() : tap()
+        }
+        let margin = frame.height < 44 ? 2.0 : 22
+        coordinate(withNormalizedOffset: CGVector(dx: atEnd ? 1 : 0.5, dy: 0.65))
+            .withOffset(CGVector(dx: atEnd ? -margin : 0, dy: 0)).tap()
+    }
+
     /// Checks what this field holds, once the app has had time to take in the
     /// last keys. On a slow Mac, typeText returns before that.
     func expectText(_ text: String, file: StaticString = #filePath, line: UInt = #line) {

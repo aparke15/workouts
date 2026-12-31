@@ -61,7 +61,7 @@ struct ControlsFixture {
     func enter(_ id: String, _ text: String) {
         let field = app.textFields[id]
         XCTAssertTrue(field.exists || field.waitForExistence(timeout: 6), id)
-        field.tap()
+        field.focus()
         field.typeText(text)
     }
 }

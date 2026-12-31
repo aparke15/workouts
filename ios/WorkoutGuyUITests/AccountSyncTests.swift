@@ -30,7 +30,7 @@ final class AccountSyncTests: XCTestCase {
     private func type(_ text: String, into id: String, line: UInt = #line) {
         let field = app.textFields[id].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 6), id, line: line)
-        field.tap()
+        field.focus()
         field.typeText(text)
     }
 

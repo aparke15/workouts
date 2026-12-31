@@ -67,7 +67,7 @@ final class ThemeJourneyTests: XCTestCase {
         let field = app.textFields["theme.custom.\(key).hex"].firstMatch
         reveal(field)
         let old = field.value as? String ?? ""
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+        field.focus(atEnd: true)
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + value)
         field.expectText(value)
     }
