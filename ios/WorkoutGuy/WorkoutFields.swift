@@ -63,6 +63,8 @@ struct WorkoutField: View {
                 focus.wrappedValue = nil
             }
             .onChange(of: focus.wrappedValue) { _, current in
+                // The text field doesn't report that it lost the focus. The next first tap selects anew.
+                if wanted != nil { wanted = nil }
                 guard current == id, !text.isEmpty else { return }
                 // Let the initiating tap finish placing the insertion point.
                 let draft = text
