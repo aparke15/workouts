@@ -218,12 +218,13 @@ public actor AccountService {
 
     private func establish(_ session: SessionCoordinator) async throws {
         let backlog = try await session.command { try $0.syncBacklog() }
-        let role = await session.role, remembered = await session.remembered
+        let role = await session.role, remembered = await session.remembered, spaces = await session.memberships
         guard case .account(let account) = backlog.shown.owner else { throw SessionError.scopeChanged }
         invalidate()
         phase = .ready
         context = AccountContext(scope: ScopeToken(epoch: epoch, account: account, shown: backlog.shown),
-                                 role: role.map(AccountRole.init), spaces: [], accountType: nil, accountTypeKnown: false,
+                                 role: role.map(AccountRole.init), spaces: spaces.map { AccountSpace($0) },
+                                 accountType: nil, accountTypeKnown: false,
                                  remembered: remembered.map { AccountSpace($0) })
         apply(backlog)
     }
@@ -532,14 +533,17 @@ public actor AccountService {
 
     // MARK: transitions
 
-    public func request(_ transition: SessionTransition, from scope: ScopeToken, online: Bool) async throws -> AccountSnapshot {
+    /// `load: false` returns a switch as soon as the new space is shown, still
+    /// locked. The caller then syncs, so it can offer another switch meanwhile.
+    public func request(_ transition: SessionTransition, from scope: ScopeToken, online: Bool,
+                        load: Bool = true) async throws -> AccountSnapshot {
         guard let session = current(scope) else { throw AccountError.scopeChanged }
         switch transition {
         case .refresh: return await sync(online: online)
         case .switchSpace(let id):
             guard online else { throw AccountError.offline }
             if scope.shown.id.utf8.elementsEqual(id.utf8) { return publish() }
-            return try await leaving(scope) { try await self.switchSpace(id, session: session, scope: scope) }
+            return try await leaving(scope) { try await self.switchSpace(id, session: session, scope: scope, load: load) }
         }
     }
 
@@ -560,7 +564,8 @@ public actor AccountService {
 
     /// S4 switch then a new coordinator for the new generation. Unsent or
     /// refused space edits and an active workout refuse the switch.
-    private func switchSpace(_ id: String, session: SessionCoordinator, scope: ScopeToken) async throws -> AccountSnapshot {
+    private func switchSpace(_ id: String, session: SessionCoordinator, scope: ScopeToken,
+                             load: Bool = true) async throws -> AccountSnapshot {
         if scope.shown.id.utf8.elementsEqual(id.utf8) { return publish() }
         guard !syncing else { throw AccountError.busy }
         syncing = true
@@ -576,7 +581,7 @@ public actor AccountService {
         syncing = false
         // The old grant ends here, before any read of the new space.
         let reopened = await reopen(online: true)
-        guard reopened.phase == .ready else { return reopened }
+        guard load, reopened.phase == .ready else { return reopened }
         return await sync(online: true, refreshed: true)
     }
 
@@ -591,24 +596,25 @@ public actor AccountService {
     }
 
     /// The account's own space, made at most once by the server.
-    public func openPersonalSpace(from scope: ScopeToken, online: Bool) async throws -> AccountSnapshot {
+    /// `load` as in `request`.
+    public func openPersonalSpace(from scope: ScopeToken, online: Bool, load: Bool = true) async throws -> AccountSnapshot {
         guard current(scope) != nil else { throw AccountError.scopeChanged }
         guard online else { throw AccountError.offline }
-        guard scope.hasSpace else { return try await enterPersonalSpace(from: scope) }
-        return try await leaving(scope) { try await self.enterPersonalSpace(from: scope) }
+        guard scope.hasSpace else { return try await enterPersonalSpace(from: scope, load: load) }
+        return try await leaving(scope) { try await self.enterPersonalSpace(from: scope, load: load) }
     }
 
-    private func enterPersonalSpace(from scope: ScopeToken) async throws -> AccountSnapshot {
+    private func enterPersonalSpace(from scope: ScopeToken, load: Bool = true) async throws -> AccountSnapshot {
         guard let session = current(scope), let previous = context else { throw AccountError.scopeChanged }
         if let personal = previous.spaces.first(where: { $0.role == .personal }) {
-            return try await switchSpace(personal.id, session: session, scope: scope)
+            return try await switchSpace(personal.id, session: session, scope: scope, load: load)
         }
         let reply: AccountReply
         do { reply = try await session.account(.createPersonalSpace) } catch { throw AccountError.from(error) }
         guard context == previous, case .space(let made) = reply, made.role == .personal else {
             throw AccountError.scopeChanged
         }
-        return try await switchSpace(made.id, session: session, scope: scope)
+        return try await switchSpace(made.id, session: session, scope: scope, load: load)
     }
 
     /// Pushes first when online. Unsent or refused edits and an active

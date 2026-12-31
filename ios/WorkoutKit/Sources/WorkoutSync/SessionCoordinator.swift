@@ -42,6 +42,9 @@ package actor SessionCoordinator {
     package private(set) var renewals = 0
     /// The role read when the open grant was validated. Nil without a space.
     package private(set) var role: SpaceRole?
+    /// The list that validated the open grant. Empty when `openSaved` opened
+    /// it, or for a first sign-in, until a sync reads one.
+    package private(set) var memberships: [Membership] = []
     /// The shown space as last saved, when `openSaved` opened this grant.
     package private(set) var remembered: Membership?
 
@@ -194,6 +197,7 @@ package actor SessionCoordinator {
         let space = Membership(opened.binding.space.id, opened.membership)
         active = AuthorizedTransport(remote: remote, binding: opened.binding, access: "", permit: permit)
         role = space.role
+        memberships = []
         remembered = space
         phase = .ready
         return true
@@ -264,7 +268,7 @@ package actor SessionCoordinator {
         let binding = account.binding
         phase = account.initial ? .signedOut : .locked
         let candidate = AuthorizedTransport(remote: remote, binding: binding, access: credentials.access, permit: permit)
-        var validated: SpaceRole?
+        var validated: [Membership] = []
         do {
             if let attemptID { try check(attemptID) }
             if account.initial {
@@ -288,7 +292,8 @@ package actor SessionCoordinator {
         }
         unsaved = nil
         active = candidate
-        role = validated
+        role = SyncLifecycle.role(in: binding.space, validated)
+        memberships = validated
         remembered = nil
         phase = .ready
     }

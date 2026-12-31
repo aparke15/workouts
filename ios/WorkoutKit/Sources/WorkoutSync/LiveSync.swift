@@ -281,9 +281,13 @@ package struct SupabaseSessionTransport: SessionTransport {
         guard case .account = binding.space.owner, !access.isEmpty else { throw SessionError.unauthorized }
         let transport = self
         return PreparedTransport(binding: binding) { request in
-            // Dispatch now. Cancelling the waiting task cannot retract it.
+            // Dispatch now. Cancelling the waiting task cannot retract it,
+            // except a download, which changes nothing on the server.
             let task = Task { try await transport.lifecycle(request, space: binding.space, access: access) }
-            return { try await task.value }
+            guard case .records(_, let data) = request, try RecordValue(json: data)["rpc"].text == nil else {
+                return { try await task.value }
+            }
+            return { try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() } }
         }
     }
 

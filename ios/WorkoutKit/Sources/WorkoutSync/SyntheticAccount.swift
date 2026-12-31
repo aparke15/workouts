@@ -77,6 +77,7 @@ public final class SyntheticAccountServer: Sendable {
     let now: @Sendable () -> Int64
     private let file: URL?
     private let state: OSAllocatedUnfairLock<State>
+    private let pullFaults = OSAllocatedUnfairLock<[String: PullFault]>(initialState: [:])
     let holds = OSAllocatedUnfairLock<[String: SyntheticHold]>(initialState: [:])
 
     /// With a file, state survives relaunch inside a disposable test folder.
@@ -144,6 +145,16 @@ public final class SyntheticAccountServer: Sendable {
         holds.withLock { $0["pull"] = hold }
         return hold
     }
+
+    /// Downloads of one space, until cleared. Not kept across a relaunch.
+    public enum PullFault: Sendable {
+        /// A server error each time.
+        case fails
+        /// No answer until the phone gives up. The gate opens at the first one.
+        case stalls(SyntheticGate)
+    }
+
+    public func setPullFault(_ fault: PullFault?, space: String) { pullFaults.withLock { $0[space] = fault } }
 
     /// Leave the next session renewal without an answer until `release` opens,
     /// as a stalled network would. Nothing reaches the server before then.
@@ -406,6 +417,14 @@ extension SyntheticAccountServer: SessionTransport {
             }
         case .records(let set, let data):
             let call = try RecordValue(json: data)
+            if set == .space, call["rpc"].text == nil, let fault = pullFaults.withLock({ $0[binding.space.id] }) {
+                switch fault {
+                case .fails: throw SessionError.unavailable
+                case .stalls(let arrived):
+                    arrived.open()
+                    try await Task.sleep(for: .seconds(3_600))
+                }
+            }
             let refuse = options.refuseSettings
             let rows = try mutate(call["rpc"].text != nil ? "push" : "pull") { current -> [RecordValue] in
                 try requireOnline(current)

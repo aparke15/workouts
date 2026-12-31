@@ -46,6 +46,12 @@ final class AccountModel {
     @ObservationIgnored private var periodic: Task<Void, Never>?
     @ObservationIgnored private var loadingRetry: Task<Void, Never>?
     @ObservationIgnored private var active = false
+    /// The running sync, so leaving a space that is still loading needn't
+    /// wait for it. Syncs asked for before `loadsLeft` changed are skipped.
+    @ObservationIgnored private var load: Task<AccountSnapshot, Never>?
+    @ObservationIgnored private var loadsLeft = 0
+    /// A switch was asked for and hasn't ended. It may wait for a queued step.
+    private(set) var switching = false
     @ObservationIgnored private var monitor: NWPathMonitor?
     @ObservationIgnored private var lastShown: (account: String, space: AccountSpace)?
     @ObservationIgnored private var captchaCount = 0
@@ -125,6 +131,10 @@ final class AccountModel {
             }
             if arguments.contains("-syntheticLoadFails") { server.refuseSpacePulls(.max) }
             if arguments.contains("-syntheticLoadFailsOnce") { server.refuseSpacePulls(1) }
+            if arguments.contains("-syntheticClientLoadFails") { server.setPullFault(.fails, space: "space-coach") }
+            if arguments.contains("-syntheticClientLoadStalls") {
+                server.setPullFault(.stalls(SyntheticGate()), space: "space-coach")
+            }
             if arguments.contains("-syntheticRevoke") { server.revokeSessions() }
             if arguments.contains("-syntheticPeerRename") {
                 server.peerRename(space: "space-a", program: "program-a", name: "Winter training", at: TrainingModel.now)
@@ -210,7 +220,22 @@ final class AccountModel {
 
     func sync() {
         loadingRetry?.cancel()
-        run { service, online in await service.sync(online: online) }
+        let left = loadsLeft
+        run { [weak self] service, online in
+            guard let self, self.loadsLeft == left else { return await service.snapshot() }
+            let load = Task { await service.sync(online: online) }
+            self.load = load
+            defer { self.load = nil }
+            return await load.value
+        }
+    }
+
+    /// Nothing of a locked space is in use, and a load that is cut off
+    /// resumes at its cursor.
+    private func leaveLoading() {
+        guard snapshot.phase == .ready, snapshot.spaceLocked else { return }
+        loadsLeft += 1
+        load?.cancel()
     }
 
     /// The person asked again from the closed screen.
@@ -372,9 +397,18 @@ final class AccountModel {
     /// opens the account's own programs, made now if it has none (web
     /// openMyPrograms).
     func switchSpace(to space: AccountSpace?, from scope: ScopeToken) {
-        run(user: true, finished: { [weak self] in self?.switched(to: space, $0) }) { service, online in
-            guard let space else { return try await service.openPersonalSpace(from: scope, online: online) }
-            return try await service.request(.switchSpace(space.id), from: scope, online: online)
+        guard !switching else { return }
+        switching = true
+        leaveLoading()
+        run(user: true, finished: { [weak self] error in
+            self?.switching = false
+            self?.switched(to: space, error)
+            // Load the new space, or carry on with the one still shown. The
+            // loading screen offers another switch meanwhile.
+            self?.sync()
+        }) { service, online in
+            guard let space else { return try await service.openPersonalSpace(from: scope, online: online, load: false) }
+            return try await service.request(.switchSpace(space.id), from: scope, online: online, load: false)
         }
     }
 

@@ -6,11 +6,11 @@ import XCTest
 final class SpaceSwitchingTests: XCTestCase {
     private let app = XCUIApplication()
 
-    private func open(_ email: String) {
+    private func open(_ email: String, _ flags: [String] = []) {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
         app.launchArguments = ["-checkOfflineLaunch", "-syntheticAccount", "-AppleLanguages", "(en)",
-                               "-AppleLocale", "en_US"]
+                               "-AppleLocale", "en_US"] + flags
         app.launch()
         tap("tab.account")
         tap("account.signIn")
@@ -78,6 +78,38 @@ final class SpaceSwitchingTests: XCTestCase {
         tap("workout.space")
         tap("spaces.row.space-own")
         shows("My programs", "Own plan", not: ["Coach plan"])
+    }
+
+    /// On a bad connection a trainer opens a client's space, then goes home
+    /// without waiting for it and without signing out.
+    private func leavesAClientsSpace(_ flag: String, showing gate: String, line: UInt = #line) {
+        open("coach@example.invalid", [flag])
+        shows("My programs", "Own plan", not: ["Coach plan"], line: line)
+        tap("workout.space", line: line)
+        tap("spaces.row.space-coach", line: line)
+        XCTAssertTrue(app.descendants(matching: .any)[gate].firstMatch.waitForExistence(timeout: 12), gate, line: line)
+        let chip = app.buttons["workout.space"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 6), line: line)
+        XCTAssertEqual(chip.label, "Showing Casey (client). Switch", line: line)
+        XCTAssertEqual(app.buttons.matching(identifier: "workout.space").count, 1, line: line)
+        XCTAssertFalse(text("Own plan").exists, line: line)
+        XCTAssertFalse(text("Coach plan").exists, line: line)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = gate
+        shot.lifetime = .keepAlways
+        add(shot)
+        tap("workout.space", line: line)
+        tap("spaces.row.space-own", line: line)
+        shows("My programs", "Own plan", not: ["Coach plan"], line: line)
+        XCTAssertFalse(app.descendants(matching: .any)["account.gate"].exists, line: line)
+    }
+
+    func testLeavingAClientsSpaceWhileItLoads() {
+        leavesAClientsSpace("-syntheticClientLoadStalls", showing: "gate.loading")
+    }
+
+    func testLeavingAClientsSpaceWhoseLoadingStopped() {
+        leavesAClientsSpace("-syntheticClientLoadFails", showing: "gate.loadingStopped")
     }
 
     func testTrainerLibraryTagsStayHomeAndClientDeletionExplainsTheOverview() {

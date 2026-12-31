@@ -121,7 +121,7 @@ package struct SyncLifecycle: Sendable {
         _ = try await memberships(writer, pass)
     }
 
-    private static func role(in space: ShownSpace, _ list: [Membership]) -> SpaceRole? {
+    static func role(in space: ShownSpace, _ list: [Membership]) -> SpaceRole? {
         list.first { $0.id.utf8.elementsEqual(space.id.utf8) }?.role
     }
 
@@ -155,9 +155,9 @@ package struct SyncLifecycle: Sendable {
     /// edits. A space opens without this check only after it passed once
     /// (SessionCoordinator.openSaved), and then sends nothing until a sync has
     /// read a new list.
-    /// Returns the role in the shown space, or nil when no space is shown.
+    /// Returns the account's spaces as the server lists them.
     @discardableResult
-    func validateMembership() async throws -> SpaceRole? {
+    func validateMembership() async throws -> [Membership] {
         // A pre-S5 operation already has its authorization and durable
         // scope. Never require membership in a space we may have just left.
         try await store.withSyncRun(binding, transition: true) { writer, pass in
@@ -174,7 +174,7 @@ package struct SyncLifecycle: Sendable {
             throw SessionError.scopeChanged
         }
         return try await store.withSyncRun(binding) { writer, pass in
-            Self.role(in: pass.space, try await memberships(writer, pass))
+            try await memberships(writer, pass)
         }
     }
 
