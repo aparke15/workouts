@@ -246,7 +246,7 @@ the [email verification page](#email-verification-page) for that environment.
 For both Debug and Release, [the app plist](../WorkoutGuy-Info.plist)
 uses `WORKOUT_SYNC_CALLBACK_SCHEME` for `WorkoutSyncCallbackScheme` and
 the registered URL type. Supabase must allow the exact return address
-`com.aparke15.workoutguy://auth-callback`. Keep the Google provider's
+`dev.integratedsoftware.workoutguy://auth-callback`. Keep the Google provider's
 HTTPS redirect to Supabase and the existing web destination unchanged.
 The app supplies the native return address as `redirect_to` when starting
 the Google PKCE flow. Only the pending authentication session can finish
@@ -295,11 +295,20 @@ Checks still to do on an isolated hosted project unless noted:
    [S5 Keychain results](account-recovery.md#storage-and-verification-limits)
    cover simulators only.
 
+Settings to change, in this order:
+
+1. Allow `dev.integratedsoftware.workoutguy://auth-callback` in the
+   production Supabase project's redirect list. It only allows the old
+   `com.aparke15.workoutguy://auth-callback` so far.
+2. Repeat the Google sign-in check with a build that uses the new address.
+3. Remove the old address once the new one works.
+
 Done:
 
 - **Manual check, 2026-12-30.** Signing in with an emailed code and with
-  both Google sign-in options worked. This check didn't cover expired or
-  reused codes, or a revoked session.
+  both Google sign-in options worked. Google used the old return address,
+  `com.aparke15.workoutguy://auth-callback`. This check didn't cover
+  expired or reused codes, or a revoked session.
 - The [local Supabase runs](isolated-supabase.md#recorded-results) cover
   codes delivered to Mailpit, including wrong, spent and expired ones,
   refresh rotation, sign-out after a lost reply, a second account on the

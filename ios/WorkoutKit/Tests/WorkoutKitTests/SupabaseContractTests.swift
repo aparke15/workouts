@@ -517,7 +517,7 @@ final class SupabaseContractTests: XCTestCase {
     }
 
     func testGoogleUsesTheRegisteredIPhoneCallback() throws {
-        let scheme = "com.aparke15.workoutguy"
+        let scheme = "dev.integratedsoftware.workoutguy"
         var info: [String: Any] = ["WorkoutSyncURL": "https://synthetic.invalid", "WorkoutSyncAnonKey": "k",
                                    "WorkoutSyncCallbackScheme": scheme, "WorkoutSyncGoogle": true,
                                    "WorkoutSyncCaptcha": true]
@@ -530,7 +530,7 @@ final class SupabaseContractTests: XCTestCase {
         let url = try XCTUnwrap(transport(Script()).authorizeURL(challenge: "fixture", scheme: config.callbackScheme))
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let redirects = items.filter { $0.name == "redirect_to" }.compactMap(\.value)
-        XCTAssertEqual(redirects, ["com.aparke15.workoutguy://auth-callback"])
+        XCTAssertEqual(redirects, ["dev.integratedsoftware.workoutguy://auth-callback"])
         let redirect = try XCTUnwrap(redirects.first)
         let callback = try XCTUnwrap(URL(string: redirect + "?code=fixture-code"))
         XCTAssertEqual(GoogleCallback.parse(callback, scheme: config.callbackScheme), .code("fixture-code"))
