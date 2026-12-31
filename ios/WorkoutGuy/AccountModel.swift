@@ -686,7 +686,7 @@ final class AccountModel {
         switch error {
         case .invalidEmail?: "Enter a valid email address."
         case .invalidCode?: "That code didn’t work. Check the latest email and try again."
-        case .captchaRequired?: "Verification isn’t available. Try again later."
+        case .captchaRequired?: "The verification didn’t go through. Try again."
         case .staleAttempt?, .expired?: "That sign-in expired. Start again."
         case .cancelled?: "Google sign-in was cancelled."
         case .offline?: "Your workouts stay on this iPhone. Try again when you’re connected."

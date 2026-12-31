@@ -80,7 +80,11 @@ function must(): SupabaseClient {
 
 class SyncError extends Error {}
 
-function fail(e: { message: string } | null): asserts e is null {
+/** The CAPTCHA answer was refused or already used. The form keeps what was typed and gets a new answer. */
+export const CHECK_REFUSED = "the check didn't go through. try again.";
+
+function fail(e: { message: string; code?: string } | null): asserts e is null {
+  if (e?.code === 'captcha_failed') throw new SyncError(CHECK_REFUSED);
   if (e) throw new SyncError(e.message.replace(/^AbortError: /, ''));
 }
 
