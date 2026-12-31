@@ -213,7 +213,7 @@ extension ControlsTests {
                     label.press(forDuration: 0, thenDragTo: label.withOffset(CGVector(dx: 0, dy: 80)))
                 }
                 XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
-                XCTAssertFalse(done.exists)
+                XCTAssertTrue(done.waitForNonExistence(timeout: 2), "It leaves with the keyboard")
             }
             if size == "default" {
                 XCTAssertTrue(app.staticTexts["1 of 3 sets logged"].waitForExistence(timeout: 5))
