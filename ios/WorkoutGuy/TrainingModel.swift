@@ -10,6 +10,7 @@ struct RandomIDs: IDSource {
 @MainActor @Observable
 final class TrainingModel {
     let alerts: RestAlerts
+    @ObservationIgnored private let restCue = RestCue()
 
     init() {
         let center: any RestNotificationCenter
@@ -20,12 +21,24 @@ final class TrainingModel {
         #endif
         alerts = RestAlerts(center: center, now: { TrainingModel.now })
         alerts.onExpiry = { [weak self] _ in self?.persistExpiry() }
+        alerts.onCue = { [restCue] _ in restCue.play() }
     }
 
     private(set) var recoveryClock = TrainingModel.now
 
     func refreshRecoveryClock() {
         recoveryClock = Self.now
+    }
+
+    /// Updates the reminder in place. Notices with Undo stay on screen.
+    func updateBackupFacts(_ change: (inout BackupFacts) -> Void) {
+        guard var latest = snapshot, var facts = latest.backup else { return }
+        change(&facts)
+        latest.backup = facts
+        let (copied, recovered) = (copyNotice, recoveryNotice)
+        snapshot = latest
+        copyNotice = copied
+        recoveryNotice = recovered
     }
 
     func activate() {
@@ -303,6 +316,14 @@ extension TrainingModel {
         guard let store, let space else { throw StoreError.wrongSpace }
         return try await store.command(in: space) { try $0.workoutHistory(dates) }
     }
+
+    /// The Workout tab's week: workouts on each day, Sunday first, and the calendar's mark.
+    func week(at now: Int64, _ dates: LocalDates) async throws -> (workouts: [Int], mark: CalendarMark?) {
+        guard let store, let space else { throw StoreError.wrongSpace }
+        return try await store.command(in: space) {
+            (try $0.weekWorkouts(at: now, dates), try $0.accountPreferences().storedMark)
+        }
+    }
 }
 
 extension TrainingModel {
@@ -311,7 +332,7 @@ extension TrainingModel {
     enum Edit { case history, startInterval, plates, focus, finishDraft, programStructure }
 
     /// An expiry may commit by itself or alongside the next user action.
-    func save(logging: Bool = false, change: PauseChange? = nil, edit: Edit? = nil, draft: DraftRoute? = nil,
+    func save(logging: Bool = false, change: ClockChange? = nil, edit: Edit? = nil, draft: DraftRoute? = nil,
               _ mutation: Mutation? = nil) {
         guard let store, let space, !saving, mutation != nil || draft != nil || alerts.observed != nil else { return }
         if !canEditPrograms, draft?.makesProgram == true {

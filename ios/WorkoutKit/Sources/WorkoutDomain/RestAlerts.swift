@@ -19,12 +19,19 @@ public final class RestAlerts {
     public private(set) var state: State = .available
     public private(set) var observed: WorkoutRest?
     public var onExpiry: (@MainActor (WorkoutRest) -> Void)?
+    /// The rest ran out in front of the person: play the cue. At most once per
+    /// rest, and never for one that ended while the app was away or closed.
+    public var onCue: (@MainActor (WorkoutRest) -> Void)?
 
     private let center: any RestNotificationCenter
     private let now: () -> Int64
     private var current: WorkoutRest?
     private var pausedAt: Int64?
     private var resuming = false
+    // The person is dismissing or changing this rest. It can't run out until
+    // that write settles.
+    private var held = false
+    private var openedAt: Int64?
     private var revision = 0
     // Refreshes invalidate scheduling decisions. A delivery remains evidence
     // across those refreshes until this particular rest is retired.
@@ -64,6 +71,7 @@ public final class RestAlerts {
         current = next
         self.pausedAt = pausedAt
         resuming = false
+        held = false
         return refresh()
     }
 
@@ -77,7 +85,25 @@ public final class RestAlerts {
         observed = nil
         delivery = nil
         resuming = false
+        held = false
         center.cancelPending()
+    }
+
+    /// Tell the coordinator when the app comes to the front, before anything
+    /// observes a deadline. Control Center or a banner on top doesn't count as
+    /// leaving: iOS shows no alert for an app that is still in front.
+    public func appOpened(at instant: Int64) {
+        if openedAt == nil { openedAt = instant }
+    }
+
+    public func appLeft() {
+        openedAt = nil
+    }
+
+    /// Freeze at the tap, so a deadline during the write can't give a cue for
+    /// a rest that was just dismissed or extended.
+    public func beginAdjustment() {
+        held = true
     }
 
     /// Freeze at the tap, before awaiting the writer. A failed pause restores
@@ -111,17 +137,20 @@ public final class RestAlerts {
     }
 
     public func tick(_ rest: WorkoutRest, at instant: Int64) {
-        guard (pausedAt ?? instant) >= rest.deadline else { return }
-        complete(rest)
+        guard !held, (pausedAt ?? instant) >= rest.deadline, complete(rest) else { return }
+        // A deadline before the app came to the front belongs to the alert.
+        if pausedAt == nil, let openedAt, openedAt < rest.deadline { onCue?(rest) }
     }
 
-    private func complete(_ rest: WorkoutRest) {
-        guard current == rest, observed == nil else { return }
+    @discardableResult
+    private func complete(_ rest: WorkoutRest) -> Bool {
+        guard current == rest, observed == nil else { return false }
         observed = rest
         // Keep delivery evidence until the SQLite commit. A failed write
         // must not let a later refresh schedule this rest again.
         center.cancelPending()
         onExpiry?(rest)
+        return true
     }
 
     @discardableResult

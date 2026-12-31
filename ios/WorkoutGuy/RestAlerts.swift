@@ -1,7 +1,8 @@
 import UserNotifications
 import WorkoutDomain
 
-/// One generic request. The foreground completion cue is the visible timer.
+/// One generic request. Without a delegate, iOS keeps it quiet while the app is
+/// in front, where RestCue plays instead.
 @MainActor
 final class SystemRestNotifications: RestNotificationCenter {
     private let identifier = "workout.rest"

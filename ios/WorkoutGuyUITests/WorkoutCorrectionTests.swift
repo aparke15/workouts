@@ -95,7 +95,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         enter("swap.weight", "30")
         tap("Done")
         tap("Save swap")
-        see("Set 1 · 30 kg × 12")
+        see("Set 1 · 30 lb × 12")
         tap("workout.log")
         see("1 of 3 sets logged")
         tap("Workout options")
@@ -107,13 +107,29 @@ final class WorkoutCorrectionTests: XCTestCase {
         let now = app.buttons["swap.now.pull-up negatives"]
         XCTAssertTrue(now.waitForExistence(timeout: 6))
         reveal(now)
-        XCTAssertEqual(now.value as? String, "Last weight · 30 kg")
+        XCTAssertEqual(now.value as? String, "Last weight · 30 lb")
         XCTAssertGreaterThanOrEqual(now.frame.height, 44, "Swap now touch area")
         now.tap()
-        see("Set 1 · 30 kg × 12")
+        see("Set 1 · 30 lb × 12")
         undo("Lat pulldown swapped for today.")
         see("Lat pulldown")
         see("0 of 3 sets logged")
+    }
+
+    /// The keyboard's bar once covered part of the field and took its taps.
+    func testSwapWeightFieldTakesTapsWithTheKeyboardUp() {
+        launch()
+        createPull(start: true)
+        tap("workout.swap")
+        enter("Replacement name", "Pulldown")
+        XCTAssertTrue(app.staticTexts["Suggestions"].waitForExistence(timeout: 4))
+        let weight = app.textFields["swap.weight"], bar = app.buttons["Done"].firstMatch
+        XCTAssertTrue(bar.isHittable)
+        XCTAssertLessThanOrEqual(weight.frame.maxY, bar.frame.minY)
+        // The lowest visible part, which the bar used to cover.
+        weight.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        weight.typeText("15")
+        XCTAssertEqual(weight.value as? String, "15")
     }
 
     func testUndoTodaySwapThenDiscardPreservesTheSameWorkout() {
@@ -123,14 +139,12 @@ final class WorkoutCorrectionTests: XCTestCase {
         see("1 of 3 sets logged")
         tap("workout.swap")
         enter("Replacement name", "Pulldown")
-        // Suggestions push the weight field under the keyboard. iOS 26.3 taps it there.
-        tap("Done")
         enter("swap.weight", "15")
         tap("Done")
         tap("Save swap")
-        see("Set 1 · 15 kg × 12")
+        see("Set 1 · 15 lb × 12")
         undo("Row swapped for today.")
-        see("Set 2 · 20 kg × 12")
+        see("Set 2 · 20 lb × 12")
         tap("Workout options")
         tap("Discard workout")
         let alert = app.alerts["Discard this workout?"]
@@ -139,11 +153,11 @@ final class WorkoutCorrectionTests: XCTestCase {
         see("Workout discarded.")
         undo("Workout discarded.")
         see("1 of 3 sets logged")
-        see("Set 2 · 20 kg × 12")
+        see("Set 2 · 20 lb × 12")
         app.terminate()
         launch()
         see("1 of 3 sets logged")
-        see("Set 2 · 20 kg × 12")
+        see("Set 2 · 20 lb × 12")
         XCTAssertFalse(app.buttons["correction.undo"].exists)
     }
 
@@ -163,10 +177,10 @@ final class WorkoutCorrectionTests: XCTestCase {
         tap("correction.save")
         see("Row set corrected.")
         openOrder()
-        see("22.5 kg × 12 logged")
+        see("22.5 lb × 12 logged")
         undo("Row set corrected.")
         openOrder()
-        see("20 kg × 12 logged")
+        see("20 lb × 12 logged")
         // The one-step set undo is retired by a correction.
         XCTAssertFalse(app.buttons["Undo last set"].exists)
 
@@ -260,7 +274,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         tap("Retry")
         see("Row set corrected.")
         openOrder()
-        see("20 kg × 9 logged")
+        see("20 lb × 9 logged")
     }
 
     func testCorrectionFromProgressKeepsSearchAndInvalidatesObsoleteRetry() {
@@ -277,7 +291,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         app.keyboards.buttons["Search"].tap()
         tap("history.exercise.Row")
         tap("history.measure.top")
-        XCTAssertEqual(app.staticTexts["history.value"].label, "20 kg × 12")
+        XCTAssertEqual(app.staticTexts["history.value"].label, "20 lb × 12")
         tap(starting("history.correct."), "Correct set")
         see("Timing · Week 1 · Pull")
         enter("correction.weight", "30")
@@ -295,7 +309,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         XCTAssertEqual(app.textFields["history.search"].value as? String, "Row")
         tap("history.exercise.Row")
         tap("history.measure.top")
-        XCTAssertEqual(app.staticTexts["history.value"].label, "20 kg × 12")
+        XCTAssertEqual(app.staticTexts["history.value"].label, "20 lb × 12")
         tap(starting("history.correct."), "Correct set")
         enter("correction.weight", "25")
         tap("correction.keyboard.done")
@@ -303,7 +317,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         see("Row set corrected.")
         tap("history.exercise.Row")
         tap("history.measure.top")
-        XCTAssertEqual(app.staticTexts["history.value"].label, "25 kg × 12")
+        XCTAssertEqual(app.staticTexts["history.value"].label, "25 lb × 12")
     }
 
     func testCorrectionHistoryFillsOnlyOnSelectionInManualGoal() {
@@ -323,7 +337,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         let proposed = weight.value as? String
         tap("editor.history")
         tap("history.measure.top")
-        XCTAssertEqual(app.staticTexts["history.value"].label, "27.5 kg × 12")
+        XCTAssertEqual(app.staticTexts["history.value"].label, "27.5 lb × 12")
         tap("history.done")
         XCTAssertTrue(weight.waitForExistence(timeout: 5))
         XCTAssertEqual(weight.value as? String, proposed)
@@ -331,7 +345,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         XCTAssertEqual(weight.value as? String, "27.5")
         XCTAssertEqual(app.textFields["goal.reps"].value as? String, "12")
         tap("Save goal")
-        see("Set 1 · 27.5 kg × 12 · Manual")
+        see("Set 1 · 27.5 lb × 12 · Manual")
     }
 
     func testWeekSetsSidesAndPermanentReplacement() {
@@ -401,7 +415,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         tap("Done")
         tap("correction.save")
         see("Row set corrected.")
-        see("Set 1 · 17.5 kg × 12 logged")
+        see("Set 1 · 17.5 lb × 12 logged")
 
         tap("tab.calendar")
         tap("Edit Pull")

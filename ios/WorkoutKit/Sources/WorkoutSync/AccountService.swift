@@ -358,7 +358,11 @@ public actor AccountService {
         }
         syncing = false
         guard context?.scope == scope else { return publish() }
-        lastSyncedAt = environment.now()
+        let syncedAt = environment.now()
+        lastSyncedAt = syncedAt
+        // Only the backup reminder reads this. A failed write asks again later.
+        try? await store.noteSync(at: syncedAt, owner: scope.shown.owner)
+        guard context?.scope == scope else { return publish() }
         goalReview = nil
         apply(list, to: scope)
         do {

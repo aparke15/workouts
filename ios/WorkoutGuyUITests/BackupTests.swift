@@ -53,6 +53,55 @@ final class BackupTests: XCTestCase {
         alert.buttons[cancel ? "Cancel" : "Restore"].tap()
     }
 
+    /// As e2e/local/nudge.spec.ts.
+    func testReminderAfterThirtyDaysLaterAndBackup() {
+        func launch(day: Int64) {
+            app.terminate()
+            app.launchEnvironment["WORKOUT_TEST_NOW"] = String(1_778_594_400_000 + day * 86_400_000)
+            self.launch()
+        }
+        let reminder = app.staticTexts["backup.nudge"]
+        launch(day: 0)
+        tap("workout.newProgram")
+        let name = app.textFields["Program name"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Strength")
+        tap("Next: edit program")
+        tap("Create program")
+        XCTAssertTrue(app.staticTexts["Strength"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(reminder.exists)
+        launch(day: 29)
+        XCTAssertTrue(app.staticTexts["Strength"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(reminder.exists)
+
+        launch(day: 31)
+        XCTAssertTrue(reminder.waitForExistence(timeout: 6))
+        tap("backup.nudge.later")
+        XCTAssertTrue(reminder.waitForNonExistence(timeout: 5))
+        launch(day: 37)
+        XCTAssertTrue(app.staticTexts["Strength"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(reminder.exists)
+
+        // Looking at the Backups screen isn't a backup.
+        launch(day: 39)
+        XCTAssertTrue(reminder.waitForExistence(timeout: 6))
+        tap("backup.nudge.open")
+        XCTAssertTrue(app.buttons["Export to Files"].waitForExistence(timeout: 5))
+        tap("Done")
+        XCTAssertTrue(reminder.waitForExistence(timeout: 5))
+        tap("backup.nudge.open")
+        tap("Export to Files")
+        message("Backup saved")
+        tap("Done")
+        XCTAssertTrue(reminder.waitForNonExistence(timeout: 5))
+        launch(day: 68)
+        XCTAssertTrue(app.staticTexts["Strength"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(reminder.exists)
+        launch(day: 70)
+        XCTAssertTrue(reminder.waitForExistence(timeout: 6))
+    }
+
     func testReviewCancelRecheckRetryRestoreAndReopen() {
         launch(["-staleFirstRestore", "-failFirstRestore"])
         openFile()

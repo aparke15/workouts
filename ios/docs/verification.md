@@ -77,7 +77,7 @@ settings of `verify.sh` that Gaius doesn't need:
 
 | Setting | Effect |
 | --- | --- |
-| `SIMULATOR_SLIM=1` | Starts the simulator without the iOS services the app doesn't use, such as widgets, Siri and iCloud. A normal one overloads the machine for ten minutes or longer. [slim.py](../scripts/slim.py) has the list. Shorten it when the app starts to use one of them |
+| `SIMULATOR_SLIM=1` | Starts the simulator without the iOS services the app doesn't use, such as widgets, Siri and iCloud. A normal one overloads the machine for ten minutes or longer. [slim.py](../scripts/slim.py) has the list. Shorten it when the app starts to use one of them. It also turns off iOS's noisiest logs, which makes UI tests about a quarter faster |
 | `SIMULATOR_WORKERS=1` | One simulator at a time, not up to three |
 | `SIMULATOR_IOS=27` | The newest iPhone 17 of that iOS version, not the one Gaius has |
 | `--build`, `--products`, `--part`, `--report` | Build once, test one part of the suite on each machine, and write what ran for `report` |
@@ -118,6 +118,13 @@ which one is ahead and needs no attention, so start it in the background.
 Runs that were killed lose their place. It then checks for 15 GB of free
 disk. `VERIFY_NO_QUEUE=1` skips both. Other `xcodebuild` commands, including
 the visual tests, don't queue.
+
+Now and then a new simulator hangs in its first boot. After 10 minutes the
+script deletes it and tries once more with a new one. If that one hangs too,
+or `simctl` stops answering, the run fails and leaves the queue. Then restart
+the simulator service with
+`killall -9 com.apple.CoreSimulator.CoreSimulatorService`. That stops every
+simulator on the Mac, so check first that nobody else is using one.
 
 Focused review runs once. Supply either selector or combine them to run
 both platforms. Repeat selectors to include more tests. Each Swift filter must match

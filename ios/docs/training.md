@@ -137,7 +137,32 @@ even during pause. Only a running rest can schedule an alert. A matching
 notification still visible in Notification Center proves delivery even
 if the clock now precedes the deadline. The app completes that rest
 without scheduling it again. Pausing, undoing, dismissing, replacing or
-finishing cancels the old request. The foreground cue is text.
+finishing cancels the old request.
+
+**The end of a rest with the app open.** The phone beeps three times, vibrates
+three times and VoiceOver says "Rest complete". The sound mixes with music and
+silent mode mutes it. The vibration also works in silent mode, unless haptics
+are turned off in Settings. iOS shows no banner for an app that is in front, so
+the two never come together. `RestAlerts` decides when to give the cue and
+`RestCue` plays it.
+
+- It comes once for each rest. A retry of a failed save, activation or a
+  relaunch never repeats it.
+- A rest whose deadline passed before the app came to the front gets no cue.
+  The alert covers that one. Control Center or a call on top doesn't count as
+  leaving the app.
+- There is none while the workout is paused, after **Dismiss rest**, or for a
+  rest that a notification already completed.
+
+The countdown stays at the top of the screen when the header scrolls away. It
+has no buttons, so it stays one line high at every text size and leaves room for
+a pinned **Log set** at the bottom. In landscape it doesn't appear.
+
+**−15 sec** and **+15 sec** follow web's `adjustRest`. They show while the rest
+is counting down, with no upper limit. Taking off more than is left ends the
+rest now, with its cue. The new deadline is saved in the session, so it survives
+a force-quit, and it replaces the pending alert. A deadline that passes between
+the tap and the commit gives no cue.
 
 Notification Center runs outside SQLite. Termination between commit and
 scheduling or cancellation may leave a missed or stale alert. iOS does
@@ -150,6 +175,14 @@ expiry write can be retried also loses the in-memory observation.
 
 Run `ios/scripts/verify.sh` from the repository root. The tests use
 synthetic records and the same v2 reference revision as W1.
+
+- `RestAlertTests` checks when the cue comes: once in front of the person,
+  not after leaving, closing, pausing, dismissing or a delivered alert. A
+  simulator can't show the sound or the vibration. Check 2.8 of the
+  [real-phone checklist](../../docs/specs/iphone-cutover.md#real-phone-checklist)
+  covers those.
+- `RestAlertTests.testAdjustedRestMovesTheAlertAndSurvivesRelaunchAndAFailedSave`
+  and `TrainingTests.testAdjustRestAcrossPauseAndRelaunch` check ±15 seconds.
 
 - `TrainingStoreTests.testW2PauseRestAndFinishAcrossSpaces` seeds
   `w2-workout-timing-pause-resume`, reopens during rest and pause, checks
@@ -233,6 +266,16 @@ narrows the web database helper’s all-week list to match what the phone
 shows. A fully swapped exercise or an earlier week’s replacement cannot
 intercept the tap. A repeated one-off copies the visible group with a
 fresh superset ID.
+
+A day's notes appear under the workout's title, two lines until tapped.
+A one-off from a template shows the template's guidance there.
+
+**Log set** is on screen whenever a workout opens. At accessibility text
+sizes it's pinned to the bottom, above the keyboard, and **Skip set** stays
+in the list. At other sizes it stays beside **Skip set** unless the row
+ends below the screen, as on a small phone or in landscape. It's then
+pinned for the rest of the workout. See
+[set controls](controls.md#keeping-log-set-on-screen).
 
 Use **Workout options** (ellipsis) to add an exercise just for today,
 write a workout note for the next exercise or choose **Discard workout**.

@@ -24,10 +24,36 @@
    on the exercise. **Done** returns to the program
    with the day edits still staged. Archived exercises and removed days
    can be restored here. Use the current week's day preview to add exercises.
+   **Edit** under an exercise opens its form. **Done** there keeps the change
+   with the other staged edits.
 6. **Save** applies the whole edit in one transaction. Review any removal,
    shortening or displacement first. **Cancel** allows discarding all staged
    changes. Filter by tag in Programs to narrow queued, inactive and ended
    programs. Current programs stay visible.
+
+## Edit an exercise
+
+Expand a day in the current week and tap **Edit** under the exercise. It's the
+form for adding one, filled in: name, metric, sets, range, rest, weight, bar,
+sides, last set, progression, unit, increment, notes and interval timer. The
+same button is under each exercise in **Edit program** (saved with the program)
+and in a program that isn't created yet, where it can also change the number of
+sets.
+
+- Changes apply from the current week on. Finished weeks and logged sets keep
+  their goals, and so do goals set by hand.
+- A new number of sets replaces set counts chosen for the current and later
+  weeks. Logged sets stay.
+- The rows match web's `updateExercise`. `exercise-edits.json` has them for 31
+  synthetic cases, written by `ios/scripts/exercise-edits.test.ts`. Rewrite it
+  with `EXERCISE_EDITS_WRITE=1`.
+- Outside **Edit program** the change offers Undo for five seconds. Saving
+  without a change writes nothing.
+- The button is hidden for a client in a trainer's space, and the store refuses
+  the edit. The store also refuses it during a workout and after the program
+  ended.
+- A new exercise starts in pounds with a step of 5 until a unit is chosen in
+  Account, as on web.
 
 ## Behavior and limits
 
@@ -43,9 +69,9 @@
   their manual goals beyond the new end. Logged results stay in history.
   Archiving an exercise or removing a day hides it from the schedule.
 - Quick swaps stay with their workouts. Permanent replacements retain their
-  historical weeks. Editing an exercise prescription, replacing an exercise
-  permanently and changing set count for one week versus all future weeks
-  are separate work.
+  historical weeks. Replacing an exercise permanently and changing the set
+  count for one week or all later weeks are in
+  [workout corrections](workout-corrections.md).
 - The store rechecks the local space, connection, revision, session and
   reviewed rows. It protects imported history, advances changed versions
   past restored timestamps, and checks that the new backup can round-trip.
@@ -65,9 +91,9 @@ Without the environment variable the Vitest case uses a standalone web seed.
 
 ~~~sh
 export PROGRAM_EDIT_REPLAY_DIR=$(mktemp -d)
-ios/scripts/verify.sh --filter 'testProgramEditing|ProgramWeekTests' \
+ios/scripts/verify.sh --filter 'testProgramEditing|testExerciseEdit|ProgramWeekTests' \
     -only-testing:WorkoutGuyUITests/ProgramEditingTests
-pnpm exec vitest run --dir ios ios/scripts/program-editing.test.ts
+pnpm exec vitest run --dir ios ios/scripts/program-editing.test.ts ios/scripts/exercise-edits.test.ts
 unset PROGRAM_EDIT_REPLAY_DIR
 ~~~
 

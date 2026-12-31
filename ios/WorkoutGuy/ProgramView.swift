@@ -5,6 +5,8 @@ import WorkoutStore
 struct NewProgramView: View {
     @Environment(TrainingModel.self) private var model
     let lineup: ProgramLineup
+    let week: WorkoutWeek
+    @Binding var showBackups: Bool
     @State private var creating = false
     @State private var inputs = ProgramCreation.Inputs()
     @State private var scroll = ScrollPosition()
@@ -21,6 +23,8 @@ struct NewProgramView: View {
                         }
                     }
                 } else {
+                    week
+                    BackupNudge(showBackups: $showBackups)
                     OneOffButton()
                     if model.canEditPrograms {
                         Button("New Program", systemImage: "plus") { creating = true }
@@ -68,9 +72,12 @@ private struct OneOffButton: View {
 struct ProgramView: View {
     @Environment(\.workoutTheme) private var theme
     @Environment(TrainingModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var size
     @State private var selection: WeekSelection?
     let lineup: ProgramLineup
     let programs: [TrainingProgram]
+    let week: WorkoutWeek
+    @Binding var showBackups: Bool
 
     private var pin: WeekSelection? {
         guard let selection, programs.contains(where: { selection.applies(to: $0) }) else { return nil }
@@ -80,14 +87,22 @@ struct ProgramView: View {
     var body: some View {
         let browsing = pin
         let combined = programs.count > 1 && lineup.view == .combined
-        programContainer(combined: combined) {
+        let ended = programs.isEmpty ? lineup.schedule.justEnded(at: model.recoveryClock) : nil
+        let list = combined || (programs.isEmpty && ended == nil)
+        // Above them, the week would push Start workout off a small phone from this size on.
+        let daysFirst = !programs.isEmpty && size >= .xLarge
+        programContainer(list: list) {
+            if !daysFirst { weekRow(list: list) }
+            BackupNudge(showBackups: $showBackups)
             if let notice = model.copyNotice {
                 Label(notice, systemImage: "checkmark.circle")
             } else if let id = model.createdInactive, let entry = lineup.schedule.entry(id), entry.status == .inactive {
                 Label("\(entry.name) created. Find it under Inactive in Programs.", systemImage: "checkmark.circle")
             }
             RecentlyDeleted(lineup: lineup)
-            if programs.isEmpty {
+            if let ended {
+                FinishedProgramCard(entry: ended, lineup: lineup)
+            } else if programs.isEmpty {
                 ThemedSection("No current program") {
                     Button(model.canEditPrograms ? "Choose or create a program" : "Choose a program") { model.editor = .programs(lineup) }
                 }
@@ -133,6 +148,7 @@ struct ProgramView: View {
                     }
                 }
             }
+            if daysFirst { weekRow(list: list) }
             ForEach(programs, id: \.program.id) { program in
                 if combined || browsing?.program != program.program.id || browsing?.week != program.progress.currentWeek - 1 {
                     PreviousWorkoutSkips(lineup: lineup, program: program)
@@ -154,11 +170,22 @@ struct ProgramView: View {
         }
     }
 
+    @ViewBuilder private func weekRow(list: Bool) -> some View {
+        if list {
+            // A list clips its rows' corners, but not a header.
+            Section {} header: {
+                week.textCase(nil).listRowInsets(EdgeInsets())
+            }
+        } else {
+            week
+        }
+    }
+
     // Keep the expanded cards in the SwiftUI hierarchy while Dynamic Type
     // reflows them. A recycling list can detach controls as a day grows.
     @ViewBuilder
-    private func programContainer<Content: View>(combined: Bool, @ViewBuilder content: () -> Content) -> some View {
-        if combined || programs.isEmpty {
+    private func programContainer<Content: View>(list: Bool, @ViewBuilder content: () -> Content) -> some View {
+        if list {
             ThemedList { content() }
         } else {
             ScrollView {

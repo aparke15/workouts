@@ -69,12 +69,27 @@ final class SpaceSwitchingTests: XCTestCase {
         shows("Training with pat@example.invalid", "Pat plan", not: ["Both plan", "Lee plan"])
     }
 
+    private var editButtons: XCUIElementQuery {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'exercise.edit.'"))
+    }
+
+    func testAClientSeesExercisesButCannotEditThem() {
+        open("client@example.invalid")
+        XCTAssertTrue(text("Coach plan").waitForExistence(timeout: 12))
+        app.expandWorkoutDay()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'exercise.settings.'"))
+            .firstMatch.waitForExistence(timeout: 6))
+        XCTAssertEqual(editButtons.count, 0)
+    }
+
     func testATrainerOpensAClientsSpaceAndReturns() {
         open("coach@example.invalid")
         shows("My programs", "Own plan", not: ["Coach plan"])
         tap("workout.space")
         tap("spaces.row.space-coach")
         shows("Casey (client)", "Coach plan", not: ["Own plan"])
+        app.expandWorkoutDay()
+        XCTAssertTrue(editButtons.firstMatch.waitForExistence(timeout: 6))
         tap("workout.space")
         tap("spaces.row.space-own")
         shows("My programs", "Own plan", not: ["Coach plan"])
