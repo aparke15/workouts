@@ -37,8 +37,9 @@ public enum GoalMerge {
         guard base.live, other.live, var fields = base.fields else { return base }
         let at = time(base), theirs = time(other)
         // A goal chosen before the set was removed and planned again stays behind.
+        guard other["createdAt"] == base["createdAt"]
+                || base["createdAt"].number.map({ theirs > $0 }) == true else { return base }
         let theirsIsLater = theirs > at
-            && (other["createdAt"] == base["createdAt"] || base["createdAt"].number.map { theirs > $0 } == true)
         // An app from before goal times changed the goal and kept the time it found.
         let changedWithoutTime = theirs == at && at > 0 && !sameGoal(base, other)
         guard theirsIsLater || changedWithoutTime else { return base }

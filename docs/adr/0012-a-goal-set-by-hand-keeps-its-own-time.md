@@ -19,5 +19,5 @@ We also considered giving hand-set goals records of their own. It would separate
 - Two phones that set different goals for the same set offline keep the later one without asking, by their own clocks, as for every other record. If both replaced a goal that a fast clock had dated ahead, their choices get the same time, and the newer row's goal stays.
 - "Future weeks" clears the later goals that phone knows of. One set on another phone that it hasn't seen yet stays.
 - An app from before this can lose a goal change it made without having seen a newer one, and its undo may not stick once the goal has synced.
-- The database can be updated before or after the apps. Until it is, a phone that pushes a newer row still replaces the goal on the server, and a phone that has the later goal puts it back when it next syncs.
+- The database can be updated before or after the apps. Until it is, a phone that pushes a newer row still replaces the goal on the server, and a phone that has the later goal puts it back when it next syncs. If its clock is more than an hour ahead and the other phone's is ahead too, it may keep trying every few seconds, for an hour at most.
 - To turn merging off, make `public.goal_time` return 0. The times stay in the records and are ignored.

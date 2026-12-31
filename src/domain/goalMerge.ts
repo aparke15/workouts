@@ -33,7 +33,8 @@ export function mergePlans(base: SetPlan, other: SetPlan): SetPlan {
   if (base.deletedAt != null || other.deletedAt != null) return base;
   const [at, theirs] = [goalTime(base), goalTime(other)];
   // A goal chosen before the set was removed and planned again stays behind.
-  const theirsIsLater = theirs > at && (other.createdAt === base.createdAt || theirs > base.createdAt);
+  if (other.createdAt !== base.createdAt && !(theirs > base.createdAt)) return base;
+  const theirsIsLater = theirs > at;
   // An app from before goal times changed the goal and kept the time it found.
   const changedWithoutTime = theirs === at && at > 0 && !sameGoal(base, other);
   if (!theirsIsLater && !changedWithoutTime) return base;
