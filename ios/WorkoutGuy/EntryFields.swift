@@ -39,10 +39,12 @@ private struct KeyboardDone: ViewModifier {
     /// The keyboard is for a field on this page, not for one in a sheet above it.
     @State private var here = false
     @State private var marker = PageMarker()
+    @State private var height: CGFloat = 0
     @Environment(\.workoutTheme) private var theme
 
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
+            let shown = open && here, room = shown ? height : 0
             content
                 .background { marker }
                 .onReceive(posts(UITextField.textDidBeginEditingNotification)) { here = marker.page(has: $0.object) }
@@ -52,7 +54,7 @@ private struct KeyboardDone: ViewModifier {
                     open = marker.window.map { $0.bounds.maxY - (keyboard?.minY ?? .infinity) > 100 } ?? false
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if open, here {
+                    if shown {
                         HStack {
                             Spacer()
                             button.buttonStyle(WorkoutButtonStyle(variant: .ghost, size: .small, expand: false))
@@ -62,8 +64,11 @@ private struct KeyboardDone: ViewModifier {
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .background(theme.base)
                         .overlay(alignment: .top) { theme.line.frame(height: 1) }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
                     }
                 }
+                // The Undo notice stays above it.
+                .transformPreference(BottomBarHeight.self) { $0 += room }
         } else {
             // The keyboard's bar is the system's grey, not the theme's page.
             content.toolbar { ToolbarItem(placement: .keyboard) { button.workoutSystemSurface() } }
