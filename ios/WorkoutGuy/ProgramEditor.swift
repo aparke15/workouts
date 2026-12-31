@@ -261,7 +261,10 @@ struct ProgramEditor: View {
                     LibraryHelp(match: match, showCues: $showCues) { name = $0.name }
                 }
                 if metric == .weighted {
-                    TextField("Starting weight", text: $weight).keyboardType(.decimalPad)
+                    LabeledContent("Starting weight") {
+                        TextField("Starting weight", text: $weight, prompt: Text("Optional"))
+                            .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                    }
                     HistoryFills(exercise: ["name": .string(name), "metric": .string(metric.rawValue),
                                             "progression": ["unit": .string(unit)]], histories: pastNames) { load, _ in
                         weight = RecordValue.numeric(load).entryText
