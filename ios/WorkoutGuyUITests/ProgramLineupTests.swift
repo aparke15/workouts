@@ -504,6 +504,20 @@ extension ProgramLineupTests {
 }
 
 extension ProgramLineupTests {
+    /// At large text the week leaves the top to the program, so a small phone still shows Start workout.
+    func testLargeTextPutsTheWeekBelowTheProgram() {
+        launch()
+        create("Block", first: true)
+        let week = app.buttons["workout.week"], program = app.buttons["program.edit.strength"]
+        XCTAssertTrue(program.waitForExistence(timeout: 8))
+        XCTAssertLessThan(week.frame.maxY, program.frame.minY)
+        app.terminate()
+        launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL"])
+        XCTAssertTrue(program.waitForExistence(timeout: 8))
+        XCTAssertTrue(week.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(week.frame.minY, program.frame.maxY)
+    }
+
     func testFinishedProgramOffersTheNextOneFromTheWorkoutTab() {
         launch()
         create("Block", first: true)

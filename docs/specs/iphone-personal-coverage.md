@@ -49,6 +49,7 @@ Day notes, the shared exercise library, files while signed in and the other acco
 | Spreadsheets with an impossible value, a repeated week or nothing in them are refused | Imports them | Keep |
 | After a session ends, only the same account can sign in until its data is removed | Sets the data aside and lets another account in | Keep |
 | A trainer assigns only from a space where they're the trainer, and saving an unchanged check-in does nothing | Assigns whatever program is open, and saves the check-in again | Keep |
+| **Log weight** is hidden on the Workout tab while a trainer views a client | Shows it there, and logs the trainer's own weight | Keep. In a client's space it looks like the client's weight |
 
 ## Program editing and week navigation
 
