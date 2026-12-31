@@ -12,8 +12,11 @@ In the open rows further down, "on a phone" means the [real-phone checklist](iph
 | --- | --- | --- |
 | What a refused change was (#120) | [Sync](../../src/ui/screens/Sync.tsx) lists each refused change with the reason, and shows when it last synced | Only the number of refused changes |
 | Undo after **Swap for today** and **Discard workout** while signed in (#120) | Works | Works only signed out |
-| Shortcuts on the Workout tab (#121) | A week strip, **log weight**, and **start next program** for 14 days after one ends | The same things are in Calendar, Progress and Programs |
-| Client list extras (#122) | Sorts by who has been quiet longest, says when a client doesn't share check-ins, and opens a client from their card | Sorts by name or needs attention. To open a client, tap the name at the top of the Workout tab |
+
+**Added since the audit:**
+
+- Shortcuts on the Workout tab (#121): the week strip, **Log weight** and **Start next program** for 14 days after a program ends. See [Workout navigation](../../ios/docs/navigation.md#shortcuts-on-the-workout-tab). Web coverage is in [body.spec.ts](../../e2e/body.spec.ts). On iPhone, it's in `WeekWorkoutsTests`, `JustEndedProgramTests`, `WorkoutWeekTests` and `ProgramLineupTests.testFinishedProgramOffersTheNextOneFromTheWorkoutTab`.
+- Client list extras (#122): sorting by who has been quiet longest, "doesn’t share check-ins", and opening a client from their card. See [Trainers and clients](../../ios/docs/trainer-client.md#in-the-app). Web coverage is in [clients.spec.ts](../../e2e/clients.spec.ts). On iPhone, it's in `CoachingRuleTests` and `CoachingTests`.
 
 Day notes, the shared exercise library, files while signed in and the other account features are tracked on #119 to #122.
 

@@ -5,7 +5,8 @@ single TrainingModel and only appear with an idle local lineup. Tab selection
 starts on Workout. Switching tabs resigns the keyboard and retains the form,
 calendar selection, disclosure state and separate scroll views. Inactive pages
 are excluded from touch and accessibility. History loads on first use and
-refreshes using the existing store revision and time zone.
+refreshes using the existing store revision and time zone. The Workout tab
+reads this week's workouts when it opens.
 
 - Workout keeps the program tools and the Backups shortcut. Timers belongs
   to Workout. Active workouts, interval runs, timers and saved draft editing
@@ -25,6 +26,35 @@ refreshes using the existing store revision and time zone.
   are tab.workout, tab.progress, tab.calendar, tab.account, workout.timers,
   workout.programs, workout.files, workout.oneOff, home.backups,
   account.backups and account.plates.
+
+## Shortcuts on the Workout tab
+
+These match the web's Workout tab, and reuse screens the iPhone already has.
+
+- **Week strip** (`workout.week`). Sunday to Saturday of this week. Each day
+  shows the calendar mark for the workouts done that day, and today is
+  outlined. It is one button that opens Calendar on today. VoiceOver reads
+  the count and the days, such as "1 workout, Friday".
+- **Log weight** (`workout.logWeight`) sits beside the strip and opens the
+  [weigh-in form](body-measurements.md). It is hidden while a trainer views a
+  client, because weigh-ins belong to the person signed in.
+- **Large text.** From XX-Large up, the strip is seven circles in a row of
+  fixed height, without letters or dates, so today's workout stays near the
+  top. Touch and hold it for the large content viewer.
+- **After a program ends** (`workout.finished`). For 14 days, if no program is
+  current or queued, the tab says the program is done. It offers **Start next
+  program** (`workout.startNext`), **Program results** (`workout.results`) and
+  all programs. A client reads "Your trainer sets up what comes next." instead
+  of the start button. After 14 days the tab goes back to its empty state.
+
+`ProgramSchedule.justEnded(at:)` decides when a program has just ended, and
+`WorkoutHistory.weekWorkouts` counts the week with the same rules as Calendar.
+
+```sh
+ios/scripts/verify.sh --filter 'WeekWorkoutsTests|JustEndedProgramTests'
+ios/scripts/verify.sh -only-testing:WorkoutGuyUITests/WorkoutWeekTests \
+  -only-testing:WorkoutGuyUITests/ProgramLineupTests/testFinishedProgramOffersTheNextOneFromTheWorkoutTab
+```
 
 ## Gaius
 

@@ -102,6 +102,15 @@ public struct ProgramSchedule: Sendable, Equatable {
     public func next(after id: RecordKey) -> ProgramEntry? { entries.first { $0.after == id } }
     public func entry(_ id: RecordKey) -> ProgramEntry? { entries.first { $0.id == id } }
 
+    /// The program that ended last, for 14 days while nothing is current or
+    /// queued: the Workout tab then offers what comes next (web NoCurrent).
+    public func justEnded(at now: Int64) -> ProgramEntry? {
+        guard current.isEmpty, !entries.contains(where: { $0.status == .next }) else { return nil }
+        let last = entries.filter { $0.status == .ended }.max { ($0.endedAt ?? 0, $1.id) < ($1.endedAt ?? 0, $0.id) }
+        guard let last, let ended = last.endedAt, ended != 0, Double(now) - ended < 14 * 86_400_000 else { return nil }
+        return last
+    }
+
     /// Only winners can displace another program. Persist the losers as
     /// inactive on the next transition so ending a winner cannot revive one.
     public func transition(_ action: ProgramAction, for id: RecordKey) throws -> ProgramTransition {

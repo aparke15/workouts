@@ -149,6 +149,16 @@ their trainer.
   because a switch rebuilds the Account tab underneath.
 - `AccountCoaching` follows the session. A new scope drops everything the
   screen held, and an ended session closes it. There is one `CoachingModel`.
+- The overview sorts by needs attention (the default), quietest or name.
+  Quietest puts the longest time since a finished workout first, as on web.
+  A client who hasn't joined yet has no training to sort by.
+- A card says "doesn’t share check-ins" when the client has sharing off,
+  and "Hasn’t joined yet" while the invite is open.
+- Tapping a card opens the client's space on their Workout tab. It uses the
+  same switch as `AccountSpacesView`, so unsent changes go up first, or the
+  switch is refused with the reason. Cards can't be tapped until all of them
+  have loaded, because the order can still change until then. Each card is
+  one button, `client.open.<space id>`. Its invite buttons stay separate.
 - `WorkoutNoteReply` shows the reply under the active exercise in a
   client's or trainer's space, and nothing in a personal one.
 - Adding, joining or removing asks the account to sync, so the space

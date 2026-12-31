@@ -4,6 +4,8 @@ import WorkoutStore
 
 enum Editor: Identifiable {
     case programs(ProgramLineup)
+    /// A finished program from the Workout tab, at what comes next or its results.
+    case finished(ProgramEntry, ProgramLineup, startNext: Bool)
     case editProgram(RecordKey, ProgramLineup, repeatCycle: Bool = false)
     case renameDraft(RecordValue, ProgramLineup)
     case plates(String?)
@@ -28,6 +30,7 @@ enum Editor: Identifiable {
     var id: String {
         switch self {
         case .programs: "programs"
+        case .finished: "finished"
         case .editProgram: "editProgram"
         case .renameDraft: "renameDraft"
         case .plates: "plates"
@@ -165,6 +168,8 @@ struct ProgramEditor: View {
                 }.disabled(!name.validName)
             case .programs(let lineup):
                 ProgramLineupView(lineup: lineup)
+            case .finished(let entry, let lineup, let startNext):
+                ProgramLineupView(lineup: lineup, finished: entry, startNext: startNext)
             case .day:
                 TextField("Day name", text: $name)
                 Button("Save day") {
@@ -439,7 +444,7 @@ struct ProgramEditor: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 switch editor {
-                case .programs, .swap:
+                case .programs, .finished, .swap:
                     Button("Cancel", systemImage: "xmark") { model.editor = nil }
                         .labelStyle(.iconOnly).disabled(model.saving)
                 default:
