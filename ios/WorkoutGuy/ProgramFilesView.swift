@@ -207,6 +207,10 @@ struct ProgramFilesView: View {
                 LabeledContent("Replies", value: file.count(.noteReplies).formatted())
                 LabeledContent("Workouts", value: file.count(.workouts).formatted())
             }
+            if file.notesLeftOut > 0 {
+                Text("The file’s workout notes and their replies are left out. Only your client writes workout notes here.")
+                    .accessibilityIdentifier("program.notesLeftOut")
+            }
         }
         if let sheetTabs {
             reviewCard("Spreadsheet tabs · \(sheetTabs.count)") {

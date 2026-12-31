@@ -201,7 +201,7 @@ operation (S4).
   new programs, copies or "Start next program".
   - The Account tab lists the newest 20 refused changes with what each one
     is and why, as web Sync does (`RefusedChange`). A permission refusal has
-    its own wording. Web says "the server can't read it" for those too.
+    its own wording.
     Account records (settings, timers, weigh-ins) are in the list.
   - Refused rows stay on the phone and aren't resent until they change.
     Editing or deleting one sends it again.
@@ -210,10 +210,14 @@ operation (S4).
   - A trainer in a client's space can't write a workout note, and
     **Discard workout** leaves the client's notes. The server refuses any
     trainer version of one, its deletion too, so it could never be cleared.
-  - Two cases still have no way out. A deleted program or day whose notes
-    are over the server's 100 KB can't be opened to shorten them. A client's
-    own new program or day can't be sent or deleted. The app doesn't offer
-    a client either one.
+  - Importing a program file there leaves its workout notes and their
+    replies out, for the same reason.
+  - Two cases can't be fixed by editing. A deleted program or day whose
+    notes are over the server's 100 KB can't be opened to shorten them. A
+    client's own new program or day can't be sent or deleted, but the app
+    doesn't offer a client either one. The way out is to sign out and back
+    in. The app warns that the changes will be removed from this iPhone, and
+    the next sign-in downloads the server's version.
 - **Programs by role** match web `useCanEdit` and `push_records`. In a
   personal space, or a client's space opened by their trainer, everything
   works. A client logs, skips, swaps for today, adds sets, sets goals,

@@ -118,6 +118,73 @@ final class RefusedChangeTests: XCTestCase {
         XCTAssertEqual(after.refusals.first?.reason, .role)
     }
 
+    /// The way out when a refused change can be neither edited nor deleted.
+    func testSigningOutAndBackInDropsARefusedChange() async throws {
+        let (_, _, account) = try phone(server())
+        let scope = try await signIn(account, "client@example.invalid")
+        try await account.perform(in: scope) {
+            _ = try $0.put(.programs, payload: #"{"id":"mine","name":"Mine","weeks":4,"isTemplate":false,"updatedAt":2000}"#)
+        }
+        let refused = await account.sync(online: true)
+        XCTAssertEqual(refused.refused, 1)
+        do {
+            _ = try await account.signOut(discardUnsent: false, online: true)
+            XCTFail("Signing out must warn first")
+        } catch { XCTAssertEqual(error as? AccountError, .unsentChanges) }
+        let warned = await account.snapshot()
+        XCTAssertEqual(warned.refused, 1)
+        let out = try await account.signOut(discardUnsent: true, online: true)
+        XCTAssertEqual(out.phase, .signedOut)
+
+        let again = try await signIn(account, "client@example.invalid")
+        let back = await account.snapshot()
+        XCTAssertEqual(back.refused, 0)
+        XCTAssertTrue(back.refusals.isEmpty)
+        let programs = try await account.perform(in: again) {
+            (try $0.record(.programs, id: "mine") == nil, try $0.record(.programs, id: "program-coach")?.deletedAt)
+        }
+        XCTAssertTrue(programs.0)
+        XCTAssertNil(programs.1)
+    }
+
+    /// The server refuses a trainer's workout note in a client's space.
+    func testImportIntoAClientsSpaceLeavesTheNotesOut() async throws {
+        let file: RecordValue = [
+            "format": "liftlog", "version": 1,
+            "program": ["id": "p", "name": "Imported", "weeks": 1, "isTemplate": false, "createdAt": 1, "updatedAt": 1],
+            "days": .array([["id": "d", "programId": "p", "name": "A", "type": "strength", "order": 0, "createdAt": 1, "updatedAt": 1]]),
+            "exercises": .array([]), "setPlans": .array([]), "setLogs": .array([]),
+            "exerciseNotes": .array([["id": "e:w1:note", "programId": "p", "exerciseId": "e", "week": 1,
+                                      "text": "Knee hurt", "createdAt": 1, "updatedAt": 1]]),
+            "noteReplies": .array([["id": "e:w1:reply", "programId": "p", "exerciseId": "e", "week": 1,
+                                    "text": "Go lighter", "createdAt": 1, "updatedAt": 1]]),
+        ]
+        let parsed = try ProgramImport.parse(file)
+        for (space, kept) in [("space-own", 1), ("space-coach", 0)] {
+            let (_, _, account) = try phone(server())
+            var scope = try await signIn(account, "coach@example.invalid")
+            if scope.shown.id != space {
+                let moved = try await account.request(.switchSpace(space), from: scope, online: true)
+                scope = try XCTUnwrap(moved.trainingScope)
+            }
+            let edit = write()
+            let result = try await account.perform(in: scope) { tx in
+                let left = tx.programFile(parsed).left
+                let id = try tx.importProgram(parsed, edit)
+                return (id: id, notes: left.notes, rows: left.rows, days: try tx.liveRows(.days, program: id).count,
+                        kept: try tx.liveRows(.exerciseNotes, program: id).count, replies: try tx.liveRows(.noteReplies, program: id).count)
+            }
+            XCTAssertEqual(result.notes, 1 - kept, space)
+            XCTAssertEqual(result.rows, 2 - 2 * kept, space)
+            XCTAssertEqual(result.days, 1, space)
+            XCTAssertEqual(result.kept, kept, space)
+            XCTAssertEqual(result.replies, kept, space)
+            let synced = await account.sync(online: true)
+            XCTAssertEqual(synced.pending, 0, space)
+            XCTAssertEqual(synced.refused, 0, space)
+        }
+    }
+
     func testRefusedListIsCappedButCounted() async throws {
         let (_, store, account) = try phone(server())
         let scope = try await signIn(account, "a@example.invalid")

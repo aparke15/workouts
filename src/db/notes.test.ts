@@ -164,4 +164,17 @@ describe("the trainer's replies to workout notes", () => {
     // A malformed one is refused.
     expect(() => parseExport({ ...JSON.parse(JSON.stringify(file)), noteReplies: [{ id: 'x' }] })).toThrow(/note reply/);
   });
+
+  it("stay out, notes and all, when a trainer imports the program into a client's space", async () => {
+    const squat = exNamed(full, 'dumbbell back squat');
+    await setExerciseNote(squat.id, 2, 'knee hurt', 1_000);
+    await setNoteReply(squat.id, 2, 'go lighter', 2_000);
+    const file = parseExport(JSON.parse(JSON.stringify(await exportProgram(pid))));
+    const id = await importProgram(file, { leaveNotes: true });
+    expect((await loadProgram(id))!.days).toHaveLength(full.days.length);
+    expect(await db.exerciseNotes.where('programId').equals(id).count()).toBe(0);
+    expect(await db.noteReplies.where('programId').equals(id).count()).toBe(0);
+    // The program they came from keeps its own.
+    expect((await exerciseNote(squat.id, 2))?.text).toBe('knee hurt');
+  });
 });
