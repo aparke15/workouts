@@ -2038,8 +2038,8 @@
     }
   ],
   "source": {
-    "commit": "585fe834acb123cdb30a91815112128135ce4078",
-    "tree": "a55d463fdb6a3ade6b260f8018a92b1b70e28c76"
+    "commit": "4200b88f3729ef15efb9115b5d8a86e5e315db4e",
+    "tree": "e0fcc72d1fa683042326f4ba4b92f67e8e1dfcfe"
   },
   "title": "W4: end a workout early twice (one workout, open sets skipped) after midnight, edit its times back across midnight, refuse bad times, delete it and keep its sets",
   "zone": "America/New_York"

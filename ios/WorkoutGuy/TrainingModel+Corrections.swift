@@ -38,6 +38,7 @@ extension CorrectionReceipt {
         case .setAdded: "Set added to \(name)."
         case .setsChanged: "\(name) sets changed."
         case .perSide: "\(name) sides changed."
+        case .edited: "\(name) changed."
         case .replaced: "\(name) replaced."
         case .swappedToday: "\(name) swapped for today."
         case .finishedEarly: "\(subject.isEmpty ? "Workout" : subject) finished early."

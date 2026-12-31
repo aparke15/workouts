@@ -52,7 +52,7 @@ struct CorrectionChange: Sendable {
 /// In-memory only. A relaunch keeps the correction and drops the offer.
 public struct CorrectionReceipt: Sendable, Identifiable {
     public enum Kind: Sendable, Equatable {
-        case setCorrected, setCleared, setAdded, setsChanged, perSide, replaced, swappedToday
+        case setCorrected, setCleared, setAdded, setsChanged, perSide, edited, replaced, swappedToday
         case finishedEarly, workoutDiscarded, workoutDeleted
     }
 
@@ -89,6 +89,7 @@ public enum CorrectionAction: Sendable {
     case deleteWorkout(FinishedWorkout)
     case changeSets(program: RecordKey, exercise: RecordValue, week: Int, delta: Int, scope: SetScope)
     case perSide(program: RecordKey, exercise: RecordValue, weight: Bool, amount: Bool)
+    case editExercise(program: RecordKey, exercise: RecordValue, input: RecordValue)
     case replace(program: RecordKey, exercise: RecordValue, name: String, startWeight: Double?)
     case undo(CorrectionReceipt)
 }
@@ -191,6 +192,11 @@ extension StoreCommand {
             let before = try programImage(program)
             try setPerSide(program: program, exercise: exercise, weight: weight, amount: amount, stamp)
             return try receipt(.perSide, subject: exercise["name"].text ?? "", program: program, before: before)
+        case let .editExercise(program, exercise, input):
+            try checkMayEdit(program)
+            let before = try programImage(program)
+            try updateExercise(program: program, exercise: exercise, input: input, stamp)
+            return try receipt(.edited, subject: input["name"].text ?? "", program: program, before: before)
         case let .replace(program, exercise, name, startWeight):
             try checkMayEdit(program)
             let before = try programImage(program)
@@ -322,6 +328,21 @@ extension StoreCommand {
         else { throw CorrectionError.unavailable }
         if exercise["perSide"] == side { return }
         try revise(.exercises, exercise, stamp) { $0["perSide"] = side }
+        try regenerate(id, stamp, protectForeignSlots: true)
+    }
+
+    /// Web `updateExercise`: new defaults for the current and later weeks. Past and logged weeks
+    /// keep their goals, and goals set by hand stay as they are.
+    private func updateExercise(program id: RecordKey, exercise reviewed: RecordValue, input: RecordValue,
+                                _ stamp: TrainingWrite) throws {
+        let (full, exercise) = try editableExercise(id, reviewed)
+        let edited = ExerciseEdit.applying(input, to: exercise)
+        if edited != exercise {
+            let week = full.progress.currentWeek
+            try revise(.exercises, edited, stamp) {
+                $0["weekSetCounts"] = ExerciseEdit.weekSetCounts(of: exercise, editedTo: edited, currentWeek: week)
+            }
+        }
         try regenerate(id, stamp, protectForeignSlots: true)
     }
 

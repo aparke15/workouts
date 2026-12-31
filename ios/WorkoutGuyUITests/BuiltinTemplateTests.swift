@@ -145,11 +145,25 @@ final class BuiltinTemplateTests: XCTestCase {
         tap("templates.pick.hotel-room")
         tap("templates.use")
         see("A1 · push-up")
+        // The template's guidance stays with the workout: two lines, or all of it.
+        let notes = app.buttons["workout.dayNotes"]
+        XCTAssertTrue(notes.waitForExistence(timeout: 5))
+        XCTAssertTrue(notes.label.contains("do a pair back to back, then rest."), notes.label)
+        XCTAssertEqual(notes.value as? String, "Collapsed")
+        XCTAssertTrue(app.buttons["Log set"].isHittable)
+        let short = notes.frame.height
+        let open = NSPredicate(format: "identifier == 'workout.dayNotes' AND value == 'Expanded'")
+        notes.tap()
+        XCTAssertTrue(app.buttons.matching(open).firstMatch.waitForExistence(timeout: 4))
+        XCTAssertGreaterThan(notes.frame.height, short)
+        notes.tap()
+        XCTAssertTrue(app.buttons.matching(open).firstMatch.waitForNonExistence(timeout: 4))
         tap("Log set")
         see("A2 · split squat")
         app.terminate()
         launch()
         see("A2 · split squat")
+        XCTAssertTrue(notes.exists)
         tap("Workout options")
         tap("Finish early")
         tap("Finish and skip")
@@ -243,6 +257,7 @@ extension BuiltinTemplateTests {
         let start = app.buttons["Start strength a"]
         for _ in 0..<6 where !start.isHittable { app.swipeUp(velocity: .slow) }
         tap("Start strength a")
+        XCTAssertFalse(app.buttons["workout.dayNotes"].exists)
         tap("Log set")
         see("1 of 19 sets logged")
         tap("Workout options")

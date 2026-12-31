@@ -150,6 +150,8 @@ public struct TrainingSnapshot: Sendable {
     public internal(set) var workoutSkip: WorkoutSkipReceipt?
     /// Only the committed deletion returns an undo receipt. Never persisted.
     public internal(set) var deletion: ProgramDeletion?
+    /// For the reminder on the Workout tab. Nil during a workout.
+    public var backup: BackupFacts?
     public let equipment: PlateSettings
     public let countdown: Int
     public let target: WorkoutTarget?
@@ -213,7 +215,7 @@ extension StoreCommand {
                                  day: program.map { session.day(in: $0) })
         }
         return try TrainingSnapshot(
-            equipment: plateSettings(), countdown: session == nil ? 0 : countdownSeconds(),
+            backup: session == nil ? backupFacts() : nil, equipment: plateSettings(), countdown: session == nil ? 0 : countdownSeconds(),
             target: target,
             pastOneOffs: session == nil ? pastOneOffs() : [], workoutNotes: notes,
             draft: try draft.map { id in
@@ -284,6 +286,15 @@ extension StoreCommand {
     public func cancelRest(sequence: Int64) throws {
         guard var session = try session(), session.rest?.sequence == sequence else { return }
         session.rest = nil
+        try setActiveSession(JSONEncoder().encode(session))
+    }
+
+    /// Only a running rest changes. A paused or finished one, or the rest of
+    /// another set, stays as it is.
+    public func adjustRest(sequence: Int64, bySeconds seconds: Int64, _ stamp: TrainingWrite) throws {
+        guard var session = try session(), session.pausedAt == nil, let rest = session.runningRest,
+              rest.sequence == sequence, rest.remainingMs(at: stamp.at) > 0 else { return }
+        session.rest = rest.adjusted(bySeconds: seconds, at: stamp.at)
         try setActiveSession(JSONEncoder().encode(session))
     }
 

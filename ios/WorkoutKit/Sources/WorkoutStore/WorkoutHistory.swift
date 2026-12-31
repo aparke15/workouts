@@ -45,10 +45,30 @@ extension StoreCommand {
                               exerciseHistories: RepsHistory.histories(live: live, exercises: exercises, winners: winners))
     }
 
-    func historyRows(_ kind: RecordKind) throws -> [RecordValue] {
-        try db.rows("""
-            SELECT payload FROM records WHERE owner = ? AND space = ? AND kind = ?
-            """, space.bindings + [.text(kind.rawValue)]) { row in
+    /// Workouts on each day of the week around `now`, Sunday first, as the
+    /// calendar counts them. The Workout tab reads this whenever it opens, so
+    /// it skips older sets. A kept program's copies can count a set under its
+    /// original's date, so with any copies every set is read.
+    public func weekWorkouts(at now: Int64, _ dates: LocalDates) throws -> [Int] {
+        try checkReadable()
+        let start = dates.weekStart(now)
+        let copies = try db.rows("""
+            SELECT 1 FROM records WHERE owner = ? AND space = ? AND kind = 'setLogs'
+            AND id >= 'devcopy-' AND id < 'devcopy.' LIMIT 1
+            """, space.bindings) { _ in true }
+        let days = try dates.trainingByDay(programs: historyRows(.programs), days: [], exercises: historyRows(.exercises),
+                                           workouts: historyRows(.workouts),
+                                           logs: historyRows(.setLogs, from: copies.isEmpty ? start : nil))
+        let counts = Dictionary(uniqueKeysWithValues: days.map { ($0.0, $0.1.count) })
+        return dates.week(from: start).map { counts[dates.dayKey($0)] ?? 0 }
+    }
+
+    /// `from` leaves out sets dated before it, and workouts started before it.
+    func historyRows(_ kind: RecordKind, from: Int64? = nil) throws -> [RecordValue] {
+        let from = from.map(Value.integer) ?? .null
+        return try db.rows("""
+            SELECT payload FROM records WHERE owner = ? AND space = ? AND kind = ? AND (? IS NULL OR history_at >= ?)
+            """, space.bindings + [.text(kind.rawValue), from, from]) { row in
             guard let payload = row.text(0) else { throw StoreError.invalidRecord }
             let value = try RecordValue(json: Data(payload.utf8))
             guard kind.isValid(value) else { throw StoreError.invalidRecord }
