@@ -278,6 +278,11 @@ export function startSync(): () => void {
   const account = liveQuery(() => life.accountType()).subscribe((type) => {
     if (type && getSyncStatus().accountType === null) void syncNow();
   });
+  // Another tab can switch spaces. The screens read the new one's records at once, so whose they
+  // are and who may change them can't wait for this tab's next sync.
+  const shown = liveQuery(() => life.shown()).subscribe((space) => {
+    if (getSyncStatus().email) setSyncStatus({ space });
+  });
   const offAuth = sb.onAuthChange((user) => {
     listed.signedIn(user);
     void syncNow();
@@ -295,6 +300,7 @@ export function startSync(): () => void {
     pending.unsubscribe();
     refused.unsubscribe();
     account.unsubscribe();
+    shown.unsubscribe();
     offAuth();
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('online', onOnline);
@@ -323,8 +329,13 @@ export const unsyncedCount = async () => (await pendingCount(db)) + (await accou
 
 /** Signs out and empties this phone; everything else is on the server. Push first. */
 export async function signOut(): Promise<void> {
+  const { accountId } = getSyncStatus();
   await syncNow();
   await betweenRuns(async () => {
+    // Someone else may have signed in meanwhile, in another tab. With nobody signed in, what the
+    // last account left here still goes.
+    const now = sb.storedUserId();
+    if (now && now !== accountId) throw new AccountChanged();
     await sb.signOut();
     await life.forget();
   });
@@ -333,8 +344,10 @@ export async function signOut(): Promise<void> {
 
 /** Deletes the account on the server, then empties this phone. */
 export async function deleteAccount(): Promise<void> {
+  const { accountId } = getSyncStatus();
+  const checkAccount = accountGuard(accountId);
   await betweenRuns(async () => {
-    const { accountId } = getSyncStatus();
+    checkAccount();
     await sb.deleteAccount();
     await sb.forgetSession();
     await life.forget(accountId);
@@ -344,8 +357,10 @@ export async function deleteAccount(): Promise<void> {
 
 /** The space on this phone, as a trainer's client space or as a client, or an error. */
 async function currentSpace(role: SpaceRole): Promise<SpaceInfo> {
+  // The one on screen, before another tab's switch can change it.
+  const onScreen = getSyncStatus().space?.id;
   const s = await life.shownAs(role);
-  if (s.id !== getSyncStatus().space?.id) throw new SpaceChanged();
+  if (s.id !== onScreen) throw new SpaceChanged();
   if (offline()) throw new Error('you need to be online for that');
   return s;
 }
@@ -385,7 +400,7 @@ export async function chooseAccountType(type: AccountType): Promise<void> {
  * Loads another space onto this phone, after this phone's changes are safely up. Not offline:
  * the shown space would go and the other couldn't load.
  */
-export async function switchSpace(space: SpaceInfo): Promise<void> {
+export async function switchSpace(space: SpaceInfo, checkAccount = accountGuard(getSyncStatus().accountId)): Promise<void> {
   if ((await life.shown())?.id === space.id) return;
   const online = () => {
     if (offline()) throw new Error('you need to be online for that');
@@ -397,6 +412,8 @@ export async function switchSpace(space: SpaceInfo): Promise<void> {
     // up, the old space needn't sync first; switchTo refuses if something is by the time it clears.
     if (!(await life.shown()) || (await unsyncedCount()) > 0) await run();
     online();
+    // Another tab may have signed out while this one waited: the space isn't the next account's.
+    checkAccount();
     await life.switchTo(space);
     // The new space's sync, as the one run after this: any asked for meanwhile is the same run.
     loaded = syncNow();
@@ -410,19 +427,22 @@ export async function switchSpace(space: SpaceInfo): Promise<void> {
  * client's space has no personal space yet: it's made now (the server makes at most one).
  */
 export async function openMyPrograms(): Promise<void> {
-  await switchSpace(await life.personalSpace(getSyncStatus().spaces ?? []));
+  const checkAccount = accountGuard(getSyncStatus().accountId);
+  await switchSpace(await life.personalSpace(getSyncStatus().spaces ?? []), checkAccount);
 }
 
 /** A trainer adds a client: a new space to build their program in, with an invite code to send them. */
 export async function addClient(name: string): Promise<SpaceInfo> {
+  const checkAccount = accountGuard(getSyncStatus().accountId);
   const space = await life.createClientSpace(name);
-  await switchSpace(space);
+  await switchSpace(space, checkAccount);
   return space;
 }
 
 /** Joins a trainer with the code they sent. */
 export async function joinTrainer(code: string): Promise<void> {
-  await switchSpace(await life.joinTrainer(code));
+  const checkAccount = accountGuard(getSyncStatus().accountId);
+  await switchSpace(await life.joinTrainer(code), checkAccount);
 }
 
 // ---------- sharing body weight ----------
@@ -566,30 +586,35 @@ const LIBRARY_EVERY_MS = 60 * 60 * 1000;
  * over a limit) is dropped; one that fails for any other reason waits for the next sync.
  */
 export async function refreshLibrary(force = false): Promise<void> {
-  if (!syncConfigured() || offline() || !(await sb.currentUser())) return;
+  if (!syncConfigured() || offline()) return;
+  const user = await sb.currentUser();
+  if (!user) return;
+  const checkAccount = accountGuard(user.id);
   const outbox = await readOutbox();
-  const keep = [];
-  let unreachable = false;
+  const settled = new Set<string>();
   for (const c of outbox) {
-    // Each could take as long to fail again, with the other tabs waiting.
-    if (unreachable) {
-      keep.push(c);
-      continue;
-    }
+    checkAccount();
     try {
       await sb.librarySubmit(c);
     } catch (e) {
       if (!(e instanceof sb.LibraryError) || (e.code !== '22023' && e.code !== '54000')) {
-        keep.push(c);
-        // An answer from the server has a code; none came.
-        unreachable = !(e instanceof sb.LibraryError) || !e.code;
-      } else console.warn('library suggestion refused', c.name, e.message);
+        // An answer from the server has a code; none came. Each of the others could take as long
+        // to fail again, with the other tabs waiting.
+        if (!(e instanceof sb.LibraryError) || !e.code) break;
+        continue;
+      }
+      console.warn('library suggestion refused', c.name, e.message);
     }
+    settled.add(JSON.stringify(c));
   }
-  if (outbox.length) await writeOutbox(keep);
+  // Only what's settled goes: another tab may have queued more meanwhile, or signed out.
+  if (settled.size) {
+    await db.transaction('rw', db.settings, async () => writeOutbox((await readOutbox()).filter((c) => !settled.has(JSON.stringify(c)))));
+  }
   const last = Number((await getSetting(LIBRARY_FETCHED)) ?? 0);
   if (!force && outbox.length === 0 && Date.now() - last < LIBRARY_EVERY_MS) return;
   const rows = await sb.libraryList();
+  checkAccount();
   await storeShared((rows ?? []).map(parseSharedEntry).filter((x): x is SharedEntry => x !== undefined));
   await setSetting(LIBRARY_FETCHED, String(Date.now()));
 }
@@ -607,21 +632,25 @@ export async function libraryReview(...args: Parameters<typeof sb.libraryReview>
 /**
  * Makes a backup: from the server when signed in and online (every space this account is in,
  * see sync/backup.ts), else from this phone (`source: 'phone'`, holding only the shown space).
- * If the server can't be reached partway, it falls back to this phone too.
+ * If the server can't be reached partway, it falls back to this phone too. Throws if the account
+ * or its spaces change meanwhile.
  */
 export async function makeBackup(opts: backup.SnapshotOptions = {}): Promise<Backup> {
-  if (!syncConfigured()) return backup.phoneSnapshot(db);
-  const shown = await life.shown();
   // Before asking who is signed in: renewing an expired session takes many seconds to fail offline.
-  if (offline()) return backup.phoneSnapshot(db, shown);
+  if (!syncConfigured() || offline()) return backup.phoneSnapshot(db);
+  let checkAccount = () => {};
   try {
-    if (!(await sb.currentUser())) return backup.phoneSnapshot(db);
-    const spaces = await sb.mySpaces();
-    return await backup.serverSnapshot(db, { spaces, shown, remote: sb.supabaseRemote, account: sb.accountRemote }, opts);
+    const user = await sb.currentUser();
+    if (!user) return backup.phoneSnapshot(db);
+    listed.signedIn(user.id);
+    checkAccount = accountGuard(user.id);
+    return await backup.serverSnapshot(db, { user: user.id, spaces: sb.mySpaces, remote: sb.supabaseRemote, account: sb.accountRemote, checkAccount }, opts);
   } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+    if (e instanceof AccountChanged || e instanceof backup.SpacesChanged || (e instanceof DOMException && e.name === 'AbortError')) throw e;
+    // Signed out in another tab, say: the phone is empty by now, or someone else's.
+    checkAccount();
     console.warn('backup from the server failed; using this phone', e);
-    return backup.phoneSnapshot(db, shown);
+    return backup.phoneSnapshot(db);
   }
 }
 

@@ -207,7 +207,7 @@ private func fixtureStore() async throws -> (URL, WorkoutStore, WorkoutSession) 
 }
 
 @MainActor
-private func change(_ action: PauseChange?, alerts: RestAlerts, store: WorkoutStore, previous: WorkoutSession,
+private func change(_ action: ClockChange?, alerts: RestAlerts, store: WorkoutStore, previous: WorkoutSession,
                     hold: Gate? = nil, fail: Bool = false) async throws -> WorkoutSession {
     let stamp = TrainingWrite(at: action == .pause ? 31_000 : 151_000, ids: Counter(offset: 20))
     let pending = alerts.startChange(previous: previous, change: action, at: stamp.at) { observed in
@@ -221,7 +221,7 @@ private func change(_ action: PauseChange?, alerts: RestAlerts, store: WorkoutSt
             switch action {
             case .pause: try tx.pauseWorkout(stamp)
             case .resume: try tx.resumeWorkout(stamp)
-            case nil: break
+            case .rest, nil: break
             }
             if fail { throw Interrupted.write }
             return try tx.trainingSnapshot()
@@ -471,5 +471,194 @@ extension RestAlertTests {
                 SELECT count(*) FROM records WHERE kind = 'setLogs' AND deleted_at = 2000 AND pending IS NOT NULL
                 """), finishing ? 0 : 1)
         }
+    }
+}
+
+/// When the app gives the cue at the end of a rest. Playing it is RestCue's
+/// job, which a simulator can't check.
+extension RestAlertTests {
+    @MainActor
+    private final class Phone {
+        let center = FakeCenter()
+        var now: Int64
+        var cues = [WorkoutRest]()
+        private(set) var alerts: RestAlerts!
+
+        init(at now: Int64) {
+            self.now = now
+            launch()
+        }
+
+        /// A relaunch keeps what iOS knows and forgets everything else.
+        func launch(open: Bool = true) {
+            alerts = RestAlerts(center: center, now: { [unowned self] in now })
+            alerts.onCue = { [unowned self] in cues.append($0) }
+            if open { alerts.appOpened(at: now) }
+        }
+    }
+
+    @MainActor
+    func testCueOncePerRestInFrontOfThePerson() async {
+        let phone = Phone(at: 1_000)
+        await phone.alerts.update(first).value
+        phone.now = 59_999
+        phone.alerts.tick(first, at: phone.now)
+        XCTAssertEqual(phone.cues, [])
+        phone.now = 60_000
+        phone.alerts.tick(first, at: phone.now)
+        phone.alerts.tick(first, at: phone.now)
+        await phone.alerts.refresh().value
+        XCTAssertEqual(phone.cues, [first])
+        XCTAssertNil(phone.center.pending)
+        // The saved expiry, then the next set's rest.
+        await phone.alerts.update(first.completed()).value
+        await phone.alerts.refresh().value
+        XCTAssertEqual(phone.cues, [first])
+        await phone.alerts.update(next).value
+        phone.now = 120_000
+        phone.alerts.tick(next, at: phone.now)
+        XCTAssertEqual(phone.cues, [first, next])
+    }
+
+    @MainActor
+    func testNoCueForARestThatEndedWhileAwayOrClosed() async {
+        for closed in [false, true] {
+            let phone = Phone(at: 1_000)
+            await phone.alerts.update(first).value
+            phone.alerts.appLeft()
+            phone.now = 61_000
+            if closed {
+                phone.launch()
+            } else {
+                // The process can still run for a moment in the background.
+                phone.alerts.tick(first, at: phone.now)
+                phone.alerts.appOpened(at: phone.now)
+            }
+            await phone.alerts.update(first).value
+            phone.alerts.tick(first, at: phone.now)
+            await phone.alerts.refresh().value
+            XCTAssertEqual(phone.cues, [], closed ? "closed" : "away")
+            XCTAssertEqual(phone.alerts.observed, first)
+        }
+    }
+
+    @MainActor
+    func testRelaunchBeforeTheEndGivesTheCueButNeverAgainAfterIt() async {
+        let phone = Phone(at: 1_000)
+        await phone.alerts.update(first).value
+        phone.now = 50_000
+        phone.launch()
+        await phone.alerts.update(first).value
+        phone.now = 60_000
+        phone.alerts.tick(first, at: phone.now)
+        XCTAssertEqual(phone.cues, [first])
+        // Killed before the expiry was saved.
+        phone.now = 62_000
+        phone.launch()
+        await phone.alerts.update(first).value
+        XCTAssertEqual(phone.cues, [first])
+    }
+
+    @MainActor
+    func testNoCueAfterTheAlertWasDelivered() async {
+        // The clock moved back, so the deadline is ahead again.
+        let phone = Phone(at: 5_000)
+        phone.center.delivered = [first.alertKey]
+        await phone.alerts.update(first).value
+        phone.now = 60_000
+        phone.alerts.tick(first, at: phone.now)
+        XCTAssertEqual(phone.alerts.observed, first)
+        XCTAssertEqual(phone.cues, [])
+    }
+
+    @MainActor
+    func testNoCueWhilePausedAndOneAfterResuming() async {
+        let phone = Phone(at: 1_000)
+        await phone.alerts.update(first).value
+        phone.alerts.beginPause(at: 30_000)
+        await phone.alerts.update(first, pausedAt: 30_000).value
+        phone.now = 90_000
+        phone.alerts.tick(first, at: phone.now)
+        await phone.alerts.refresh().value
+        XCTAssertEqual(phone.cues, [])
+        await phone.alerts.beginResume()
+        let resumed = first.resumed(from: 30_000, at: 90_000)
+        await phone.alerts.update(resumed).value
+        phone.now = 120_000
+        phone.alerts.tick(resumed, at: phone.now)
+        XCTAssertEqual(phone.cues, [resumed])
+    }
+
+    /// The deadline can pass between the tap and the commit.
+    @MainActor
+    func testDismissingOrExtendingAtTheLastMomentGivesNoCue() async {
+        for extending in [false, true] {
+            let phone = Phone(at: 1_000)
+            await phone.alerts.update(first).value
+            phone.now = 59_999
+            phone.alerts.beginAdjustment()
+            phone.now = 60_001
+            phone.alerts.tick(first, at: phone.now)
+            await phone.alerts.refresh().value
+            XCTAssertEqual(phone.cues, [])
+            guard extending else {
+                await phone.alerts.update(nil).value
+                phone.alerts.tick(first, at: phone.now)
+                XCTAssertEqual(phone.cues, [])
+                XCTAssertNil(phone.center.pending)
+                continue
+            }
+            let longer = first.adjusted(bySeconds: 15, at: 59_999)
+            await phone.alerts.update(longer).value
+            XCTAssertEqual(phone.center.pending, longer.alertKey)
+            phone.alerts.tick(first, at: phone.now)
+            XCTAssertEqual(phone.cues, [])
+            phone.now = longer.deadline
+            phone.alerts.tick(longer, at: phone.now)
+            XCTAssertEqual(phone.cues, [longer])
+        }
+    }
+
+    /// The tap, the store, the alert and a relaunch together.
+    @MainActor
+    func testAdjustedRestMovesTheAlertAndSurvivesRelaunchAndAFailedSave() async throws {
+        let (file, store, session) = try await fixtureStore()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let rest = try XCTUnwrap(session.rest)
+        let phone = Phone(at: 31_000)
+        await phone.alerts.update(rest).value
+
+        func adjust(_ seconds: Int64, from session: WorkoutSession, fail: Bool = false) async throws -> WorkoutSession {
+            let stamp = TrainingWrite(at: phone.now, ids: Counter(offset: 20))
+            let sequence = try XCTUnwrap(session.rest?.sequence)
+            let snapshot = try await phone.alerts.startChange(previous: session, change: .rest, at: stamp.at) { _ in
+                try await store.command(in: .local) { tx in
+                    try tx.adjustRest(sequence: sequence, bySeconds: seconds, stamp)
+                    if fail { throw Interrupted.write }
+                    return try tx.trainingSnapshot()
+                }
+            }.value
+            await phone.alerts.refresh().value
+            return try XCTUnwrap(snapshot.session)
+        }
+
+        do {
+            _ = try await adjust(15, from: session, fail: true)
+            XCTFail("expected a failed write")
+        } catch Interrupted.write {}
+        XCTAssertEqual(phone.center.pending, rest.alertKey)
+
+        let longer = try await adjust(15, from: session)
+        XCTAssertEqual(longer.rest?.deadline, rest.deadline + 15_000)
+        XCTAssertEqual(phone.center.calls.last, .add("\(rest.sequence)-\(rest.deadline + 15_000)", rest.deadline - 16_000))
+        let reopened = try await WorkoutStore(url: file).command(in: .local) { try $0.trainingSnapshot().session?.rest }
+        XCTAssertEqual(reopened, longer.rest)
+
+        // As on web, taking off more than is left ends the rest, with its cue.
+        phone.now = rest.deadline + 5_000
+        let over = try await adjust(-15, from: longer)
+        XCTAssertEqual(over.rest?.deadline, phone.now)
+        XCTAssertEqual(phone.cues, [try XCTUnwrap(over.rest)])
+        XCTAssertNil(phone.center.pending)
     }
 }

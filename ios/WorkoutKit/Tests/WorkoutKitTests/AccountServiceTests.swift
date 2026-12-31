@@ -103,6 +103,38 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertFalse(remote.events.contains { $0.contains("000000") || $0.contains("access-") })
     }
 
+    /// The backup reminder: a sync counts across a relaunch and goes with the
+    /// account. A saved file and "Later" belong to the phone.
+    func testAccountSyncTimeSurvivesRelaunchAndGoesOnSignOut() async throws {
+        let dir = try folder(), remote = server()
+        let url = dir.appending(path: "w.sqlite")
+        let store = try WorkoutStore(url: url)
+        try await store.noteBackup(at: 5)
+        try await store.snoozeBackupReminder(until: 6)
+        let account = service(store, remote, folder: dir)
+        _ = await account.start(online: true)
+        let ready = try await signIn(account, "a@example.invalid")
+
+        clock.withLock { $0 = 9_000 }
+        let relaunched = service(try WorkoutStore(url: url), remote, folder: dir)
+        // Validated, but not synced yet since the launch.
+        let start = await relaunched.start(online: true)
+        XCTAssertNil(start.lastSyncedAt)
+        let scope = try XCTUnwrap(start.trainingScope)
+        let kept = try await relaunched.perform(in: scope) { try $0.trainingSnapshot().backup }
+        XCTAssertEqual(kept?.syncedAt, ready.lastSyncedAt)
+        XCTAssertEqual(kept?.exportedAt, 5)
+        XCTAssertEqual(kept?.signedIn, true)
+
+        _ = try await relaunched.signOut(discardUnsent: false, online: true)
+        let out = try WorkoutStore(url: url)
+        let shown = try await out.shownSpace()
+        let left = try await out.command(in: shown) { try $0.trainingSnapshot().backup }
+        XCTAssertEqual(left, BackupFacts(exportedAt: 5, snoozedUntil: 6))
+        let row = try await out.withWriter { try $0.integer("SELECT count(*) FROM backup_times WHERE synced_owner IS NOT NULL") }
+        XCTAssertEqual(row, 0)
+    }
+
     // MARK: data saved before sign-in (#204)
 
     /// A current program with one logged set, as local training leaves it.

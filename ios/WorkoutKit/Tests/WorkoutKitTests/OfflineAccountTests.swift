@@ -282,9 +282,9 @@ final class OfflineAccountTests: XCTestCase {
         // The same database as the version before left it.
         let db = try Database(url: folder.appending(path: "w.sqlite"))
         try db.execute("ALTER TABLE account_session DROP COLUMN membership")
-        try db.execute("DELETE FROM migrations WHERE version = 13")
+        try db.execute("DELETE FROM migrations WHERE version = 14")
         try await closed(.offline, "nothing remembered yet")
-        XCTAssertEqual(try db.integer("SELECT max(version) FROM migrations"), 13)
+        XCTAssertEqual(try db.integer("SELECT max(version) FROM migrations"), 14)
         XCTAssertEqual(try db.integer("SELECT count(*) FROM account_session WHERE phase = 'active'"), 1)
         XCTAssertEqual(try db.integer("SELECT count(*) FROM records WHERE pending IS NOT NULL"), 1)
 
