@@ -33,7 +33,7 @@ class PlanTests(unittest.TestCase):
 
     def test_every_job_waits_for_the_mac_that_is_free_first(self):
         jobs = plan("", "27", mac2=60)
-        self.assertEqual([job["mac"] for job in jobs["builds"] + jobs["parts"] + jobs["swift"]], [1, 3, 4, 1, 3, 5])
+        self.assertEqual([job["mac"] for job in jobs["builds"] + jobs["parts"] + jobs["swift"]], [1, 3, 1, 3, 4])
         few = plan("-only-testing:WorkoutGuyUITests", "27", mac1=5, mac2=5, mac3=5, mac5=5)
         self.assertEqual(few["focused"][0]["mac"], 4)
 
@@ -42,8 +42,8 @@ class PlanTests(unittest.TestCase):
             queues = dict.fromkeys(range(1, ci.MACS + 1), 0)
             for _ in range(3):
                 parts = ci.plan("", "both", queues, number)["parts"]
-                self.assertEqual({part["mac"] for part in parts}, {1, 2, 3, 4})
-            self.assertEqual(ci.plan("-only-testing:WorkoutGuyUITests", "27", queues)["focused"][0]["mac"], 5)
+                self.assertEqual({part["mac"] for part in parts}, {1, 2, 3})
+            self.assertIn(ci.plan("-only-testing:WorkoutGuyUITests", "27", queues)["focused"][0]["mac"], (4, 5))
 
     def test_runs_that_start_together_use_different_macs(self):
         first = [plan("-only-testing:WorkoutGuyUITests", "27", number)["focused"][0]["mac"] for number in range(5)]
@@ -51,11 +51,11 @@ class PlanTests(unittest.TestCase):
 
     def test_the_queues_are_read_from_github(self):
         def gh(command, **_):
-            jobs = {"3": ["iOS 26, part 2/4", "focused, iOS 27"], "4": ["build, iOS 27"]}.get(command[-1][-1])
+            jobs = {"3": ["iOS 26, part 2/3", "focused, iOS 27"], "4": ["build, iOS 27"]}.get(command[-1][-1])
             return subprocess.CompletedProcess(command, 0 if jobs else 1, json.dumps(
                 {"group_members": [{"job_name": name} for name in jobs or []]}) if jobs else "Not Found")
         with patch.object(ci.subprocess, "run", gh), patch.dict(ci.os.environ, GITHUB_REPOSITORY="o/r"):
-            self.assertEqual(ci.waiting(), {1: 0, 2: 0, 3: 35, 4: 5, 5: 0})
+            self.assertEqual(ci.waiting(), {1: 0, 2: 0, 3: 65, 4: 5, 5: 0})
 
     def test_a_few_tests_take_one_job_for_each_version(self):
         jobs = plan("--filter 'testA|test B' -only-testing:WorkoutGuyUITests/TrainingTests", "both")

@@ -13,12 +13,12 @@ import verify
 # shuts down partway through a run (https://github.com/actions/runner-images/issues/15374).
 MACHINES = {"27": {"runner": "xcode-27", "xcode": "/Applications/Xcode_27.3.app"},
             "26": {"runner": "macos-26", "xcode": "/Applications/Xcode_26.6.app"}}
-PARTS = 4
+PARTS = 3
 # GitHub runs at most five Macs at once for one account, and drops a job that waited 15 minutes for one. A job in a
 # concurrency group can wait for hours. So each Mac has a group as its queue, and every job goes into one of them.
 MACS = 5
 # About how long the jobs take.
-MINUTES = {"part": 25, "focused": 10, "build": 5, "swift": 5}
+MINUTES = {"part": 50, "focused": 15, "build": 5, "swift": 5}
 # SwiftPM's results only say which tests failed.
 NO_MESSAGE = "The message is in the log of the job that ran it."
 
@@ -37,9 +37,10 @@ def waiting():
 def plan(tests, ios, queues, number=0):
     """The jobs of one run. A focused run builds and tests on one machine for each iOS version."""
     def on_a_mac(kind, job):
-        # The Mac that is free first, but no parts on the last one: a few tests shouldn't have to wait for a
-        # full run. Runs that start at the same time begin with different Macs.
-        macs = [mac for mac in queues if kind != "part" or mac < MACS]
+        # The Mac that is free first, but no parts on the last two: a few tests shouldn't have to wait for a
+        # full run, even while GitHub looks for a machine for another job. Runs that start at the same time
+        # begin with different Macs.
+        macs = [mac for mac in queues if kind != "part" or mac <= PARTS]
         mac = min(macs, key=lambda mac: (queues[mac], (mac - 1 - number) % MACS))
         queues[mac] += MINUTES[kind]
         return {**job, "mac": mac}
