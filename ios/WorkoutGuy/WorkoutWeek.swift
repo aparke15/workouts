@@ -7,8 +7,8 @@ import WorkoutStore
 /// QuickLogWeight). One row keeps the next workout high on the screen.
 ///
 /// From xxLarge text on, the letters and dates go, as the tab bar's titles do
-/// later: at that size they would push Start workout off a small phone. What's
-/// left keeps its height, and a long press shows it large.
+/// later. What's left keeps its height, and a long press shows it large.
+/// `ProgramView` shows it below the program's days from xLarge on.
 struct WorkoutWeek: View {
     @Environment(TrainingModel.self) private var model
     @Environment(\.workoutTheme) private var theme

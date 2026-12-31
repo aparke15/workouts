@@ -72,6 +72,7 @@ private struct OneOffButton: View {
 struct ProgramView: View {
     @Environment(\.workoutTheme) private var theme
     @Environment(TrainingModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var size
     @State private var selection: WeekSelection?
     let lineup: ProgramLineup
     let programs: [TrainingProgram]
@@ -88,15 +89,10 @@ struct ProgramView: View {
         let combined = programs.count > 1 && lineup.view == .combined
         let ended = programs.isEmpty ? lineup.schedule.justEnded(at: model.recoveryClock) : nil
         let list = combined || (programs.isEmpty && ended == nil)
+        // Above them, the week would push Start workout off a small phone from this size on.
+        let daysFirst = !programs.isEmpty && size >= .xLarge
         programContainer(list: list) {
-            if list {
-                // A list clips its rows' corners, but not a header.
-                Section {} header: {
-                    week.textCase(nil).listRowInsets(EdgeInsets())
-                }
-            } else {
-                week
-            }
+            if !daysFirst { weekRow(list: list) }
             BackupNudge(showBackups: $showBackups)
             if let notice = model.copyNotice {
                 Label(notice, systemImage: "checkmark.circle")
@@ -152,6 +148,7 @@ struct ProgramView: View {
                     }
                 }
             }
+            if daysFirst { weekRow(list: list) }
             ForEach(programs, id: \.program.id) { program in
                 if combined || browsing?.program != program.program.id || browsing?.week != program.progress.currentWeek - 1 {
                     PreviousWorkoutSkips(lineup: lineup, program: program)
@@ -170,6 +167,17 @@ struct ProgramView: View {
             if let receipt = model.snapshot?.workoutSkip {
                 WorkoutSkipNotice(receipt: receipt, lineup: lineup).id(receipt.id)
             }
+        }
+    }
+
+    @ViewBuilder private func weekRow(list: Bool) -> some View {
+        if list {
+            // A list clips its rows' corners, but not a header.
+            Section {} header: {
+                week.textCase(nil).listRowInsets(EdgeInsets())
+            }
+        } else {
+            week
         }
     }
 
