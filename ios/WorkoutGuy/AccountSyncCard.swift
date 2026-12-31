@@ -46,13 +46,7 @@ struct AccountSyncCard: View {
             AccountGoalReview().workoutSheet().modifier(AccountProblemAlert(active: true))
         }
         .modifier(AccountProblemAlert(active: !signingIn && !reviewingGoals))
-        .confirmationDialog("Sign out?", isPresented: $confirmSignOut, titleVisibility: .visible) {
-            Button("Sign out", role: .destructive) { account.signOut() }
-                .accessibilityIdentifier("account.confirmSignOut")
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Changes are sent first. Your account workouts leave this iPhone; they stay in your account.")
-        }
+        .modifier(SignOutConfirmation(asking: $confirmSignOut))
     }
 
     @ViewBuilder private var ready: some View {
@@ -101,6 +95,22 @@ struct AccountSyncCard: View {
     }
 }
 
+/// The Account tab and the stopped first load ask the same question.
+struct SignOutConfirmation: ViewModifier {
+    @Environment(AccountModel.self) private var account
+    @Binding var asking: Bool
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Sign out?", isPresented: $asking, titleVisibility: .visible) {
+            Button("Sign out", role: .destructive) { account.signOut() }
+                .accessibilityIdentifier("account.confirmSignOut")
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Changes are sent first. Your account workouts leave this iPhone; they stay in your account.")
+        }
+    }
+}
+
 extension AccountSyncCard {
     static func problemText(_ problem: AccountSnapshot.SyncProblem) -> String {
         switch problem {
@@ -123,7 +133,6 @@ struct SyncStatusRow: View {
         switch snapshot.activity {
         case .syncing: return "syncing"
         case .offline: return "offline"
-        case .loading: return "loading"
         case .failed(.goalReview): return "review goals"
         case .failed: return "sync error"
         case .idle:

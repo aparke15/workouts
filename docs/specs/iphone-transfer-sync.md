@@ -29,3 +29,5 @@ The [desktop S1–S2 transcripts](../../fixtures/replication/README.md) capture 
 - S5. Test email code, configured CAPTCHA, Google callback cancellation and replay, expired credentials, offline restart and pending sign-out. Store sessions in Keychain. Never log tokens, notes or body entries. Verify denied writes directly against SQL and revocation with two real test identities. Disable sharing and confirm subsequent trainer reads exclude the data.
 
 For each case save redacted event order, expected and actual row differences, cursors and retry outcome. PGlite validates schema rules. An isolated Supabase environment must also exercise auth, transport and web/iPhone convergence.
+
+The [local Supabase results](../../ios/docs/isolated-supabase.md#recorded-results) document the subset exercised with Chromium, native Swift, Auth and PostgREST on one disposable database. The remaining provider and device checks are tracked in [the live gate](../../ios/docs/auth-sync.md#the-live-gate).

@@ -390,6 +390,40 @@ final class AccountSyncTests: XCTestCase {
         never("Program A")
     }
 
+    func testStoppedFirstLoadSaysSoAndTryAgainOpensTraining() {
+        launch(["-syntheticLoadFails"])
+        signIn("a@example.invalid")
+        let stopped = app.descendants(matching: .any)["gate.loadingStopped"]
+        XCTAssertTrue(stopped.waitForExistence(timeout: 12))
+        XCTAssertFalse(app.descendants(matching: .any)["gate.loading"].exists)
+        never("Program A")
+        tap("gate.retry")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        XCTAssertFalse(stopped.exists)
+    }
+
+    func testStoppedFirstLoadCanSignOut() {
+        launch(["-syntheticLoadFails"])
+        signIn("a@example.invalid")
+        XCTAssertTrue(app.descendants(matching: .any)["gate.loadingStopped"].waitForExistence(timeout: 12))
+        tap("gate.signOut")
+        tap("account.confirmSignOut")
+        XCTAssertTrue(app.buttons["account.signIn"].waitForExistence(timeout: 12))
+        tap("tab.workout")
+        XCTAssertFalse(app.descendants(matching: .any)["account.gate"].exists)
+        never("Program A")
+    }
+
+    /// Nothing else syncs before the five-minute timer.
+    func testStoppedFirstLoadRetriesByItself() {
+        launch(["-syntheticLoadFailsOnce"])
+        signIn("a@example.invalid")
+        XCTAssertTrue(app.buttons["tab.workout"].waitForExistence(timeout: 45))
+        tap("tab.workout")
+        see("Program A")
+    }
+
     func testExpiredSessionRelaunchOfflineOffersRetryAndKeepsTrainingClosed() {
         let issued = Int64(Date.now.timeIntervalSince1970 * 1000)
         app.launchEnvironment["WORKOUT_TEST_NOW"] = String(issued)
@@ -490,6 +524,36 @@ final class AccountSyncTests: XCTestCase {
     func testCaptchaBuildsUseAFreshSyntheticTokenPerStep() {
         launch(["-syntheticCaptcha"])
         signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+    }
+
+    func testEmailVerificationCancelRetryAndFreshCheckForEachStep() {
+        launch(["-syntheticCaptcha", "-syntheticVerificationPage"])
+        tap("tab.account")
+        tap("account.signIn")
+        type("a@example.invalid", into: "signIn.email")
+        tap("signIn.send")
+        tap("verification.cancel")
+        XCTAssertTrue(app.buttons["verification.cancel"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["signIn.email"].value as? String, "a@example.invalid")
+        XCTAssertFalse(app.staticTexts["signIn.sent"].exists)
+
+        tap("signIn.send")
+        tap("Expire check")
+        XCTAssertTrue(app.staticTexts["verification.failed"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.staticTexts["signIn.sent"].exists)
+        tap("verification.retry")
+        tap("Complete check")
+        XCTAssertTrue(app.staticTexts["signIn.sent"].waitForExistence(timeout: 6))
+        type("000000", into: "signIn.code")
+        tap("signIn.verify")
+        tap("verification.cancel")
+        XCTAssertTrue(app.buttons["verification.cancel"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["signIn.code"].value as? String, "000000")
+        tap("signIn.verify")
+        tap("Complete check")
+        XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
         tap("tab.workout")
         see("Program A", timeout: 12)
     }
