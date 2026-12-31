@@ -3191,8 +3191,8 @@
     }
   ],
   "source": {
-    "commit": "adc13b921a618b2cc8d13b07f656b6f8208b76f0",
-    "tree": "7949b2531bfe185b66cb24582dffdb8b07a99891"
+    "commit": "0e3824a795719f6add3eeb7a07ac29212d836f00",
+    "tree": "b9cd6ff49a986e8bab9b9bd6ace8190bd4df055b"
   },
   "title": "W3: quick swap midway, give it back, swap again and log on the replacement; permanent swap; discard a separate session and a one-off",
   "zone": "Europe/London"
