@@ -53,6 +53,55 @@ final class BackupTests: XCTestCase {
         alert.buttons[cancel ? "Cancel" : "Restore"].tap()
     }
 
+    /// As e2e/local/nudge.spec.ts.
+    func testReminderAfterThirtyDaysLaterAndBackup() {
+        func launch(day: Int64) {
+            app.terminate()
+            app.launchEnvironment["WORKOUT_TEST_NOW"] = String(1_778_594_400_000 + day * 86_400_000)
+            self.launch()
+        }
+        let reminder = app.staticTexts["backup.nudge"]
+        launch(day: 0)
+        tap("workout.newProgram")
+        let name = app.textFields["Program name"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Strength")
+        tap("Next: edit program")
+        tap("Create program")
+        XCTAssertTrue(app.staticTexts["Strength"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(reminder.exists)
+        launch(day: 29)
+        XCTAssertTrue(app.staticTexts["Strength"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(reminder.exists)
+
+        launch(day: 31)
+        XCTAssertTrue(reminder.waitForExistence(timeout: 6))
+        tap("backup.nudge.later")
+        XCTAssertTrue(reminder.waitForNonExistence(timeout: 5))
+        launch(day: 37)
+        XCTAssertTrue(app.staticTexts["Strength"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(reminder.exists)
+
+        // Looking at the Backups screen isn't a backup.
+        launch(day: 39)
+        XCTAssertTrue(reminder.waitForExistence(timeout: 6))
+        tap("backup.nudge.open")
+        XCTAssertTrue(app.buttons["Export to Files"].waitForExistence(timeout: 5))
+        tap("Done")
+        XCTAssertTrue(reminder.waitForExistence(timeout: 5))
+        tap("backup.nudge.open")
+        tap("Export to Files")
+        message("Backup saved")
+        tap("Done")
+        XCTAssertTrue(reminder.waitForNonExistence(timeout: 5))
+        launch(day: 68)
+        XCTAssertTrue(app.staticTexts["Strength"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(reminder.exists)
+        launch(day: 70)
+        XCTAssertTrue(reminder.waitForExistence(timeout: 6))
+    }
+
     func testReviewCancelRecheckRetryRestoreAndReopen() {
         launch(["-staleFirstRestore", "-failFirstRestore"])
         openFile()
@@ -190,20 +239,22 @@ final class BackupTests: XCTestCase {
     func testFilesPickerCancellation() {
         launch(substituteFiles: false)
         tap("home.backups")
-        for action in ["Export to Files", "Restore from Files"] {
-            tap(action)
-            let bar = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].firstMatch
-            XCTAssertTrue(bar.waitForExistence(timeout: 10))
-            if app.buttons["Cancel"].firstMatch.exists && app.buttons["Cancel"].firstMatch.isHittable {
-                app.buttons["Cancel"].firstMatch.tap()
-            } else {
-                bar.swipeDown(velocity: .fast)
-            }
-            XCTAssertTrue(app.buttons[action].wait(for: \.isHittable, toEqual: true, timeout: 5))
-            XCTAssertFalse(app.alerts.firstMatch.exists)
-        }
+        openAndCancelPicker("Export to Files")
+        openAndCancelPicker("Restore from Files")
         tap("Done")
         XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 4))
+    }
+
+    private func openAndCancelPicker(_ action: String) {
+        tap(action)
+        let bar = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].firstMatch
+        // The picker is a process of its own. Its first start takes over 10 seconds on GitHub's Macs.
+        XCTAssertTrue(bar.waitForExistence(timeout: 30), action)
+        let cancel = app.buttons["Cancel"].firstMatch
+        if cancel.exists && cancel.isHittable { cancel.tap() }
+        else { bar.swipeDown(velocity: .fast) }
+        XCTAssertTrue(app.buttons[action].wait(for: \.isHittable, toEqual: true, timeout: 5), action)
+        XCTAssertFalse(app.alerts.firstMatch.exists, action)
     }
 }
 
@@ -281,16 +332,8 @@ extension BackupTests {
     func testProgramFilePickerCancellation() {
         launch(substituteFiles: false)
         createAndShowPrograms()
-        for action in ["program.export.0", "Import from Files"] {
-            tap(action)
-            let bar = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].firstMatch
-            XCTAssertTrue(bar.waitForExistence(timeout: 10))
-            let cancel = app.buttons["Cancel"].firstMatch
-            if cancel.exists && cancel.isHittable { cancel.tap() }
-            else { bar.swipeDown(velocity: .fast) }
-            XCTAssertTrue(app.buttons[action].wait(for: \.isHittable, toEqual: true, timeout: 5))
-            XCTAssertFalse(app.alerts.firstMatch.exists)
-        }
+        openAndCancelPicker("program.export.0")
+        openAndCancelPicker("Import from Files")
     }
 }
 

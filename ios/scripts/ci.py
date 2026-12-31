@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 import re
 import shlex
-import subprocess
 import sys
 
 import verify
@@ -13,58 +12,34 @@ import verify
 # shuts down partway through a run (https://github.com/actions/runner-images/issues/15374).
 MACHINES = {"27": {"runner": "xcode-27", "xcode": "/Applications/Xcode_27.3.app"},
             "26": {"runner": "macos-26", "xcode": "/Applications/Xcode_26.6.app"}}
+# GitHub runs at most five Macs at once for the whole account. The parts of all full runs share three of them (the
+# concurrency groups of the part jobs), so a few tests don't have to wait until a full run is over.
 PARTS = 3
-# GitHub runs at most five Macs at once for one account, and drops a job that waited 15 minutes for one. A job in a
-# concurrency group can wait for hours. So each Mac has a group as its queue, and every job goes into one of them.
-MACS = 5
-# About how long the jobs take.
-MINUTES = {"part": 50, "focused": 15, "build": 5, "swift": 5}
+SWIFT = "Swift on the Mac"
 # SwiftPM's results only say which tests failed.
 NO_MESSAGE = "The message is in the log of the job that ran it."
 
 
-def waiting():
-    """The minutes of work in each Mac's queue. An error counts as none, which can only cost some time."""
-    minutes = {}
-    for mac in range(1, MACS + 1):
-        group = subprocess.run(["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/concurrency_groups/"
-                                f"ios-tests-mac-{mac}"], capture_output=True, text=True)
-        jobs = json.loads(group.stdout)["group_members"] if group.returncode == 0 else []
-        minutes[mac] = sum(time for job in jobs for kind, time in MINUTES.items() if kind in job["job_name"])
-    return minutes
-
-
-def plan(tests, ios, queues, number=0):
+def plan(tests, ios):
     """The jobs of one run. A focused run builds and tests on one machine for each iOS version."""
-    def on_a_mac(kind, job):
-        # The Mac that is free first, but no parts on the last two: a few tests shouldn't have to wait for a
-        # full run, even while GitHub looks for a machine for another job. Runs that start at the same time
-        # begin with different Macs.
-        macs = [mac for mac in queues if kind != "part" or mac <= PARTS]
-        mac = min(macs, key=lambda mac: (queues[mac], (mac - 1 - number) % MACS))
-        queues[mac] += MINUTES[kind]
-        return {**job, "mac": mac}
-
     args, only = verify.parse(shlex.split(tests))
     if args.build or args.products or args.part or args.report or args.passes > 1:
         sys.exit("Only --filter and -only-testing: work here")
     legs = [{"ios": version, **MACHINES[version]} for version in (MACHINES if ios == "both" else [ios])]
     if args.filter or only:
         # Swift tests run on the Mac itself, so without a simulator test one job is enough.
-        focused = [on_a_mac("focused", {**leg, "name": f"focused-ios{leg['ios']}"})
-                   for leg in (legs if only else legs[:1])]
+        focused = [{**leg, "name": f"focused-ios{leg['ios']}"} for leg in (legs if only else legs[:1])]
         return {"focused": focused, "swift": [], "builds": [], "parts": [], "reports": [job["name"] for job in focused]}
-    builds = [on_a_mac("build", leg) for leg in legs]
-    parts = [on_a_mac("part", {**leg, "part": f"{part}/{PARTS}", "name": f"ios{leg['ios']}-{part}of{PARTS}"})
+    parts = [{**leg, "mac": part, "part": f"{part}/{PARTS}", "name": f"ios{leg['ios']}-{part}of{PARTS}"}
              for leg in legs for part in range(1, PARTS + 1)]
-    return {"focused": [], "swift": [on_a_mac("swift", legs[0])], "builds": builds, "parts": parts,
+    return {"focused": [], "swift": legs[:1], "builds": legs, "parts": parts,
             "reports": ["swift", *(part["name"] for part in parts)]}
 
 
 def join(reports):
     """What each platform had to run and what all its jobs ran, by platform."""
     swift = next((report["swift"] for report in reports if report.get("swift")), None)
-    suites = {"Swift on the Mac": swift} if swift else {}
+    suites = {SWIFT: swift} if swift else {}
     for found in (report for report in reports if report.get("expected")):
         platform = "iOS " + found["runtime"].split("-", 1)[1].replace("-", ".")
         suite = suites.setdefault(platform, {"expected": set(), "discovered": set(), "cases": []})
@@ -101,9 +76,11 @@ def summary(suites, stopped):
         if suite.get("incomplete"):
             details += ["", f"### {platform}: incomplete test discovery", "", "Fewer tests than verify.py's minimum."]
     if stopped:
-        details += ["", "### Jobs without results", "", "Their logs say why.", "", *(f"- {name}" for name in stopped)]
-    if details:
-        details += ["", "The `xcresult-` artifacts have the screenshots and logs of each failure."]
+        details += ["", "### Jobs that stopped early", "", "Their logs say why. A failed Swift test stops a job before its "
+                    "simulator tests. A cancelled job without a log never got a Mac. Repeat it: "
+                    f"`gh run rerun {os.getenv('GITHUB_RUN_ID', 'RUN_ID')} --failed`", "", *(f"- {name}" for name in stopped)]
+    if any(case["result"] != "Passed" for platform, suite in suites.items() if platform != SWIFT for case in suite["cases"]):
+        details += ["", "The `xcresult-` artifacts have the screenshots and logs of the failures on a simulator."]
     return "\n".join([*table, *details, ""]), not details
 
 
@@ -130,15 +107,15 @@ def report(folder, names):
     for name in names:
         path = folder / f"{name}.json"
         reports[name] = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    stopped = [name for name, found in reports.items() if not (found.get("cases") or found.get("swift"))]
+    # A job that got as far as choosing a simulator should also have results from it.
+    stopped = [name for name, found in reports.items() if not found.get("cases" if found.get("runtime") else "swift")]
     suites = join(list(reports.values()))
     return *summary(suites, stopped), list(annotations(suites))
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["plan"]:
-        for key, value in plan(os.environ["TESTS"], os.environ["IOS"], waiting(),
-                               int(os.environ["GITHUB_RUN_NUMBER"])).items():
+        for key, value in plan(os.environ["TESTS"], os.environ["IOS"]).items():
             print(f"{key}={json.dumps(value)}")
     else:
         text, passed, errors = report(Path(sys.argv[2]), json.loads(os.environ["REPORTS"]))

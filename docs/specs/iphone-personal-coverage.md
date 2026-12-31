@@ -8,17 +8,17 @@ In the open rows further down, "on a phone" means the [real-phone checklist](iph
 
 ### Missing on iPhone
 
-| Missing | Web | iPhone today |
-| --- | --- | --- |
-| Editing an exercise after adding it (#121) | [ExerciseDetail](../../src/ui/screens/ExerciseDetail.tsx) has one form for every field. Changes apply from the current week on | The metric, rep or time range, progression, increment, rest, notes and interval timer can't be changed. Archive the exercise and add it again. The name changes only through a permanent replacement. The bar, unit and starting weight change only during a workout, with **Edit bar and weight**. A draft can't change set counts or sides either, and has no replacement |
-| A cue when the rest ends with the app open (#118) | [restTimer](../../src/ui/restTimer.tsx) beeps, and vibrates where the browser can. It stays on screen, with −15 and +15 | The text changes to "Rest complete". There's no sound, vibration, VoiceOver message or ±15 |
-| Backup reminder (#119) | [BackupNudge](../../src/ui/components/BackupNudge.tsx) asks after 30 days without a backup. "later" waits a week | `BackupRules.shouldNudge` has the rule, but no screen uses it |
-| What a refused change was (#120) | [Sync](../../src/ui/screens/Sync.tsx) lists each refused change with the reason, and shows when it last synced | Only the number of refused changes |
-| Undo after **Swap for today** and **Discard workout** while signed in (#120) | Works | Works only signed out |
-| Shortcuts on the Workout tab (#121) | A week strip, **log weight**, and **start next program** for 14 days after one ends | The same things are in Calendar, Progress and Programs |
-| Client list extras (#122) | Sorts by who has been quiet longest, says when a client doesn't share check-ins, and opens a client from their card | Sorts by name or needs attention. To open a client, tap the name at the top of the Workout tab |
+Nothing from the audit is still missing.
 
-Day notes, the shared exercise library, files while signed in and the other account features are tracked on #119 to #122.
+**Added since the audit:**
+
+- Shortcuts on the Workout tab (#121): the week strip, **Log weight** and **Start next program** for 14 days after a program ends. See [Workout navigation](../../ios/docs/navigation.md#shortcuts-on-the-workout-tab). Web coverage is in [body.spec.ts](../../e2e/body.spec.ts). On iPhone, it's in `WeekWorkoutsTests`, `JustEndedProgramTests`, `WorkoutWeekTests` and `ProgramLineupTests.testFinishedProgramOffersTheNextOneFromTheWorkoutTab`.
+- Client list extras (#122): sorting by who has been quiet longest, "doesn’t share check-ins", and opening a client from their card. See [Trainers and clients](../../ios/docs/trainer-client.md#in-the-app). Web coverage is in [clients.spec.ts](../../e2e/clients.spec.ts). On iPhone, it's in `CoachingRuleTests` and `CoachingTests`.
+- What a refused change was, when the account last synced, and Undo after **Swap for today** and **Discard workout** while signed in (#120). See [Accounts and sync](../../ios/docs/auth-sync.md). On iPhone, it's in `RefusedChangeTests` and `SignedInUndoTests`.
+- Backups, program files, sheets and CSV while signed in (#119). See [Signed-in files](../../ios/docs/phone-backups.md#signed-in-files-119). Restoring while signed in stays off until #109 and #111 are fixed.
+- Deleting the account, with a backup offered first (#120). See [Deleting the account](../../ios/docs/auth-sync.md#deleting-the-account).
+
+The shared exercise library and the other account features are tracked on #119 to #122.
 
 ### Differences from web
 
@@ -33,7 +33,6 @@ Day notes, the shared exercise library, files while signed in and the other acco
 
 | On iPhone | On the web | Suggestion |
 | --- | --- | --- |
-| Until you choose a unit, a new exercise starts in kg with a step of 2.5 | lb with a step of 5 | Use lb, like web. The iPhone's weigh-ins already start in lb |
 | During a workout you can't change programs, correct earlier sets, start a separate timer, back up, restore or switch spaces | All of these work during a workout | Keep for version 1. The one to revisit is switching spaces: a trainer can't look at a client while their own workout is running |
 | Discarding a workout or draft, clearing a set and deleting a timer ask first | Right away, with Undo | Keep, like the approved ones |
 | Opening an outside search from a how-to asks first | Opens it | Keep |
@@ -46,6 +45,7 @@ Day notes, the shared exercise library, files while signed in and the other acco
 | Spreadsheets with an impossible value, a repeated week or nothing in them are refused | Imports them | Keep |
 | After a session ends, only the same account can sign in until its data is removed | Sets the data aside and lets another account in | Keep |
 | A trainer assigns only from a space where they're the trainer, and saving an unchanged check-in does nothing | Assigns whatever program is open, and saves the check-in again | Keep |
+| **Log weight** is hidden on the Workout tab while a trainer views a client | Shows it there, and logs the trainer's own weight | Keep. In a client's space it looks like the client's weight |
 
 ## Program editing and week navigation
 
@@ -311,6 +311,9 @@ the saved result and closes the offer.
   restoring duplicate logs in order on a slow clock and a changed plan slot.
   [Interval tests](../../ios/WorkoutKit/Tests/WorkoutKitTests/IntervalSetTests.swift)
   also protect an accepted timer result while correcting another set.
+  [Signed-in Undo tests](../../ios/WorkoutKit/Tests/WorkoutKitTests/SignedInUndoTests.swift)
+  cover a swap and a discard before and after they were sent, a second device,
+  a client in a trainer's space, a superset and a change that arrived in between.
 - **UI** · [WorkoutCorrectionTests](../../ios/WorkoutGuyUITests/WorkoutCorrectionTests.swift)
   covers nine journeys, including a failed save and retry, correcting an
   interval from Progress after relaunch, keeping the search filter while
@@ -364,7 +367,7 @@ For #244, the [web recovery cases](../../src/sync/spaceLifecycle.test.ts) cover 
 
 The [web privacy notice](../../src/legal/privacy.html) updated in #245 describes records kept on a shared device. Review the iPhone's own removal and recovery wording before enabling sign-in. #248 and #246 only changed tests and CI.
 
-For #249, the [web backup test](../../src/sync/backup.test.ts) changes a record and deletes another between pages in a space that is not open. Only the latest versions belong in that section. The iPhone exports a local SQLite snapshot, so there is no paged server export on the phone. [PhoneBackupTests.swift](../../ios/WorkoutKit/Tests/WorkoutDomainTests/PhoneBackupTests.swift) covers exported deletion markers in `testAllKindsAndTombstones`. [RoleRestoreTests.swift](../../ios/WorkoutKit/Tests/WorkoutDomainTests/RoleRestoreTests.swift) exercises section selection in `testRoleServerSelectsOnlyMatchingClientSectionAndOptionalAccount`. Include the web file from this scenario in the cross-device restore rehearsal under #119.
+For #249, the [web backup test](../../src/sync/backup.test.ts) changes a record and deletes another between pages in a space that is not open. Only the latest versions belong in that section. Signed in, the iPhone reads the same pages: `testBackupReadsPagesOnceAndKeepsAnEditSentMeanwhile` in [SignedInFilesTests.swift](../../ios/WorkoutKit/Tests/WorkoutKitTests/SignedInFilesTests.swift) covers this scenario. Signed out it exports a local SQLite snapshot. [PhoneBackupTests.swift](../../ios/WorkoutKit/Tests/WorkoutDomainTests/PhoneBackupTests.swift) covers exported deletion markers in `testAllKindsAndTombstones`. [RoleRestoreTests.swift](../../ios/WorkoutKit/Tests/WorkoutDomainTests/RoleRestoreTests.swift) exercises section selection in `testRoleServerSelectsOnlyMatchingClientSectionAndOptionalAccount`. The [round trip](../../ios/docs/phone-backups.md#web-to-iphone-to-web) carries deleted and changed records through both apps twice.
 
 For #250, the [web sign-in journey](../../e2e/loading-space.spec.ts) opens the sync screen while a new phone waits for its spaces. The app must keep showing that it is loading until it knows which programs to show. On iPhone, `AccountModel.gatesTraining` keeps training closed while a signed-in account has no training scope. In [AccountServiceTests.swift](../../ios/WorkoutKit/Tests/WorkoutKitTests/AccountServiceTests.swift), `testAccountFirstLoadInterruptedOfflineStaysHiddenThenSettles` checks that a partial download stays hidden across relaunch and that the program appears after recovery. Under #120, open Account and return to Workout while space discovery is delayed. Check for a brief empty-program screen during sign-in and switching. The store test alone cannot rule out that visual glitch.
 
@@ -413,7 +416,7 @@ now has its own SQLite replay of all 16 `program-states` actions. It checks the 
 | Weekly Progress · #194 | Web week buckets, streak, DST, rounding and SQLite reopen in `WeeklyProgressTests` and `testWeeklyProgressArchivedExerciseAndDeletedProgramAcrossReopen` | [Weekly evidence and reproduction](../../ios/docs/weekly-progress.md) covers the selectable twelve weeks, current totals, unequal duration bars, empty state, 16 approved images and unfiltered audits. | Check VoiceOver and rollover on a phone. |
 | `body` · measurements | `BodyTrendTests` replays web account writes, mixed units, daylight saving and 30-day change. `BodyStoreTests.swift` covers validation, replacement, rollback, account isolation, backup and stale actions. | [Body measurements](../../ios/docs/body-measurements.md) covers dated weight and body fat, retry, undo, deletion, conversion, chart selection and relaunch. | Check on-device VoiceOver. Sync (#120) and opt-in sharing (#122) remain separate. |
 | Workout editing and completed sets | The [correction tests](#workout-corrections) cover winner changes, week scope, replacement, rollback and Undo. | `WorkoutCorrectionTests.testCorrectionRetryKeepsTheSheetAndCommitsOnce`, `WorkoutCorrectionTests.testCorrectionFromProgressKeepsSearchAndInvalidatesObsoleteRetry`, `WorkoutCorrectionTests.testCorrectionHistoryFillsOnlyOnSelectionInManualGoal` | Check the [limits on correcting sets and Undo](../../ios/docs/workout-corrections.md#differences-from-the-web) in live use. |
-| XLSX and sets CSV | `FilesSettingsTests` compares web fixtures, checks import limits and reopens SQLite. `testSetsExportStaysOnTheSignedOutPhoneAndSkipsEmptyHistories` checks ownership. | [FilesSettingsTests](../../ios/WorkoutGuyUITests/FilesSettingsTests.swift) reviews and imports a workbook, retries preferences and tests damaged files. | Verify real Files providers and CSV display in a spreadsheet viewer on a phone. |
+| XLSX and sets CSV | `FilesSettingsTests` compares web fixtures, checks import limits and reopens SQLite. `testSetsExportReadsOnlyTheShownSpaceAndSkipsEmptyHistories` checks ownership. | [FilesSettingsTests](../../ios/WorkoutGuyUITests/FilesSettingsTests.swift) reviews and imports a workbook, retries preferences and tests damaged files. | Verify real Files providers and CSV display in a spreadsheet viewer on a phone. |
 | Account preferences | `AccountPreferenceTests.swift`, `ThemeSettingsTests.swift` and `StandaloneTimerTests.swift` check field ownership, failed saves, faster-clock restores and preserved settings. The new `testCountdownAndWorkoutViewShareTheTimersAndWorkoutTabFields` checks rollback and stale writes across screens. | `testThemeAndUnitSurviveTogetherAndSeedNewExercise` checks units, the calendar mark and a chosen theme after relaunch. [FilesSettingsTests](../../ios/WorkoutGuyUITests/FilesSettingsTests.swift) adds `testNewExercisesFollowTheChosenUnit`, `testCountdownAndWorkoutViewMatchTimersAndPersist` and `testCombinedWorkoutTabFollowsAccountBothWays`. | Run the new SQLite and three UI tests on Gaius and review the [four preference captures](../../ios/docs/files-settings.md#countdown-and-workout-layout-comparison). Verify equipment, timer and account settings across two devices under #120. |
 | Presets and custom themes | `ThemePaletteTests` checks the web presets, derived colors and readability. | [ThemeJourneyTests](../../ios/WorkoutGuyUITests/ThemeJourneyTests.swift) covers system appearance, custom colors, contrast limits, cancellation, retry and large text. The [visual checks](../../ios/docs/offline-training.md#reference-checks) include 12 approved theme captures. | Check VoiceOver, system appearance changes and higher contrast on a phone. |
 
@@ -421,12 +424,12 @@ now has its own SQLite replay of all 16 `program-states` actions. It checks the 
 
 Inspect [web screens](../../src/ui/screens/) and [components](../../src/ui/components/) alongside the [native views](../../ios/WorkoutGuy/). Add paired rule/store and UI tests for these gaps.
 
-- **Program scheduling and editing** — The lineup and offline editor cover program changes and schedule structure. The [exercise editor](../../ios/docs/workout-corrections.md) can replace an exercise permanently or change set counts for a single week or all weeks from that point forward. `WorkoutStoreTests.testCorrectionChangesSetsForOneWeekOrLaterWeeks` and `WorkoutStoreTests.testCorrectionReplacesAnExerciseFromTheNextOpenWeek` cover both. **Edit bar and weight** changes the bar, unit and starting weight during a workout (`WorkoutStoreTests.testGymFloorOverrideRecomputesAndRejectsStaleLoadOrTick`). Most other fields can't be edited yet, see [Missing on iPhone](#missing-on-iphone). `testLineupDisplacementRollbackStaleReviewAndHandoff` ends one program, starts the next and keeps the earlier training. It doesn't check regenerated goals across that step.
+- **Program scheduling and editing** — The lineup and offline editor cover program changes and schedule structure. The [exercise editor](../../ios/docs/workout-corrections.md) can replace an exercise permanently or change set counts for a single week or all weeks from that point forward. `WorkoutStoreTests.testCorrectionChangesSetsForOneWeekOrLaterWeeks` and `WorkoutStoreTests.testCorrectionReplacesAnExerciseFromTheNextOpenWeek` cover both. **Edit bar and weight** changes the bar, unit and starting weight during a workout (`WorkoutStoreTests.testGymFloorOverrideRecomputesAndRejectsStaleLoadOrTick`). [Editing an exercise](../../ios/docs/program-editing.md#edit-an-exercise) covers every field from the program, a draft and **Edit program** (`ProgramEditingTests`). `testExerciseEditLeavesTheRowsWebLeaves` compares the rows with web. `testLineupDisplacementRollbackStaleReviewAndHandoff` ends one program, starts the next and keeps the earlier training. It doesn't check regenerated goals across that step.
 - **Templates and reports** — NewProgram, ProgramResults and NextProgram expose built-in and saved templates, duplication, reports and recommended starting weights for a new draft. Native tests cover personal duplication, saving and reusing a template and starting the next draft from results. Cross-unit and per-side matching remain under review above.
 - **Files** — The [native import and export paths](../../ios/docs/files-settings.md) use the existing program review and ID remapping for JSON and XLSX. See the file checks above and `program-export-import` for JSON. Verify provider cancellation and the share sheet with synthetic files on a phone.
 - **Scope checks** — Set types include changing the failure tag at log time. No separate RPE/RIR entry control was found. Clarify the effort requirement in the acceptance spec before claiming coverage. Weekly check-ins are client-only in [checkIn](../../src/ui/checkIn.tsx), exercised by `trainer` under #122.
 
-Other suites remain open in their owning slices. **#119** covers `backup`, `restore`, `local/nudge`. **#120** covers `google`, `iphone-verification`, `keep-both-copies`, `loading-space`, `refused`, `switch`, `sync`. **#119** and **#120** share `local/goal-review`. **#122** covers `assign`, `clients`, `trainer`. **#123** covers `local/update` through an installed upgrade retaining pending edits.
+Other suites remain open in their owning slices. **#119** covers `backup` and `restore`. `BackupTests.testReminderAfterThirtyDaysLaterAndBackup` follows `local/nudge`, and `BackupReminderTests` checks which times count and what a sign-out keeps. **#120** covers `google`, `iphone-verification`, `keep-both-copies`, `loading-space`, `refused`, `switch`, `sync`. **#119** and **#120** share `local/goal-review`. **#122** covers `assign`, `clients`, `trainer`. **#123** covers `local/update` through an installed upgrade retaining pending edits.
 
 ## Verification and release evidence
 

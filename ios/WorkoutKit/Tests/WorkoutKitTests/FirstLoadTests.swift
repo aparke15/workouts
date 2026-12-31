@@ -190,7 +190,7 @@ extension WorkoutStoreTests {
         do {
             _ = try await other.exportPhoneBackup(in: home, at: 100)
             XCTFail("Unexpected backup")
-        } catch PhoneBackupError.unsupportedDestination {}
+        } catch PhoneBackupError.loading {}
         do {
             _ = try await Replicator(store: other, transport: LoadTransport([])).replicate(.space, in: home)
             XCTFail("Ordinary pass bypassed loading")
@@ -531,17 +531,14 @@ extension WorkoutStoreTests {
             if index < pages.count {
                 let remote = LoadTransport([.pull(cursors[index], pages[index]), .offline(cursors[index + 1])]) { n, _ in
                     // Dispatch of the next request is after the prior page commit.
-                    if n == 1 { kill(getpid(), SIGKILL) }
+                    if n == 1 { killThisProcess() }
                 }
                 try await remote.run(store)
             } else {
                 let remote = LoadTransport([.pull(5, [])]) { _, _ in
                     await store.withWriter { db in
                         // SQLite calls this after all writes, immediately before commit.
-                        _ = sqlite3_commit_hook(db.testHandle, { _ in
-                            kill(getpid(), SIGKILL)
-                            return 1
-                        }, nil)
+                        _ = sqlite3_commit_hook(db.testHandle, { _ in killThisProcess() }, nil)
                     }
                 }
                 try await remote.run(store)

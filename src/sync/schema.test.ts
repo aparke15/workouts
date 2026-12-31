@@ -350,6 +350,89 @@ describe('supabase schema', () => {
   });
 });
 
+/** What the delete screen and the privacy policy promise (web's Sync.tsx, the iPhone's AccountDeletionView.swift). */
+describe('deleting an account', () => {
+  const COACH = '00000000-0000-0000-0000-0000000000d1';
+  const ANA = '00000000-0000-0000-0000-0000000000d2';
+  const FINDER = '00000000-0000-0000-0000-0000000000d3';
+  const deleted = (id: string | null) =>
+    pg.transaction(async (tx) => {
+      await tx.exec('set local role anon');
+      return (await tx.query<{ gone: boolean }>('select public.account_deleted($1) as gone', [id])).rows[0]!.gone;
+    });
+  let hers = '';
+  let code = '';
+
+  beforeAll(async () => {
+    await pg.exec(`insert into auth.users values ('${COACH}', 'dcoach@example.test'), ('${ANA}', 'ana@example.test'), ('${FINDER}', null)`);
+    await as(COACH, () => pg.query(`select public.set_account_type('trainer')`));
+    const made = await as(COACH, () => pg.query<{ id: string; invite_code: string }>(`select * from public.create_space('ana')`));
+    hers = made.rows[0]!.id;
+    code = made.rows[0]!.invite_code;
+    await join(ANA, code);
+  });
+
+  it("erases what a client wrote over a trainer's records, keeps the program, and retires the invite code", async () => {
+    await as(COACH, () =>
+      push(hers, [
+        rec('programs', 'plan', 1, 100, { name: 'coach plan', weeks: 4 }),
+        rec('exercises', 'row', 1, 100, { programId: 'plan', name: 'row' }),
+        rec('setPlans', 'goal', 1, 100, { programId: 'plan', exerciseId: 'row', targetWeight: 40 }),
+        // The trainer logged these first, in person. The client then corrected one.
+        rec('setLogs', 'corrected', 1, 100, { programId: 'plan', actualWeight: 40 }),
+        rec('setLogs', 'coachs', 1, 100, { programId: 'plan', actualWeight: 50 }),
+      ]),
+    );
+    await as(ANA, () =>
+      push(hers, [
+        rec('setLogs', 'corrected', 2, 200, { programId: 'plan', actualWeight: 45 }),
+        rec('setLogs', 'own', 2, 200, { programId: 'plan', actualWeight: 47 }),
+        rec('exerciseNotes', 'note', 2, 200, { programId: 'plan', text: 'knee hurts' }),
+        rec('setPlans', 'goal', 2, 200, { programId: 'plan', exerciseId: 'row', targetWeight: 45 }),
+      ]),
+    );
+    // From before the server recorded who created a record.
+    await pg.query(`update public.records set created_by = null where space_id = $1 and id = 'own'`, [hers]);
+    expect(await deleted(ANA)).toBe(false);
+    await as(ANA, () => pg.query('select public.delete_account()'));
+
+    const rows = Object.fromEntries((await as(COACH, () => pull(hers, 0))).map((r) => [r.id, r.data as Record<string, unknown>]));
+    for (const id of ['corrected', 'own', 'note']) {
+      expect(rows[id]!.deletedAt).toBeGreaterThan(0);
+      expect(rows[id]).not.toHaveProperty('actualWeight');
+      expect(rows[id]).not.toHaveProperty('text');
+    }
+    expect(rows.coachs).toMatchObject({ actualWeight: 50 });
+    expect(rows.plan).toMatchObject({ name: 'coach plan' });
+    expect(rows.goal).toMatchObject({ targetWeight: 45 });
+    // No row still names the account.
+    expect((await pg.query('select id from public.records where created_by = $1 or pushed_by = $1', [ANA])).rows).toEqual([]);
+    expect((await pg.query('select 1 from public.space_members where user_id = $1', [ANA])).rows).toEqual([]);
+    expect((await join(FINDER, code)).rows).toEqual([]);
+  });
+
+  it('can be asked again after a lost reply, and nothing sent afterwards lands', async () => {
+    // The access token outlives the login for up to an hour.
+    await as(ANA, () => pg.query('select public.delete_account()'));
+    await expect(as(ANA, () => push(hers, [rec('setLogs', 'late', 3, 300, { programId: 'plan' })]))).rejects.toThrow(/not a member/);
+    await expect(as(ANA, () => pg.query(`select * from public.create_space('mine', true)`))).rejects.toThrow(/foreign key/);
+    expect((await as(COACH, () => pull(hers, 0))).some((r) => r.id === 'late')).toBe(false);
+  });
+
+  it('tells a phone without a sign-in only whether an account is gone', async () => {
+    expect(await deleted(ANA)).toBe(true);
+    expect(await deleted(COACH)).toBe(false);
+    expect(await deleted(null)).toBe(false);
+    expect((await as(COACH, () => pg.query<{ gone: boolean }>('select public.account_deleted($1) as gone', [COACH]))).rows[0]!.gone).toBe(false);
+  });
+
+  it("deletes a trainer's client spaces with everything in them", async () => {
+    await as(COACH, () => pg.query('select public.delete_account()'));
+    expect((await pg.query('select 1 from public.spaces where id = $1', [hers])).rows).toEqual([]);
+    expect((await pg.query('select 1 from public.records where space_id = $1', [hers])).rows).toEqual([]);
+  });
+});
+
 describe('shared exercise library', () => {
   const A = '00000000-0000-0000-0000-0000000000a1';
   const B = '00000000-0000-0000-0000-0000000000b2';

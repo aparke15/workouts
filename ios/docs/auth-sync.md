@@ -87,9 +87,9 @@ caches rows must drop them when the scope changes:
 ```
 
 `AccountService.isCurrent(_:)` gives the same answer inside async work.
-Leave, delete-space and delete-account are not transitions here. They stay
-gated until a server contract supports exact replay of the original
-operation (S4).
+Leave and delete-space are not transitions here. They stay gated until a
+server contract supports exact replay of the original operation (S4).
+[Deleting the account](#deleting-the-account) is one.
 
 ## What the app does
 
@@ -166,9 +166,11 @@ operation (S4).
   turn, before any row of the next scope is read.
 - **Status** uses web SyncBadge wording: synced, saving…, syncing,
   offline, sync error, not all synced, plus "review goals" while restored
-  goals wait for a choice. It also shows pending and refused
-  counts for the shown space and account rows only. Refused rows stay on
-  the phone and aren't resent until they change.
+  goals wait for a choice. It also counts what is waiting, for the shown
+  space and account rows only, and says when the last sync finished.
+  - The time is `backup_times.synced_at`, one for the account as on web. It
+    shows again after a relaunch, once the sign-in is checked, and goes at
+    sign-out.
 - **Restored goals** (#109, #111). When a restored backup and the account
   have different goals for a trained week, the first load pauses. Account
   records still sync, but no program or workout is sent. Training stays
@@ -196,6 +198,25 @@ operation (S4).
   session. The phone checks its membership again, marks only the row the
   server won't take as refused and sends the rest. A client isn't offered
   new programs, copies or "Start next program".
+  - The Account tab lists the newest 20 refused changes with what each one
+    is and why, as web Sync does (`RefusedChange`). A permission refusal has
+    its own wording.
+    Account records (settings, timers, weigh-ins) are in the list.
+  - Refused rows stay on the phone and aren't resent until they change.
+    Editing or deleting one sends it again.
+  - Only the shown space's refused rows block a switch. Account records
+    belong to the account and stay on the phone.
+  - A trainer in a client's space can't write a workout note, and
+    **Discard workout** leaves the client's notes. The server refuses any
+    trainer version of one, its deletion too, so it could never be cleared.
+  - Importing a program file there leaves its workout notes and their
+    replies out, for the same reason.
+  - Two cases can't be fixed by editing. A deleted program or day whose
+    notes are over the server's 100 KB can't be opened to shorten them. A
+    client's own new program or day can't be sent or deleted, but the app
+    doesn't offer a client either one. The way out is to sign out and back
+    in. The app warns that the changes will be removed from this iPhone, and
+    the next sign-in downloads the server's version.
 - **Programs by role** match web `useCanEdit` and `push_records`. In a
   personal space, or a client's space opened by their trainer, everything
   works. A client logs, skips, swaps for today, adds sets, sets goals,
@@ -203,10 +224,14 @@ operation (S4).
   copying, deleting, restoring, days, sides, supersets, last-set types and
   permanent replacements are hidden from clients. The store refuses them too
   (`ProgramPermissionError`), using the role from the membership list that
-  opened the grant. A signed-in "Swap for today" or "Discard workout" has no
-  Undo, because sync recovery rows sit outside its receipt. Undo after
-  deleting a program lasts its full five seconds through a sync, unless that
-  program changed meanwhile.
+  opened the grant.
+- **Undo** works the same signed in, also for "Swap for today" and "Discard
+  workout", and after the change was sent. The rows the change wrote go back
+  as newer edits. A goal keeps its original choice and time (ADR 0012).
+  `SwapRecovery` also puts back the links that let a swap be given back
+  later. If a sync brought any change to that program, Undo writes nothing
+  and says so. Undo after deleting a program lasts its full five seconds
+  through a sync, unless that program changed meanwhile.
 - **Expiry** stops requests, not training. An app that was already open
   keeps reading and saving locally, online or offline, until it closes. The
   next sync or account request renews the access token under the same
@@ -229,13 +254,55 @@ operation (S4).
   anything is removed, so a killed app finishes it at the next launch. The
   server sign-out is tried once when credentials remain. It isn't offered
   for a failed connection alone.
+- **Deleting the account** is covered [below](#deleting-the-account).
 - **On-device cleanup** includes this database's internal upgrade copies
   on sign-out and account removal. It keeps the current anonymous rows and
   exported files. If cleanup fails, the durable decision stays in place
   and the next launch retries local cleanup.
   See [upgrade file handling](store-and-parity.md).
-- Backups, program files and CSV export stay local-only. They use the raw
-  writer only while the anonymous local scope is shown (ADR 0010).
+- **Files** work in the shown space through `AccountService.perform`, like
+  other edits (ADR 0010). `AccountService.backup` reads every space the
+  account can see. See [signed-in files](phone-backups.md#signed-in-files-119).
+
+## Deleting the account
+
+"Delete account" is at the bottom of the Account tab, and on the first
+screens of a new account. The sheet
+([AccountDeletionView](../WorkoutGuy/AccountDeletionView.swift)) lists what
+goes and what stays, names the client spaces, counts edits that never
+synced, and asks for the word "delete", like web. Opening it reads the
+server, so it needs a connection. "Save a backup" there is the same
+[whole-account backup](phone-backups.md#signed-in-files-119) as on the
+Backups screen, and the account can't be deleted while it's being made.
+
+Sign in with Apple will revoke its token in `AccountModel.deleteAccount`,
+just before the service call. It needs Apple's sheet for a new code, so it
+can't live in the transport, and the account is deleted even if it fails.
+
+`AccountService.deleteAccount` then works in this order:
+
+1. Get a fresh token. If that fails, nothing has been deleted or recorded.
+2. Record the deletion in `lifecycle_pending`. From here no workout can be
+   read or logged, also after a relaunch.
+3. Call `delete_account()`. It's safe to send again.
+4. Record `clearing`, remove the Keychain session, clear every signed-in
+   row and return to the signed-out app. A killed app resumes here offline,
+   the same way as sign-out.
+
+| What happened | What the phone does |
+| --- | --- |
+| The reply was lost, or the app was closed | "Deleting your account". On each sync it asks `account_deleted(id)`, which needs no session. If the account is gone it finishes. If not, it sends the deletion again. |
+| The session ended first | "Sign in to finish deleting". The same account signing in finishes it. |
+| The server refused | The account opens again with nothing deleted. |
+| Deleted from another device | "This account was deleted". Workouts are closed. "Remove account data" lists what never synced, then clears the phone. |
+
+Only an exact PostgREST error counts as a refusal. Anything else counts as
+no answer. A deleted account's access token keeps working on PostgREST until
+it expires, so `delete_account()` and `push_records` don't rely on it:
+without a membership it can read and write nothing.
+
+For a Debug run, add `-syntheticLostDeletion`, `-syntheticRefuseDeletion` or
+`-syntheticDeletedElsewhere` to `-checkOfflineLaunch -syntheticAccount`.
 
 ## The live gate
 
@@ -263,14 +330,19 @@ The adapter uses only calls the web client already makes. GoTrue:
 `/auth/v1/logout?scope=global` and `/auth/v1/authorize?provider=google`.
 PostgREST: `my_spaces`, `push_records`, `push_account_records`,
 `my_account_type`, `set_account_type`, `create_space`, and GET on
-`records` and `account_records`. A space call always takes its space from
+`records` and `account_records`. Account deletion adds `delete_account`
+and `account_deleted`. A space call always takes its space from
 the pinned binding, never from the payload. Revisions must be exact
-integer tokens. Departures throw `unavailable`. Coaching adds the calls
+integer tokens. Leaving or deleting a space throws `unavailable`. Coaching adds the calls
 listed in [trainer-client.md](trainer-client.md#through-the-signed-in-session).
 Those name a client's or trainer's space in the payload, and the server
 decides whether the account may use it.
 
 ### Before live sync is turned on
+
+First, run the current `supabase/schema.sql` on the production database.
+Without `account_deleted`, a deletion that loses its reply can only finish
+by sending it again or signing in again.
 
 Features still to build:
 
@@ -278,11 +350,9 @@ Features still to build:
    a trainer or delete a client's space on iPhone until the server contract
    in [trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)
    exists and supports exact replay after a lost reply.
-2. **Deleting the account** from the app.
-3. **Sign in with Apple**, next to Google.
-4. **Opening offline while signed in.** A relaunch without a connection
+2. **Sign in with Apple**, next to Google.
+3. **Opening offline while signed in.** A relaunch without a connection
    stays closed today.
-5. **Backups and program files while signed in** (#119).
 
 Checks still to do on an isolated hosted project unless noted:
 

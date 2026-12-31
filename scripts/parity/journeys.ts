@@ -45,6 +45,7 @@ export const JOURNEYS: Journey[] = [
   { id: 'howto', source: 'e2e/howto.spec.ts', deferred: `exercise how-tos and demos: ${ui}` },
   { id: 'iphone-verification', source: 'e2e/iphone-verification.spec.ts', deferred: 'Hosted email verification uses WebKit and a one-time challenge. See AccountSyncTests and the isolated sign-in checks in #120.' },
   { id: 'keep-both-copies', source: 'e2e/keep-both-copies.spec.ts', deferred: 'Blocked goal recovery needs two replicas and an interrupted first load. See src/sync/keep-both-copies.test.ts and the S3/S4 iPhone checks in #120.' },
+  { id: 'large-text', source: 'e2e/large-text.spec.ts', deferred: `text at 200%: ${ui}` },
   { id: 'library', source: 'e2e/library.spec.ts', deferred: `exercise library search: ${ui}` },
   { id: 'loading-space', source: 'e2e/loading-space.spec.ts', deferred: `first load: ${sync} (S3)` },
   { id: 'log-workout', source: 'e2e/log-workout.spec.ts' },

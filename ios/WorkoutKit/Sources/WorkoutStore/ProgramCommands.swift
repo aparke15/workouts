@@ -145,18 +145,7 @@ extension StoreCommand {
             "weekSetCounts": [:], "activeFromWeek": .integer(Int64(week)),
         ]
         if onlyThisWeek { fields["activeUntilWeek"] = .integer(Int64(week)) }
-        for key in ["name", "metric", "repRange", "defaultSets", "startWeight", "progression",
-                    "restSeconds", "perSide", "lastSet", "notes", "timer", "bar"] {
-            fields[key] = input.fields?[key]
-        }
-        if input.phoneMetric != .weighted {
-            fields["startWeight"] = nil
-            fields["bar"] = nil
-        }
-        if input.phoneMetric == .interval {
-            fields["lastSet"] = nil
-            fields["perSide"] = nil
-        }
+        fields.merge(ExerciseEdit.input(input)) { _, new in new }
         let row = stamp.newRow(fields)
         try insert(.exercises, row)
         return row.id

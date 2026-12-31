@@ -7,6 +7,7 @@ import { assignTransition, dayTypeLabel, displacedText, lineupOf, programType, t
 import { downloadJson, exportProgram, importProgram, parseExport, type ProgramExport } from '../../db/io';
 import { syncConfigured } from '../../sync/config';
 import { assignableSpaces, useCanEdit, useSyncStatus, type SpaceInfo, type SyncStatus } from '../../sync/status';
+import { useCoaching } from '../notes';
 import { allTags, cleanTag } from '../../domain/tags';
 import { LIMITS } from '../../domain/validate';
 import { SpacesSheet } from './Spaces';
@@ -520,6 +521,7 @@ function NameSheet({ spec, onClose }: { spec: NameSheetSpec; onClose: () => void
 /** New program, import a file, join a trainer. Imports land in past programs until you make one current. */
 export function AddProgram({ compact = false }: { compact?: boolean }) {
   const canEdit = useCanEdit();
+  const coaching = useCoaching();
   const fileRef = useRef<HTMLInputElement>(null);
   const [joining, setJoining] = useState(false);
 
@@ -535,8 +537,9 @@ export function AddProgram({ compact = false }: { compact?: boolean }) {
       if (isBackupFile(raw)) return showToast("that's a full backup: restore it from account → restore");
       data = parseExport(raw);
     }
-    await importProgram(data);
-    showToast(`imported “${data.program.name}” into past programs`);
+    await importProgram(data, { leaveNotes: coaching });
+    const left = coaching && data.exerciseNotes?.some((n) => n.deletedAt === undefined);
+    showToast(`imported “${data.program.name}” into past programs${left ? '. its workout notes were left out: only your client writes them here' : ''}`);
   };
 
   return (

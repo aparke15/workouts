@@ -261,7 +261,8 @@ show “per side” when the exercise uses a weight per side. A log whose plan i
 can still contribute to this comparison and to recommendations. Only
 visible plans contribute to goal counts.
 
-For an ended program choose **Start next program**. Repeat its lasting
+For an ended program choose **Start next program**. For 14 days, it's also on
+the [Workout tab](navigation.md#shortcuts-on-the-workout-tab). Repeat its lasting
 structure or select a saved template. Switching source resets the proposed
 name and weights. Review each weighted lift, edit the number, enter zero
 or clear the field to leave its starting weight unset. **Cancel** closes

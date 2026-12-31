@@ -120,8 +120,13 @@ export function parseExport(raw: unknown): ProgramExport {
   return raw as unknown as ProgramExport;
 }
 
-/** Imports as a brand-new program (a Program import: fresh ids), so importing twice never clobbers anything. */
-export async function importProgram(data: ProgramExport): Promise<ID> {
+/**
+ * Imports as a brand-new program (a Program import: fresh ids), so importing twice never clobbers anything.
+ *
+ * `leaveNotes`: for a trainer in a client's space. The server refuses a workout note from them, so
+ * the file's notes stay out, and the replies with them: a reply alone reads as one to a deleted note.
+ */
+export async function importProgram(data: ProgramExport, { leaveNotes = false } = {}): Promise<ID> {
   return tx(async () => {
     const r = remapForImport(data, { newId, now: now() });
     await db.programs.add(r.program);
@@ -129,8 +134,10 @@ export async function importProgram(data: ProgramExport): Promise<ID> {
     await db.exercises.bulkAdd(r.exercises);
     await db.setPlans.bulkAdd(r.setPlans);
     await db.setLogs.bulkAdd(r.setLogs);
-    await db.exerciseNotes.bulkAdd(r.exerciseNotes);
-    await db.noteReplies.bulkAdd(r.noteReplies);
+    if (!leaveNotes) {
+      await db.exerciseNotes.bulkAdd(r.exerciseNotes);
+      await db.noteReplies.bulkAdd(r.noteReplies);
+    }
     await db.workouts.bulkAdd(r.workouts);
     return r.program.id;
   });

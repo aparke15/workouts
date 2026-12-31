@@ -177,7 +177,7 @@ Read `StoreCommand.spaceAvailability` in the same transaction as screen data.
   those seen only on child rows. The fixed `one-offs` ID may be created
   after its remote copy arrives. Both copies then merge normally.
 - `ready` means no marker remains. Both loading modes block restore
-  preview and confirmation. Files export remains anonymous-only.
+  preview and confirmation, and every backup, import and export.
 
 Each nonempty page commits its records or staged rows, arrived IDs and
 space cursor together. A registry upgrade during loading keeps the staged

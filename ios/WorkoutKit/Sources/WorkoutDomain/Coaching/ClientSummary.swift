@@ -232,11 +232,23 @@ public struct ClientOverviewRules: Sendable {
             let (sa, sb) = (summary(a.element), summary(b.element))
             let (fa, fb) = (sa?.flags.count ?? 0, sb?.flags.count ?? 0)
             if fa != fb { return fa > fb }
-            let (ta, tb) = (sa?.lastTrained ?? 0, sb?.lastTrained ?? 0)
-            if ta != tb { return ta < tb }
-            let (na, nb) = (name(a.element), name(b.element))
-            if na != nb { return CoachingSpaces.byName(na, nb) }
-            return a.offset < b.offset
+            return quieter(a, b, name: name, summary: summary)
         }.map(\.element)
+    }
+
+    /// Longest since training first, then by name. Clients with no training
+    /// to show, or whose training couldn't be read, come before the rest (web
+    /// Clients "quietest").
+    public static func sortQuietest<T>(_ rows: [T], name: (T) -> String, summary: (T) -> ClientSummary?) -> [T] {
+        rows.enumerated().sorted { quieter($0, $1, name: name, summary: summary) }.map(\.element)
+    }
+
+    private static func quieter<T>(_ a: (offset: Int, element: T), _ b: (offset: Int, element: T),
+                                   name: (T) -> String, summary: (T) -> ClientSummary?) -> Bool {
+        let (ta, tb) = (summary(a.element)?.lastTrained ?? 0, summary(b.element)?.lastTrained ?? 0)
+        if ta != tb { return ta < tb }
+        let (na, nb) = (name(a.element), name(b.element))
+        if na != nb { return CoachingSpaces.byName(na, nb) }
+        return a.offset < b.offset
     }
 }

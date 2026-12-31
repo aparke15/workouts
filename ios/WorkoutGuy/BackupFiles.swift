@@ -4,6 +4,7 @@ import SQLite3
 import UniformTypeIdentifiers
 import WorkoutDomain
 import WorkoutStore
+import WorkoutSync
 
 struct BackupExport: Transferable {
     let data: Data
@@ -49,6 +50,13 @@ enum BackupFiles {
         return try result.get()
     }
 
+    // Reading a large file takes a while. These run off the main actor.
+    static func backup(_ data: Data, now: Int64) async throws -> BackupFile { try BackupFile(data, now: now) }
+    static func program(_ data: Data) async throws -> ProgramFile { try ProgramFile(data) }
+    static func sheet(_ data: Data, name: String, at: Int64) async throws -> SheetFile {
+        try SheetFile(data, fileName: name, at: at)
+    }
+
     static func canRetryRestore(_ error: Error) -> Bool {
         switch error {
         case CocoaError.fileWriteOutOfSpace: true
@@ -84,9 +92,11 @@ enum BackupFiles {
         case PhoneBackupError.loading: "Wait for this space to finish loading, then try again."
         case PhoneBackupError.workoutInProgress: "Finish or discard your workout before using backups."
         case PhoneBackupError.fileTooLarge: "The file exceeds the 64 MiB limit."
-        case PhoneBackupError.unsupportedSource: "Choose a personal phone backup made without sync."
+        case PhoneBackupError.unsupportedSource: "Nothing in this backup can be restored here."
         case PhoneBackupError.unsupportedDestination, StoreError.wrongSpace:
-            "Backups are available only for the personal space on this iPhone while signed out."
+            "The programs on this iPhone changed. Close this and try again."
+        case let problem as ProgramPermissionError: TrainingModel.refusal(problem)
+        case let problem as AccountError: AccountModel.message(problem)
         case PhoneBackupError.tooManyRows(let set):
             set == .space ? "This space exceeds 100,000 records." : "This account exceeds 20,000 records."
         case PhoneBackupError.rowsWouldBeSkipped(let skipped):

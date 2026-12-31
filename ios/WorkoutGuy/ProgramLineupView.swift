@@ -65,9 +65,13 @@ struct ProgramLineupView: View {
 
     private let title: ProgramTitles
 
-    init(lineup: ProgramLineup) {
+    /// With `finished`, opens at that program's next one or its results.
+    init(lineup: ProgramLineup, finished: ProgramEntry? = nil, startNext: Bool = false) {
         self.lineup = lineup
         title = ProgramTitles(lineup.schedule)
+        _selection = State(initialValue: finished)
+        _planning = State(initialValue: finished != nil && startNext)
+        _report = State(initialValue: finished != nil && !startNext)
     }
 
     var body: some View {

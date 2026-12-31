@@ -333,11 +333,12 @@ final class FilesSettingsTests: XCTestCase {
     func testNewExercisesFollowTheChosenUnit() {
         launch()
         createLiftDay()
-        addExercise("Row", unit: "kg", increment: "2.5")
-        chooseUnit("lb")
-        addExercise("Overhead press", unit: "lb", increment: "5")
+        // Nothing chosen yet: pounds, as on web.
+        addExercise("Row", unit: "lb", increment: "5")
         chooseUnit("kg")
         addExercise("Goblet squat", unit: "kg", increment: "2.5")
+        chooseUnit("lb")
+        addExercise("Overhead press", unit: "lb", increment: "5")
     }
 
     func testOwnEmojiMarkIsValidatedAndKept() {

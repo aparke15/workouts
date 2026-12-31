@@ -156,7 +156,9 @@ final class ProgramEditingTests: XCTestCase {
         let secondHandle = handles.element(boundBy: 1)
         XCTAssertTrue(firstHandle.wait(for: \.isHittable, toEqual: true, timeout: 4))
         XCTAssertTrue(secondHandle.isHittable)
-        firstHandle.press(forDuration: 0.6, thenDragTo: secondHandle)
+        // Hold at the end: a slow Mac shows the lifted row late, and iOS drops
+        // nothing when the finger is gone before that.
+        firstHandle.press(forDuration: 0.6, thenDragTo: secondHandle, withVelocity: .default, thenHoldForDuration: 1)
         XCTAssertLessThan(press.frame.midY, archive.frame.midY)
         tap("edit.day.done")
         tap("edit.save")
@@ -191,6 +193,107 @@ final class ProgramEditingTests: XCTestCase {
         app.expandWorkoutDay("Heavy day")
         see("Stay controlled")
         see("dumbbell back squat")
+    }
+
+    private func createPull(inDraft: Bool = false) {
+        tap("workout.newProgram")
+        type("Program name", "Lifting")
+        tap("Next: edit program")
+        if !inDraft { tap("Create program") }
+        tap("Add day")
+        type("Day name", "Pull")
+        tap("Save day")
+        if inDraft { tap("Pull") }
+        tap(inDraft ? "Add exercise" : "Add exercise to Pull")
+        type("Exercise name", "Row")
+        type("Starting weight", "20")
+        tap("Done")
+        tap("Save exercise")
+        see("Set 1 · 20 lb × 12")
+    }
+
+    private func replace(_ id: String, _ old: String, with new: String, line: UInt = #line) {
+        let field = app.textFields[id].firstMatch
+        reveal(field, line: line)
+        XCTAssertEqual(field.value as? String, old, line: line)
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + new)
+        XCTAssertEqual(field.value as? String, new, line: line)
+        tap("Done", line: line)
+    }
+
+    func testEditExerciseFillsTheFormRetriesUndoesAndKeepsTheChange() {
+        launch(["-failFirstCorrectionEdit"])
+        createPull()
+        tap("Edit Row")
+        XCTAssertTrue(app.navigationBars["Edit exercise"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["Exercise name"].value as? String, "Row")
+        replace("Starting weight", "20", with: "40")
+        replace("Rep range", "8-12", with: "4-6")
+        replace("exercise.rest", "90", with: "120")
+        XCTAssertEqual(app.textFields["exercise.increment"].value as? String, "5")
+        tap("Save exercise")
+        XCTAssertTrue(app.alerts["Couldn’t save"].waitForExistence(timeout: 5))
+        tap("Retry")
+        see("Row changed.")
+        app.buttons["correction.undo"].tap()
+        see("Change undone.")
+        see("Set 1 · 20 lb × 12")
+
+        tap("Edit Row")
+        replace("Starting weight", "20", with: "40")
+        app.steppers["exercise.sets"].buttons["Increment"].tap()
+        tap("Save exercise")
+        see("Set 1 · 40 lb × 12")
+        see("Set 4 · 40 lb × 12")
+        app.terminate()
+        launch()
+        app.expandWorkoutDay("Pull")
+        see("Set 4 · 40 lb × 12")
+        tap("Edit Row")
+        XCTAssertEqual(app.textFields["Starting weight"].value as? String, "40")
+        tap("Cancel")
+        see("Set 4 · 40 lb × 12")
+    }
+
+    func testEditExerciseInEditProgramWaitsForSave() {
+        launch()
+        createPull()
+        func openPull() {
+            tap("program.edit.strength")
+            let day = choose("edit.day.", "Edit pull")
+            tap(day.exists ? day.identifier : choose("edit.day.", "Edit Pull").identifier)
+        }
+        func change(from old: String, to new: String) {
+            tap("Edit Row")
+            replace("Starting weight", old, with: new)
+            tap("exercise.stage")
+        }
+        openPull()
+        change(from: "20", to: "30")
+        // Cancel in the form keeps what was staged before it.
+        tap("Edit Row")
+        replace("Starting weight", "30", with: "99")
+        tap("Cancel")
+        tap("Edit Row")
+        XCTAssertEqual(app.textFields["Starting weight"].value as? String, "30")
+        tap("Cancel")
+        tap("edit.day.done")
+        tap("edit.save")
+        XCTAssertTrue(app.buttons["edit.save"].waitForNonExistence(timeout: 6))
+        app.expandWorkoutDay("Pull")
+        see("Set 1 · 30 lb × 12")
+    }
+
+    func testEditExerciseInADraftChangesItsSets() {
+        launch()
+        createPull(inDraft: true)
+        tap("Edit Row")
+        app.steppers["exercise.sets"].buttons["Increment"].tap()
+        replace("Starting weight", "20", with: "25")
+        tap("Save exercise")
+        see("Set 4 · 25 lb × 12")
+        XCTAssertTrue(app.buttons["Create program"].exists)
     }
 
     func testProgramWeekGridLargeTextAndLongPlan() {

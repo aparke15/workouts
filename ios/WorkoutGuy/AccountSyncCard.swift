@@ -1,4 +1,5 @@
 import SwiftUI
+import WorkoutDomain
 import WorkoutSync
 
 /// The Account tab's sync card (web AccountCard and SyncBadge). Hidden in
@@ -31,6 +32,9 @@ struct AccountSyncCard: View {
                 case .signingOut:
                     Text("Finishing sign-out when you’re connected.").foregroundStyle(theme.dim)
                         .accessibilityIdentifier("account.signingOutNote")
+                case .deleting:
+                    Text("Deleting your account when you’re connected.").foregroundStyle(theme.dim)
+                        .accessibilityIdentifier("account.deletingNote")
                 case .unavailable:
                     EmptyView()
                 }
@@ -54,6 +58,11 @@ struct AccountSyncCard: View {
         SyncStatusRow()
             .accessibilityAddTraits(.isStaticText)
             .accessibilityIdentifier("account.syncStatus")
+        if let at = snapshot.lastSyncedAt {
+            Text("Last synced " + LocalDates(calendar: .current).whenSynced(at, TrainingModel.now))
+                .font(.footnote).foregroundStyle(theme.dim)
+                .accessibilityIdentifier("account.lastSynced")
+        }
         if let context = snapshot.context {
             if let shown = context.shownSpace {
                 LabeledContent("Space", value: shown.title)
@@ -68,14 +77,7 @@ struct AccountSyncCard: View {
                     .font(.footnote).foregroundStyle(theme.dim)
             }
         }
-        if snapshot.refused > 0 {
-            Text(snapshot.refused == 1
-                 ? "1 change was refused by the server. It stays on this iPhone and isn’t sent again until it changes."
-                 : "\(snapshot.refused) changes were refused by the server. They stay on this iPhone and aren’t sent again until they change.")
-                .font(.footnote).foregroundStyle(theme.bad)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("account.refused")
-        }
+        if snapshot.refused > 0 { RefusedChanges(count: snapshot.refused, changes: snapshot.refusals) }
         if case .failed(let problem) = snapshot.activity {
             Text(Self.problemText(problem))
             .font(.footnote).foregroundStyle(theme.dim)
@@ -94,6 +96,30 @@ struct AccountSyncCard: View {
         Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right") { confirmSignOut = true }
             .buttonStyle(WorkoutButtonStyle(variant: .danger))
             .accessibilityIdentifier("account.signOut")
+    }
+}
+
+/// What the server refused and why (web Sync `#refused`).
+private struct RefusedChanges: View {
+    @Environment(\.workoutTheme) private var theme
+    let count: Int
+    let changes: [RefusedChange]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(count == 1 ? "1 change couldn’t sync" : "\(count) changes couldn’t sync")
+                .font(.footnote.bold()).foregroundStyle(theme.bad)
+                .accessibilityIdentifier("account.refused")
+            ForEach(changes) { change in
+                Text(change.text).accessibilityIdentifier("account.refusedChange")
+            }
+            if count > changes.count { Text("And \(count - changes.count) more.") }
+            Text(count == 1
+                 ? "It’s still on this iPhone. Edit or delete it to try again. Everything else syncs as usual."
+                 : "They’re still on this iPhone. Edit or delete them to try again. Everything else syncs as usual.")
+        }
+        .font(.footnote).foregroundStyle(theme.dim)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

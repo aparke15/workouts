@@ -15,7 +15,8 @@ struct HistoryView: View {
     @Environment(\.workoutTheme) private var theme
     @Environment(TrainingModel.self) private var model
     @Environment(\.timeZone) private var zone
-    @State private var selected = Date(timeIntervalSince1970: Double(TrainingModel.now) / 1000)
+    /// The calendar's day, owned by the tabs so the week strip can open on today.
+    @Binding var selected: Date
     /// The account's calendar mark. Nil keeps the plain dot.
     @State private var mark: CalendarMark?
     @State private var followHistory = false

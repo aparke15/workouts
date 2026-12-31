@@ -114,7 +114,10 @@ struct WorkoutGuyApp: App {
                     // A committed file restore can replace the entire lineup.
                     if showBackups { tab = .workout }
                 }
+                // A sheet about one account or space must not outlive it.
+                .onChange(of: model.scopeRevision) { showBackups = false }
                 .modifier(AccountSpaces())
+                .modifier(AccountDeletion())
                 .modifier(AccountCoaching())
                 .onChange(of: account.switches) {
                     // Stay put if the person has moved on (web Spaces.act).
@@ -168,7 +171,11 @@ struct WorkoutGuyApp: App {
             .environment(model)
             .environment(account)
             .environment(coaching)
-            .onChange(of: phase) {
+            .onChange(of: phase, initial: true) {
+                // Under Control Center or a call the app is still in front,
+                // and iOS shows no alert for it.
+                if phase == .background { model.alerts.appLeft() }
+                else { model.alerts.appOpened(at: TrainingModel.now) }
                 if phase == .active { model.activate() }
             }
             // The scene can become active while the store is opening. Observe both
@@ -182,9 +189,9 @@ struct WorkoutGuyApp: App {
             }
             // The timing row may be scrolled offscreen. Sleep to the deadline,
             // recalculating if the clock moved back before waking.
-            .task(id: DeadlineTaskID(rest: phase == .active ? model.snapshot?.session?.runningRest : nil,
+            .task(id: DeadlineTaskID(rest: phase != .background ? model.snapshot?.session?.runningRest : nil,
                                      clockRevision: clockRevision)) {
-                guard phase == .active, let rest = model.snapshot?.session?.runningRest else { return }
+                guard phase != .background, let rest = model.snapshot?.session?.runningRest else { return }
                 while !Task.isCancelled {
                     let now = TrainingModel.now
                     if now >= rest.deadline {

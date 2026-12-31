@@ -1,6 +1,7 @@
 # Offline body weight and body fat
 
-In Progress, scroll below Muscles and choose **Log**. Select a local calendar
+In Progress, scroll below Muscles and choose **Log**, or choose **Log weight**
+on the Workout tab. Select a local calendar
 day and enter weight (1–1,500 lb or kg), body fat (1–80%), or both. Future
 days are unavailable. Changing days reloads that day’s saved values. An
 existing day keeps its stored unit. Save replaces both fields, so clearing
