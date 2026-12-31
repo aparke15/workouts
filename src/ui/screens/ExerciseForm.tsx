@@ -5,7 +5,7 @@ import { allowedLastSet, lastSetFor } from '../../domain/setTypes';
 import { SET_TYPE_NAMES } from '../format';
 import type { ExerciseInput } from '../../db/repo';
 import { LIMITS } from '../../domain/validate';
-import { defaultRange } from '../../domain/library';
+import { defaultRange, restart } from '../../domain/library';
 import { NameField, ShareToLibrary, contribute, defaultShare, useCanShare, useLibrary, type ShareChoice } from '../components/LibraryPicker';
 import { cuesAsNotes } from '../../domain/howto';
 import { fetchHowTo, howToEntry } from '../howto';
@@ -44,6 +44,10 @@ export function ExerciseForm({
   const [share, setShare] = useState<ShareChoice>(defaultShare);
   const library = useLibrary();
   const hasHowTo = v.metric !== 'interval' && howToEntry(v.name, library) !== undefined;
+  // A new exercise's range, rest and progression follow what it is. One being edited keeps its own.
+  const fresh = !initial.name;
+  const pickMetric = (name: string, metric: Metric) =>
+    setV((cur) => (fresh ? restart(cur, { name, metric }, library) : cur.metric === metric ? cur : { ...cur, metric, repRange: defaultRange(metric) }));
   const canShare = useCanShare(v.name) && offerShare;
   const range = parseRepRange(v.repRange);
   const interval = v.metric === 'interval';
@@ -63,10 +67,10 @@ export function ExerciseForm({
         <NameField
           value={v.name}
           autoFocus={!initial.name}
-          onChange={(name) => setV((cur) => ({ ...cur, name }))}
-          onPick={(e) => setV((cur) => (cur.metric === e.metric ? cur : { ...cur, metric: e.metric, repRange: defaultRange(e.metric) }))}
+          onChange={(name) => setV((cur) => (fresh ? restart(cur, { name }, library) : { ...cur, name }))}
+          onPick={(e) => pickMetric(e.name, e.metric)}
           done={done}
-          onPickDone={(d) => setV((cur) => (cur.metric === d.metric || d.metric === 'interval' ? cur : { ...cur, metric: d.metric, repRange: defaultRange(d.metric) }))}
+          onPickDone={(d) => d.metric !== 'interval' && pickMetric(d.name, d.metric)}
         />
         {h && <span className="text-sm text-dim">↺ {noteText(h)}</span>}
       </div>
@@ -76,11 +80,9 @@ export function ExerciseForm({
           value={v.metric}
           onChange={(metric) =>
             setV({
-              ...v,
-              metric,
+              ...(fresh ? restart(v, { metric }, library) : { ...v, metric, repRange: metric === v.metric ? v.repRange : defaultRange(metric) }),
               // A last-set type the new metric doesn't allow is cleared.
               lastSet: lastSetFor(metric, v.lastSet),
-              repRange: metric === v.metric ? v.repRange : defaultRange(metric),
               // A timer runs once a set; one set to start with.
               ...(metric === 'interval' && v.metric !== 'interval' ? { timer: v.timer ?? single(newBlock('tabata')), defaultSets: 1 } : {}),
             })

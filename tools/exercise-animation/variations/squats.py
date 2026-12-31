@@ -222,7 +222,6 @@ for key, style, base, action, width, yaw, depth, lean, travel, az in [
     ("dumbbell sumo squat", "center", "", "rep", .384, 34, .468, 24, .219, 35),
     ("dumbbell somersault squat", "center", "heel", "rep", .145, 6, .414, 23, .128, 63),
     ("deficit squat", "center", "blocks", "rep", .332, 21, .372, 27, .193, 38),
-    ("kettlebell squat", "kb", "", "rep", .213, 14, .443, 24, .2, 44),
     ("one arm kettlebell front squat", "rack", "", "rep", .21, 14, .462, 24, .187, 46),
     ("zercher squat", "zercher", "", "rep", .228, 14, .464, 24, .242, 52),
     ("barbell zercher squat hold", "zercher", "", "hold", .237, 15, .481, 23, .227, 52),

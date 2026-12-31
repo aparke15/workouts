@@ -1,10 +1,10 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { isValidTimer } from '../domain/intervals';
-import { BUILT_IN, findInLibrary, groupsOf, historyKey, mainMuscles, type Equipment, type MuscleGroup } from '../domain/library';
+import { BUILT_IN, findInLibrary, groupsOf, historyKey, mainMuscles, type MuscleGroup } from '../domain/library';
 import { perSideOf } from '../domain/perSide';
 import { parseRepRange } from '../domain/repRange';
-import { fitsEquipment, liftsOf } from '../domain/templateInfo';
+import { fitsEquipment, liftsOf, type TemplateEquipment } from '../domain/templateInfo';
 import type { SetPlan } from '../domain/types';
 import { LIMITS, isValidRecord } from '../domain/validate';
 import { db } from './db';
@@ -47,8 +47,8 @@ describe('built-in templates', () => {
   it('cover every program type, and have something for dumbbells only and for no equipment', () => {
     expect(new Set(BUILTIN_TEMPLATES.map((t) => t.programType ?? 'strength'))).toEqual(new Set(['strength', 'cardio', 'mobility']));
     const strength = BUILTIN_TEMPLATES.filter((t) => t.programType === undefined);
-    expect(strength.filter((t) => fitsEquipment(t, 'no equipment')).map((t) => t.id)).toEqual(['bodyweight-3']);
-    expect(strength.filter((t) => fitsEquipment(t, 'dumbbells')).map((t) => t.id)).toEqual(['dumbbell-full-body-3', 'bodyweight-3']);
+    expect(strength.filter((t) => fitsEquipment(t, 'no equipment')).map((t) => t.id)).toEqual(['bodyweight-3', 'first-jumps-2']);
+    expect(strength.filter((t) => fitsEquipment(t, 'dumbbells')).map((t) => t.id)).toEqual(['dumbbell-full-body-3', 'bodyweight-3', 'first-jumps-2']);
     for (const t of BUILTIN_TEMPLATES) if (t.programType === 'cardio') expect(t.days.every((d) => d.type === 'cardio')).toBe(true);
   });
 
@@ -122,7 +122,7 @@ describe('start weights', () => {
 
 // ---------- what's written in them, programs and one-off workouts alike ----------
 
-const ALL: { id: string; name: string; summary: string; about?: string; equipment: Equipment[]; days: TemplateExercise[][] }[] = [
+const ALL: { id: string; name: string; summary: string; about?: string; equipment: TemplateEquipment[]; days: TemplateExercise[][] }[] = [
   ...BUILTIN_TEMPLATES.map((t) => ({ ...t, days: t.days.map((d) => d.exercises ?? []) })),
   ...WORKOUT_TEMPLATES.map((t) => ({ ...t, days: [t.exercises] })),
 ];
@@ -150,8 +150,10 @@ describe('template content', () => {
         expect(x.restSeconds, at).toBeLessThanOrEqual(600);
         if (x.metric === 'interval') expect(isValidTimer(x.timer), at).toBe(true);
         else expect(parseRepRange(x.repRange)?.kind, at).toBe(x.metric === 'time' ? 'seconds' : 'reps');
-        if (x.metric === 'weight_reps') expect(x.progression, at).toMatchObject({ type: 'double_progression', unit: 'lb' });
-        expect(x.progression.increment > 0, at).toBe(x.metric === 'weight_reps');
+        // A throw keeps its ball: it's about speed, not weight.
+        const goesUp = x.metric === 'weight_reps' && !x.name.startsWith('medicine ball');
+        expect(x.progression, at).toMatchObject({ type: goesUp ? 'double_progression' : 'none', unit: 'lb' });
+        expect(x.progression.increment > 0, at).toBe(goesUp);
       }
       for (const day of t.days) {
         expect(day.at(-1)!.supersetWithNext, t.id).toBeUndefined();
@@ -168,9 +170,11 @@ describe('template content', () => {
         expect(entry?.metric, `${t.id}: ${x.name}`).toBe(x.metric);
         // Jump rope is in the first template's circuit; nobody needs telling.
         if (x.name === 'jump rope') continue;
+        // The library calls a box or a medicine ball "other"; a template names it.
+        const needs = entry!.equipment.map((q) => (q !== 'other' ? q : x.name.startsWith('medicine ball') ? 'medicine ball' : 'plyo box'));
         expect(
-          entry!.equipment.some((q) => q === 'bodyweight' || t.equipment.includes(q)),
-          `${t.id}: ${x.name} needs ${entry!.equipment}`,
+          needs.some((q) => q === 'bodyweight' || t.equipment.includes(q)),
+          `${t.id}: ${x.name} needs ${needs}`,
         ).toBe(true);
       }
     }
@@ -197,6 +201,10 @@ describe('template content', () => {
     ]);
     expect(marks('bodyweight-3')).toEqual(['split squat', 'single leg glute bridge', 'bodyweight reverse lunge', 'side plank', 'cossack squat', 'single leg glute bridge']);
     expect(marks('one-kettlebell')).toEqual(['one arm kettlebell shoulder press', 'one arm kettlebell row', 'suitcase carry']);
+    expect(marks('jump-up-and-out-2')).toEqual(['split squat jump', 'single-leg hop and stick']);
+    expect(marks('side-to-side')).toEqual(['single-leg hop and stick', 'single-leg lateral line hop']);
+    // The name doesn't give these away.
+    expect(marks('throw-and-push')).toEqual(['medicine ball shot put', 'medicine ball cross slam']);
     const rdl = template('dumbbell-full-body-3').days[0]!.exercises!.find((x) => x.name === 'romanian deadlift')!;
     expect(perSideOf(rdl)).toEqual({ weight: true });
   });
