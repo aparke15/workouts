@@ -27,11 +27,27 @@ simulator. The log of the `swift` job has the messages of Swift tests. Each
 simulator job with a failure also uploads its result bundle, with
 screenshots, for two weeks: `gh run download RUN_ID -p 'xcresult-*'`.
 
+When GitHub loses a machine, or a test fails that your change can't affect,
+repeat only the failed jobs within three days: `gh run rerun RUN_ID --failed`.
+The report then joins the new results with the ones that passed before.
+A repeat runs the workflow of the same commit. If that commit doesn't have
+the queues below yet, merge `main` into the branch and start a new run.
+Otherwise GitHub can drop its jobs again.
+
 The account gets five Macs at once, shared by all runs of all branches.
-Full runs take turns on four of them, so a few tests rarely have to wait.
+GitHub drops a job that has waited 15 minutes for a machine and shows it as
+cancelled. So each Mac has a queue where jobs can wait for hours, and `plan`
+puts every job into the one that will be free first. The parts of a full run
+only use Macs 1 to 4, so one Mac is always left for a few tests. This shows
+the queues:
+
+```sh
+for mac in 1 2 3 4 5; do gh api "repos/{owner}/{repo}/actions/concurrency_groups/ios-tests-mac-$mac" \
+  --jq '.group_name, (.group_members[] | "  \(.status) \(.job_name) \(.run_html_url)")' 2>/dev/null; done
+```
+
 Run a few tests while working, everything on one iOS version before a
-merge, and leave both versions to the release branch. Web test runs count
-too: GitHub starts at most 20 jobs at once, and a pull request uses 18.
+merge, and leave both versions to the release branch.
 
 A focused run builds and tests on one Mac for each iOS version. A full run
 has these jobs:
