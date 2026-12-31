@@ -114,11 +114,11 @@ struct KeyboardDone: ViewModifier {
         guard let root = (above as? UIViewController)?.view, let field = object as? UIView,
               field.isDescendant(of: root) else { return }
         edited.field = field as? UITextField
-        var room = Self.room
+        below = Self.room
         if let row = row?.view {
-            room = max(room, row.convert(row.bounds, to: field).minY - field.bounds.maxY)
+            let height = row.convert(row.bounds, to: field).minY - field.bounds.maxY
+            if height > 0 { below = height }
         }
-        below = room
     }
 
     /// Scrolls the edited field out from under the bars. iOS does the same, but only once the keyboard
