@@ -122,8 +122,9 @@ final class AccountDeletionTests: XCTestCase {
         for _ in 0..<6 where !confirm.settlesOnScreen() { app.swipeUp() }
         XCTAssertTrue(confirm.isEnabled)
         for distance: CGFloat in [-20, 25, -120, 120] {
+            XCTAssertTrue(confirm.settlesOnScreen(), "The next scroll wouldn’t start on the button")
             confirm.drag(by: distance)
-            RunLoop.current.run(until: .now.addingTimeInterval(0.5))
+            RunLoop.current.run(until: .now.addingTimeInterval(1))
             XCTAssertTrue(confirm.exists && confirm.isEnabled, "Scrolling by \(distance) points deleted the account")
         }
         tap("delete.close")

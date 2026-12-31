@@ -119,18 +119,19 @@ final class ThemeJourneyTests: XCTestCase {
         XCTAssertEqual(button("account.theme").value as? String, "Midnight")
 
         tap("account.theme")
-        XCTAssertTrue(system.waitForExistence(timeout: 5) && system.settlesOnScreen())
+        let plum = button("theme.option.plum"), navy = button("theme.option.navy")
         for distance: CGFloat in [-20, 25, -120, 120] {
-            system.drag(by: distance)
-            RunLoop.current.run(until: .now.addingTimeInterval(0.5))
-            XCTAssertFalse(system.isSelected, "Scrolling by \(distance) points picked a theme")
+            XCTAssertTrue(plum.settlesOnScreen(), "The next scroll wouldn’t start on the button")
+            plum.drag(by: distance)
+            RunLoop.current.run(until: .now.addingTimeInterval(1))
+            XCTAssertFalse(plum.isSelected, "Scrolling by \(distance) points picked a theme")
         }
 
         // A tap can last, and the finger can slip a little.
-        button("theme.scheme.light").press(forDuration: 0.5)
-        selected("theme.scheme.light")
-        system.drag(by: 5)
-        selected("theme.option.system")
+        plum.press(forDuration: 0.5)
+        selected("theme.option.plum")
+        navy.drag(by: 5)
+        selected("theme.option.navy")
     }
 
     func testBuiltInSystemCustomResetAndOfflineRelaunch() {
