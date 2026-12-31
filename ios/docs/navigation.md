@@ -38,10 +38,11 @@ These match the web's Workout tab, and reuse screens the iPhone already has.
 - **Log weight** (`workout.logWeight`) sits beside the strip and opens the
   [weigh-in form](body-measurements.md). It is hidden while a trainer views a
   client, because weigh-ins belong to the person signed in.
-- **Large text.** From XX-Large up, the strip is seven circles in a row of
+- **Large text.** From X-Large up, with a current program, the row is below
+  the program's days, so that it doesn't push **Start workout** off the screen
+  of an iPhone SE. From XX-Large up, the strip is seven circles in a row of
   fixed height, without letters or dates. Touch and hold it for the large
-  content viewer. With a current program, the row also moves below the
-  program's days, so that **Start workout** stays on screen on an iPhone SE.
+  content viewer.
 - **After a program ends** (`workout.finished`). For 14 days, if no program is
   current or queued, the tab says the program is done. It offers **Start next
   program** (`workout.startNext`), **Program results** (`workout.results`) and

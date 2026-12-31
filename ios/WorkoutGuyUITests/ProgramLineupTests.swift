@@ -512,7 +512,7 @@ extension ProgramLineupTests {
         XCTAssertTrue(program.waitForExistence(timeout: 8))
         XCTAssertLessThan(week.frame.maxY, program.frame.minY)
         app.terminate()
-        launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL"])
+        launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXL"])
         XCTAssertTrue(program.waitForExistence(timeout: 8))
         XCTAssertTrue(week.waitForExistence(timeout: 5))
         XCTAssertGreaterThan(week.frame.minY, program.frame.maxY)

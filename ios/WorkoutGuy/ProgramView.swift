@@ -86,8 +86,8 @@ struct ProgramView: View {
         let combined = programs.count > 1 && lineup.view == .combined
         let ended = programs.isEmpty ? lineup.schedule.justEnded(at: model.recoveryClock) : nil
         let list = combined || (programs.isEmpty && ended == nil)
-        // At large text the week would push Start workout off a small phone.
-        let daysFirst = !programs.isEmpty && WorkoutWeek.isCompact(size)
+        // Above them, the week would push Start workout off a small phone from this size on.
+        let daysFirst = !programs.isEmpty && size >= .xLarge
         programContainer(list: list) {
             if !daysFirst { weekRow(list: list) }
             if let notice = model.copyNotice {

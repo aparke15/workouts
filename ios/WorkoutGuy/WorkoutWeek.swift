@@ -7,9 +7,8 @@ import WorkoutStore
 /// QuickLogWeight). One row keeps the next workout high on the screen.
 ///
 /// From xxLarge text on, the letters and dates go, as the tab bar's titles do
-/// later. What's left keeps its height, and a long press shows it large. It
-/// also moves below a program's days, so that Start workout stays on a small
-/// phone's screen (see `ProgramView`).
+/// later. What's left keeps its height, and a long press shows it large.
+/// `ProgramView` shows it below the program's days from xLarge on.
 struct WorkoutWeek: View {
     @Environment(TrainingModel.self) private var model
     @Environment(\.workoutTheme) private var theme
@@ -20,8 +19,7 @@ struct WorkoutWeek: View {
     /// Nil until read, and after a failed read: then the days show no marks.
     @State private var trained: (workouts: [Int], mark: CalendarMark?)?
 
-    static func isCompact(_ size: DynamicTypeSize) -> Bool { size >= .xxLarge }
-    private var compact: Bool { Self.isCompact(size) }
+    private var compact: Bool { size >= .xxLarge }
 
     private struct Load: Equatable {
         let revision: Int
