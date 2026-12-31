@@ -91,6 +91,9 @@ final class LogReachTests: XCTestCase {
         tap("Add exercise for today")
         enter("Exercise name", "Press")
         enter("Starting weight", "20")
+        // The form creates this row only once it scrolls into view.
+        let save = app.buttons["Save exercise"]
+        for _ in 0..<4 where !save.exists || !save.isHittable { app.swipeUp(velocity: .slow) }
         tap("Save exercise")
         checkLog("Default size")
         launch("AccessibilityXXXL")
