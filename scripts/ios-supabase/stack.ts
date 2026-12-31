@@ -59,6 +59,10 @@ export interface StackControl {
   configure(settings: AuthSettings): Promise<void>;
   /** Blocks an account, or lets it in again, as the dashboard does. */
   block(account: string, blocked: boolean): Promise<void>;
+  /** Sets a password, as the dashboard does. */
+  setPassword(account: string, password: string): Promise<void>;
+  /** Lists an account that may keep a password, as the owner does in the SQL editor. */
+  listPassword(account: string): Promise<void>;
 }
 
 export function config(project: string, { captcha, accessSeconds = 3600 }: AuthSettings = {}) {
@@ -73,6 +77,9 @@ export function config(project: string, { captcha, accessSeconds = 3600 }: AuthS
       ...(captcha && { captcha: { enabled: true, provider: 'turnstile', secret: turnstile[captcha] } }),
       // Both clients share one address, so the hourly and five-minute limits would stop the run.
       rate_limit: { email_sent: 100, sign_in_sign_ups: 300, token_verifications: 300, token_refresh: 600 },
+      // Hosted projects don't confirm phone numbers by themselves. The CLI does, and then Auth
+      // answers a signup for an existing address differently.
+      sms: { enable_confirmations: true },
       email: {
         enable_confirmations: true, max_frequency: '1s', otp_length: 6,
         // A code has to outlive the restarts between two answers from Cloudflare.
@@ -126,6 +133,8 @@ export async function withStack(run: (stack: LocalStack, scratch: string, contro
     await configure();
     await writeFile(join(dir, 'templates', 'code.html'), '<p>Workout code {{ .Token }}</p>');
     await copyFile(join(repo, 'supabase/schema.sql'), join(dir, 'migrations/20261227000000_workouts.sql'));
+    // Again, as when the owner upgrades a project by running the file once more.
+    await copyFile(join(repo, 'supabase/schema.sql'), join(dir, 'migrations/20261227000001_workouts_again.sql'));
     const scope = ['--stack', name, '--workdir', scratch];
     console.log('Starting a fresh local Supabase stack with captured email');
     started = true;
@@ -134,6 +143,18 @@ export async function withStack(run: (stack: LocalStack, scratch: string, contro
     const status = () => command('status', 'status', '--env', ...scope);
     await start();
     const stack = localConnection(await status());
+    async function admin(account: string, method: string, path: string, body: object) {
+      const key = /^SERVICE_ROLE_KEY=(['"])([^'"]+)\1$/m.exec(await status())?.[2];
+      if (!key || !/^[0-9a-f-]{36}$/.test(account)) throw new TestFailure('Could not change the account');
+      const response = await fetch(stack.api + path, {
+        method, redirect: 'error', signal: AbortSignal.timeout(5_000),
+        headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      await response.body?.cancel();
+      if (!response.ok) throw new TestFailure('Could not change the account');
+    }
+    const user = (account: string, body: object) => admin(account, 'PUT', '/auth/v1/admin/users/' + account, body);
     await run(stack, scratch, {
       async configure(settings) {
         await configure(settings);
@@ -141,17 +162,9 @@ export async function withStack(run: (stack: LocalStack, scratch: string, contro
         await start();
         if (!isDeepStrictEqual(localConnection(await status()), stack)) throw new TestFailure('The restarted stack moved');
       },
-      async block(account, blocked) {
-        const key = /^SERVICE_ROLE_KEY=(['"])([^'"]+)\1$/m.exec(await status())?.[2];
-        if (!key || !/^[0-9a-f-]{36}$/.test(account)) throw new TestFailure('Could not change the account');
-        const response = await fetch(stack.api + '/auth/v1/admin/users/' + account, {
-          method: 'PUT', redirect: 'error', signal: AbortSignal.timeout(5_000),
-          headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ban_duration: blocked ? '24h' : 'none' }),
-        });
-        await response.body?.cancel();
-        if (!response.ok) throw new TestFailure('Could not change the account');
-      },
+      block: (account, blocked) => user(account, { ban_duration: blocked ? '24h' : 'none' }),
+      setPassword: (account, password) => user(account, { password }),
+      listPassword: account => admin(account, 'POST', '/rest/v1/password_accounts', { user_id: account }),
     });
   } finally {
     if (started) {
