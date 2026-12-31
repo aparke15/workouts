@@ -56,7 +56,7 @@ test fails there, the simulator tests don't start. A full run has these jobs:
 
 | Job | What it does |
 | --- | --- |
-| `plan` | Checks the inputs and [the scripts](../scripts/test_ci.py), then picks the jobs ([ci.py](../scripts/ci.py)) |
+| `plan` | Checks the inputs, [the scripts](../scripts/test_ci.py) and whether [the visual tests](../VisualTests/test_exports.py) still fit the app's code, then picks the jobs ([ci.py](../scripts/ci.py)) |
 | `swift` | All Swift tests on the Mac itself |
 | `build` | One build for each iOS version, which every part of that version tests |
 | `iOS 27, part 1/3` … | A third of the UI tests on a fresh simulator. The first part also has the unit tests |

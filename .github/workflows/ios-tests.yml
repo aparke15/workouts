@@ -45,6 +45,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m unittest discover -s ios/scripts
+      # The visual tests need Gaius, but whether they still fit the app's code shows without a Mac.
+      - run: python3 -m unittest discover -s ios/VisualTests
       - id: plan
         env:
           TESTS: ${{ inputs.tests }}

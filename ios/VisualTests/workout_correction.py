@@ -17,7 +17,7 @@ def prepare_correction(ref):
     # Reveal the changed day at a stable boundary on both passes. A kinetic
     # swipe can leave the last goal or the next action under the tab bar.
     home = dest / "ios/WorkoutGuy/ProgramView.swift"
-    replace(home, "programContainer(combined: combined) {", "ScrollViewReader { reader in programContainer(combined: combined) {")
+    replace(home, "programContainer(list: list) {", "ScrollViewReader { reader in programContainer(list: list) {")
     replace(home, "            OneOffButton()\n        }\n        .onChange(of: browsing)", '            OneOffButton().id("dayEnd")\n        }\n        .onChange(of: browsing)')
     replace(home, ".onChange(of: browsing)", """
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
