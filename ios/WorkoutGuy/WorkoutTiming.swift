@@ -61,13 +61,34 @@ struct WorkoutTiming: View {
 struct RestControls: View {
     @Environment(TrainingModel.self) private var model
     let rest: WorkoutRest
+    let paused: Bool
+
+    private func adjust(_ title: String, by seconds: Int64, label: String) -> some View {
+        Button(title) {
+            let sequence = rest.sequence
+            model.save(change: .rest) { tx, stamp in
+                try tx.adjustRest(sequence: sequence, bySeconds: seconds, stamp)
+            }
+        }
+        .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+        .accessibilityLabel(label)
+    }
 
     var body: some View {
         Section {
             Text(rest.label).font(.headline)
+            // As on web, only while the rest is counting down.
+            if !paused, !rest.isExpired, model.alerts.observed != rest {
+                HStack(spacing: 8) {
+                    adjust("−15 sec", by: -15, label: "Take 15 seconds off the rest")
+                        .accessibilityIdentifier("rest.less")
+                    adjust("+15 sec", by: 15, label: "Add 15 seconds to the rest")
+                        .accessibilityIdentifier("rest.more")
+                }
+            }
             Button("Dismiss rest") {
                 let sequence = rest.sequence
-                model.save { tx, _ in try tx.cancelRest(sequence: sequence) }
+                model.save(change: .rest) { tx, _ in try tx.cancelRest(sequence: sequence) }
             }
             switch model.alerts.state {
             case .available:

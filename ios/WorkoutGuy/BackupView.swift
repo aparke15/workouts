@@ -320,6 +320,7 @@ struct BackupView: View {
     }
 
     private func saved() {
+        Task { await model.backupSaved() }
         notice = Notice(title: "Backup saved", message: "Check the file before removing the original data.")
     }
 

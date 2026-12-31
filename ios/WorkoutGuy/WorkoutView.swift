@@ -80,7 +80,7 @@ struct WorkoutView: View {
                         .disabled(session.pausedAt != nil)
                 }
                 WorkoutNoteReply(exercise: exercise.id, name: day.title(exercise), week: session.week)
-                if let rest = session.rest { RestControls(rest: rest) }
+                if let rest = session.rest { RestControls(rest: rest, paused: session.pausedAt != nil) }
             } else if day.plans.isEmpty {
                 Button("Add exercise for today", systemImage: "plus") { model.editor = .workoutExercise(target) }
                     .buttonStyle(WorkoutButtonStyle(variant: .secondary))
