@@ -19,6 +19,7 @@ final class BuiltinTemplateTests: XCTestCase {
         let button = app.buttons[id].firstMatch
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 6), id, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 4), id, line: line)
+        _ = button.settlesOnScreen() // Two sheets can be closing above it.
         button.tap()
     }
 

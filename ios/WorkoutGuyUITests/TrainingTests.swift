@@ -1584,10 +1584,11 @@ extension TimerTrainingTests {
 
 extension TimerTrainingTests {
     private func timerRepeats(_ increase: Bool) {
-        let stepper = app.steppers.firstMatch
-        for _ in 0..<4 where !stepper.isHittable { app.swipeUp() }
-        XCTAssertTrue(stepper.isHittable)
-        stepper.buttons.element(boundBy: increase ? 1 : 0).tap()
+        // On iOS 18 the stepper itself never counts as hittable, only its buttons.
+        let button = app.steppers.firstMatch.buttons.element(boundBy: increase ? 1 : 0)
+        for _ in 0..<4 where !button.isHittable { app.swipeUp() }
+        XCTAssertTrue(button.isHittable)
+        button.tap()
     }
 
     func testStandaloneTimerHiddenRestAndTrial() {
