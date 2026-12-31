@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateMinutes, groupMoves, liftsOf, matches, matchesWorkout, minutesText, type TemplateMove } from './templateInfo';
-import type { Equipment } from './library';
+import { estimateMinutes, groupMoves, liftsOf, matches, matchesWorkout, minutesText, type TemplateEquipment, type TemplateMove } from './templateInfo';
 
 const move = (name: string, metric: TemplateMove['metric'], repRange: string, defaultSets: number, restSeconds: number, extra: Partial<TemplateMove> = {}): TemplateMove => ({
   name,
@@ -40,7 +39,7 @@ describe('how long a workout takes', () => {
 });
 
 describe('filters', () => {
-  const tpl = (days: number, level: 'beginner' | 'advanced', equipment: Equipment[]) => ({ days: Array.from({ length: days }, (_, i) => ({ name: `${i}` })), level, equipment });
+  const tpl = (days: number, level: 'beginner' | 'advanced', equipment: TemplateEquipment[]) => ({ days: Array.from({ length: days }, (_, i) => ({ name: `${i}` })), level, equipment });
 
   it('match on all that are picked', () => {
     const home = tpl(3, 'beginner', ['dumbbell', 'bodyweight']);

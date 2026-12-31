@@ -8,6 +8,7 @@ struct AccountGateView: View {
     @Environment(AccountModel.self) private var account
     @Environment(\.workoutTheme) private var theme
     @State private var signingIn = false
+    @State private var confirmSignOut = false
 
     var body: some View {
         ScrollView {
@@ -23,20 +24,31 @@ struct AccountGateView: View {
             AccountSignInView().workoutSheet().modifier(AccountProblemAlert(active: true))
         }
         .modifier(AccountProblemAlert(active: !signingIn))
+        .modifier(SignOutConfirmation(asking: $confirmSignOut))
         .accessibilityIdentifier("account.gate")
     }
 
     @ViewBuilder private var content: some View {
         let snapshot = account.snapshot
         switch snapshot.phase {
-        case .ready where snapshot.activity == .loading:
-            status("Loading your workouts", systemImage: "arrow.down.circle",
-                   message: "Getting everything from your account first. Nothing shows until it has all arrived.",
-                   id: "gate.loading", progress: true)
-            if !account.online || snapshot.activity == .offline {
-                Text("Waiting for a connection.").foregroundStyle(theme.dim)
+        case .ready where snapshot.spaceLocked:
+            if let stopped = account.loadingStopped {
+                status("Loading stopped", systemImage: stopped == .offline ? "wifi.slash" : "exclamationmark.icloud",
+                       message: stopped == .offline
+                           ? "This iPhone couldn’t connect. Loading carries on from where it stopped once there’s a connection."
+                           : "Something went wrong getting your workouts from the server. Loading carries on from where it stopped, and tries again shortly.",
+                       id: "gate.loadingStopped")
+            } else {
+                status("Loading your workouts", systemImage: "arrow.down.circle",
+                       message: "Getting everything from your account first. Nothing shows until it has all arrived.",
+                       id: "gate.loading", progress: true)
             }
-            retry
+            retry.disabled(account.stepping)
+            if account.loadingStopped != nil {
+                Button("Sign out") { confirmSignOut = true }
+                    .buttonStyle(WorkoutButtonStyle(variant: .danger))
+                    .accessibilityIdentifier("gate.signOut")
+            }
         case .ready:
             onboarding(snapshot)
         case .locked(let lock):
@@ -132,7 +144,7 @@ struct AccountGateView: View {
     }
 
     private var retry: some View {
-        Button("Try again") { account.sync() }
+        Button("Try again") { account.tryAgain() }
             .buttonStyle(WorkoutButtonStyle(variant: .secondary))
             .accessibilityHint("Checks your account again")
             .accessibilityIdentifier("gate.retry")

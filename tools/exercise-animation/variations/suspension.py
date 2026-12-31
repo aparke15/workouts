@@ -159,7 +159,6 @@ def under_bar(rig, t):
 
 add("inverted row", under_bar, az=121, el=15)
 add("ring row", suspended, mode="ring-row", az=121, el=18)
-add("rings inverted row", suspended, mode="low", az=112, el=17)
 add("ring face pull", suspended, mode="ring-face", az=128, el=19)
 add("trx row", suspended, mode="row", az=118, el=16)
 add("trx face pull", suspended, mode="face", az=132, el=19)

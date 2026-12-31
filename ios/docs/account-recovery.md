@@ -76,7 +76,7 @@ space adopts anonymous rows ([auth-sync.md](auth-sync.md)).
   that first write fails, an in-memory denial follows the database file
   across connection closes and reopens. A fresh grant can retry cleanup
   before any network request. If no write can commit, this denial cannot
-  survive process termination. The space can then reopen offline (ADR 0012).
+  survive process termination. The space can then reopen offline (ADR 0013).
   Every sync revalidates membership before it moves a record, so the next
   connection repeats the removal.
 - Successful bound B3 confirmation consumes both the sync binding and
@@ -294,7 +294,7 @@ contain credentials, codes, callback state or CAPTCHA values.
   a settled first load, the saved membership for this generation, and no
   recorded denial, sign-out, departure or removal. Its access token starts
   expired, so nothing is sent before a renewal and a new membership list.
-  See [ADR 0012](../../docs/adr/0012-the-iphone-opens-a-signed-in-space-offline.md). An already verified
+  See [ADR 0013](../../docs/adr/0013-the-iphone-opens-a-signed-in-space-offline.md). An already verified
   session keeps local access while the app stays open, even past expiry.
   Time is injected in milliseconds. Expiry blocks dispatch and late record
   replies. A renewal keeps the grant and its scope, and every sync checks
@@ -397,8 +397,10 @@ pending and refused edits.
 The web SQL tests run against disposable PGlite. The separate
 [local Supabase check](isolated-supabase.md) exercises Auth with
 captured mail, refresh rotation, remote sign-out, account recovery,
-two-identity authorization and sharing revocation. Hosted convergence,
-external email delivery, CAPTCHA, Google redirect validation and the
+two-identity authorization and sharing revocation. Email codes, CAPTCHA
+and Google sign-in worked in a manual check on 2026-12-30, with the old
+Google return address. The new address, expired and
+reused codes, revocation and convergence on a hosted service, and the
 protected Keychain on a signed device remain open.
 No live provider or cross-process coordination ships in this slice. The
 account UI runs only against the Debug synthetic provider until the

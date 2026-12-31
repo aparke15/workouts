@@ -4,7 +4,7 @@ import WorkoutDomain
 @testable import WorkoutStore
 @testable import WorkoutSync
 
-/// Training after a relaunch without a connection (docs/adr/0012). Real
+/// Training after a relaunch without a connection (docs/adr/0013). Real
 /// SQLite reopened from its file, and the synthetic provider.
 final class OfflineAccountTests: XCTestCase {
     private struct IDs: IDSource {

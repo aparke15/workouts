@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { createFromTemplate, signIn, uniqueEmail } from './helpers';
+import { createFromTemplate, signIn, startWorkout, uniqueEmail } from './helpers';
 
 test('finding a program template that fits, looking inside, and setting a start weight', async ({ page }) => {
   await signIn(page, uniqueEmail('picker'));
@@ -17,7 +17,7 @@ test('finding a program template that fits, looking inside, and setting a start 
   await expect(page.getByText('no templates match')).toBeVisible();
   await page.getByRole('button', { name: 'clear filters' }).click();
   await filters.getByRole('button', { name: 'dumbbells' }).click();
-  await expect(strength.getByRole('listitem')).toHaveCount(2);
+  await expect(strength.getByRole('listitem')).toHaveCount(3);
 
   // What's in it, and picking it from there.
   await page.getByRole('button', { name: "what's in dumbbells at home, 3 days" }).click();
@@ -95,4 +95,38 @@ test('starting a workout template as a one-off', async ({ page }) => {
   // It can be done again like any one-off.
   await page.getByRole('button', { name: '＋ one-off' }).click();
   await expect(page.getByRole('radio', { name: /^same as hotel room/ })).toBeVisible();
+});
+
+test('a jump program needs no start weights, and its first session shows the jumps and how to do them', async ({ page }) => {
+  await signIn(page, uniqueEmail('jumper'));
+  await page.getByRole('button', { name: 'create a program' }).click();
+  await page.getByRole('radio', { name: 'from a template' }).click();
+  await page.getByRole('button', { name: "what's in jump up and out, 2 days" }).click();
+  const sheet = page.getByRole('dialog', { name: 'jump up and out, 2 days' });
+  await expect(sheet).toContainText('low, sturdy box');
+  await expect(sheet).toContainText('you need: plyo box');
+  await expect(sheet).toContainText('leave two or three days between sessions');
+  await expect(sheet.getByRole('region', { name: 'up', exact: true })).toContainText('depth jump3 × 2-3 · rest 3m');
+  await expect(sheet.getByRole('region', { name: 'out', exact: true })).toContainText('single-leg hop and stick2 × 3-4 / side · rest 1:30');
+  await sheet.getByRole('button', { name: 'use this template' }).click();
+  await page.getByRole('button', { name: 'next: edit program' }).click();
+  const create = page.getByRole('region', { name: 'create program' });
+  await create.getByRole('button', { name: 'create program' }).click();
+  await expect(create).toHaveCount(0);
+  await startWorkout(page, 'up');
+  await expect(page.getByRole('main')).toContainText('warm up first.');
+  await expect(page.getByRole('main')).toContainText('depth jump');
+});
+
+test('starting a throwing workout shows each side, and the ball has no weight goal', async ({ page }) => {
+  await signIn(page, uniqueEmail('thrower'));
+  await page.getByRole('button', { name: '＋ one-off' }).click();
+  await page.getByRole('button', { name: 'pick a workout template' }).click();
+  await page.getByRole('button', { name: /^throw and push/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'throw and push' });
+  await expect(sheet).toContainText('medicine ball shot put2 × 3-5 / side · rest 1:30');
+  await sheet.getByRole('button', { name: '▶ start workout' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('throw and push');
+  await page.getByRole('button', { name: /medicine ball shot put/ }).click();
+  await expect(page.getByRole('main')).toContainText('goal 5 reps / side');
 });

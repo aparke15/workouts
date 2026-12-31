@@ -95,7 +95,7 @@ operation (S4).
 
 - **Launch**: an anonymous store stays on the local path. For an account,
   `AccountService.start` opens the last shown space from the phone without
-  a request, as web does ([ADR 0012](../../docs/adr/0012-the-iphone-opens-a-signed-in-space-offline.md)).
+  a request, as web does ([ADR 0013](../../docs/adr/0013-the-iphone-opens-a-signed-in-space-offline.md)).
   It needs a readable Keychain session for the same sign-in and owner, a
   finished first load, and a membership the server confirmed on this phone.
   Otherwise `AccountGateView` stays up until a connection settles it.
@@ -134,11 +134,15 @@ operation (S4).
   - A deleted program alone doesn't choose the space. If a client's space
     opens, it stays on the phone.
 - **First load** keeps the empty destination hidden until SQLite confirms
-  the download has settled. A failed page, even an HTTP 500, leaves
-  `activity == .loading` and both `trainingScope` and `ownerJournalScope`
-  unavailable. Try again resumes at the saved cursor. A later error in an
-  already loaded space leaves training open. Programs brought over from
-  this phone stay usable while the other programs are staged.
+  the download has settled. `AccountSnapshot.spaceLocked` says so, and
+  keeps `trainingScope` and `ownerJournalScope` unavailable. `activity`
+  separately says how the last attempt ended. When one stops partway, the
+  screen says that loading stopped and whether it was the connection or the
+  server, and offers Try again and Sign out. While the app is open and online it tries again after 15 seconds,
+  as web does (`LOADING_RETRY_MS`). That attempt and Try again both show
+  progress and resume at the saved cursor. A later error in an already
+  loaded space leaves training open. Programs brought over from this phone
+  stay usable while the other programs are staged.
 - **Onboarding** matches web `spaceLifecycle`. A client space opens
   first, then the personal space. Otherwise the account picks a type once
   ("For myself" or "I'm a trainer"). An individual then gets
@@ -255,7 +259,7 @@ the [email verification page](#email-verification-page) for that environment.
 For both Debug and Release, [the app plist](../WorkoutGuy-Info.plist)
 uses `WORKOUT_SYNC_CALLBACK_SCHEME` for `WorkoutSyncCallbackScheme` and
 the registered URL type. Supabase must allow the exact return address
-`com.aparke15.workoutguy://auth-callback`. Keep the Google provider's
+`dev.integratedsoftware.workoutguy://auth-callback`. Keep the Google provider's
 HTTPS redirect to Supabase and the existing web destination unchanged.
 The app supplies the native return address as `redirect_to` when starting
 the Google PKCE flow. Only the pending authentication session can finish
@@ -274,40 +278,53 @@ listed in [trainer-client.md](trainer-client.md#through-the-signed-in-session).
 Those name a client's or trainer's space in the payload, and the server
 decides whether the account may use it.
 
-Work needed before opening the gate:
+### Before live sync is turned on
 
-1. **Goals that review can't settle.** The iPhone can read existing device
-   copies. It still needs a way to keep both programs from a blocked
-   review (#223). A goal regenerated outside a first load can still
-   replace one set by hand on another device (#109, #111).
-2. **Leaving and deleting.** Coaching runs through the session, but a
-   signed-in person can't leave a trainer or delete a client's space on
-   iPhone until the server contract in
-   [trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)
-   exists.
+Features still to build:
 
-The [local Supabase runs](isolated-supabase.md#recorded-results) cover
-email codes delivered to Mailpit, refresh rotation, global sign-out after
-a lost reply, a second account on the same installation, revocation and
-comparison of browser and Swift data against PostgREST.
+1. **Goals that review can't settle.** The iPhone needs a way to keep both
+   programs from a blocked review (#223). A goal regenerated outside a
+   first load can still replace one set by hand on another device
+   (#109, #111).
+2. **Leaving and deleting a space** (#122). A signed-in person can't leave
+   a trainer or delete a client's space on iPhone until the server contract
+   in [trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)
+   exists and supports exact replay after a lost reply.
+3. **Deleting the account** from the app.
+4. **Sign in with Apple**, next to Google.
+5. **Backups and program files while signed in** (#119).
 
-Evidence still needed before opening the gate:
+Checks still to do on an isolated hosted project unless noted:
 
-1. Verify external email delivery, expiry and reuse with disposable
-   inboxes, plus single use of each Turnstile response from the iPhone
-   sheet against an isolated hosted project.
-2. Google redirect validation for the app's callback scheme, and PKCE
-   exchange on a device.
-3. Verify refresh-token reuse detection under the hosted project's
-   rotation settings and repeat the lost global logout reply there.
-4. Protected Keychain on a signed physical device. The
+1. Expired and reused email codes, and single use of each Turnstile
+   response from the iPhone sheet.
+2. A revoked session, refresh-token reuse under the hosted rotation
+   settings, and a lost global sign-out reply.
+3. Two-identity revocation, `remove_client` while the phone is offline,
+   and web and iPhone convergence.
+4. The protected Keychain on a signed physical iPhone. The
    [S5 Keychain results](account-recovery.md#storage-and-verification-limits)
-   distinguish the app-hosted simulator passes from the unsigned
-   access-denial checks.
-5. Repeat two-identity revocation, `remove_client` while the phone is
-   offline, and web/iPhone convergence on the isolated hosted service.
-6. A server contract for exact replay of leave and delete before
-   departures are enabled.
+   cover simulators only.
+
+Settings to change, in this order:
+
+1. Allow `dev.integratedsoftware.workoutguy://auth-callback` in the
+   production Supabase project's redirect list. It only allows the old
+   `com.aparke15.workoutguy://auth-callback` so far.
+2. Repeat the Google sign-in check with a build that uses the new address.
+3. Remove the old address once the new one works.
+
+Done:
+
+- **Manual check, 2026-12-30.** Signing in with an emailed code and with
+  both Google sign-in options worked. Google used the old return address,
+  `com.aparke15.workoutguy://auth-callback`. This check didn't cover
+  expired or reused codes, or a revoked session.
+- The [local Supabase runs](isolated-supabase.md#recorded-results) cover
+  codes delivered to Mailpit, including wrong, spent and expired ones,
+  refresh rotation, sign-out after a lost reply, a second account on the
+  same installation, revocation, and comparison of browser and Swift data
+  against PostgREST.
 
 ## Email verification page
 
@@ -341,7 +358,7 @@ Run the local browser test with
 The browser test substitutes a script for Cloudflare. The simulator loads
 an in-memory HTML fixture in WebKit. Both use synthetic answers. Neither
 proves the disposable host's widget, domain registration or server-side
-validation. Check those with the live gate evidence above.
+validation. The [open checks](#before-live-sync-is-turned-on) list what is left.
 
 ## Local web and iPhone sign-in rehearsal
 
@@ -376,15 +393,6 @@ HTTP response. It never opens a browser or contacts Google.
 This Swift test uses an in-memory vault and compiles only for the opt-in
 macOS run. No email is delivered. The separate local Supabase run below
 adds the real Auth server, captured mail and membership revocation.
-
-### Recovery and sign-in checks for #120
-
-| Revision | Synthetic evidence |
-| --- | --- |
-| `8dcc536` → `218430c` | Four regressions failed on the original implementation and passed after the repairs. Run the host command under [Verification](#verification) to check interrupted first load, cleanup after relaunch, sign-out and removal after migration. |
-| `0ed6957` | The macOS command above passed one Vitest case and both Swift cases with Node 26.15.0, Xcode 27.3 and Swift 6.4.4. Use the test server, schema and synthetic rows from the same revision. |
-| `f8e44ac` | The WebKit cancellation, expiry and retry journey passed on iOS 26.3.1 and 27.3. Unfiltered accessibility audits passed on the ready and failure screens at default text size and Accessibility 1. |
-| `b83233e` | Use the commands above for the stricter check of single-use answers and email codes. The desktop run checks the web client. Only the macOS run checks reuse between web and Swift in both directions. |
 
 ## Repeating the checks on an isolated service
 
@@ -427,6 +435,8 @@ for the remaining cases, including refused writes and conflicting goals.
 | `-syntheticNoGoogle` | Hides Google |
 | `-syntheticGoogleCancel` | The simulated browser returns `error=access_denied` |
 | `-syntheticServerOffline` | The server refuses every request as offline (persists for the folder) |
+| `-syntheticLoadFails` | Every download of a space fails with a server error until someone taps Try again |
+| `-syntheticLoadFailsOnce` | Only the first one fails, so the app has to retry by itself |
 | `-syntheticServerOnline` | Ends `-syntheticServerOffline` for the folder |
 | `-syntheticServerStalled` | The first session renewal is never answered |
 | `-syntheticRemoved` | The trainer removes `client@example.invalid` from their space |
@@ -483,6 +493,7 @@ text size and at `UICTContentSizeCategoryAccessibilityM`. Use a fresh
 | Ready, synced | Sign in as `a@example.invalid`, Account tab | `account.syncStatus` |
 | Client role | Sign in as `client@example.invalid`, Account tab | `account.space` |
 | Switcher | Sign in as `both@example.invalid`, Workout tab, `workout.space` | `spaces.row.space-both` |
+| First load stopped | Sign in with `-syntheticLoadFails` | `gate.loadingStopped` |
 | Offline relaunch | Sign in, wait for Program A, relaunch with `-syntheticServerOffline` | `account.offlineNotice` |
 | Expired session at offline launch | Sign in with `-syntheticShortSession`, wait for Program A, advance the fixture clock one minute, relaunch with `-syntheticServerOffline` | `account.offlineNotice`. Training is open. |
 | Sign in again | Sign in, relaunch with `-syntheticRevoke` | `gate.signInAgain` |

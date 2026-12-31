@@ -13,6 +13,13 @@ final class DemoRenderer {
             self.indices = try DemoRenderer.buffer(indices, device)
             count = indices.count / 2
         }
+
+        /// The same triangles with some vertices moved.
+        init(vertices: Data, like other: Mesh, _ device: MTLDevice) throws {
+            self.vertices = try DemoRenderer.buffer(vertices, device)
+            indices = other.indices
+            count = other.count
+        }
     }
     private struct Camera {
         let view: simd_float4x4
@@ -44,7 +51,8 @@ final class DemoRenderer {
     private let queue: MTLCommandQueue
     private let pipeline, solidPipeline, coveragePipeline: MTLRenderPipelineState
     private let depth: MTLDepthStencilState
-    private let athlete: Mesh
+    /// The figure for each set of open hands in use. Most demos need only one.
+    private let athletes: [[DemoTrack.Side]: Mesh]
     private let equipment: [[Mesh?]]
     private let shapes: [DemoFixture.Shape: Mesh]
     private let cordIndices: MTLBuffer?
@@ -83,7 +91,12 @@ final class DemoRenderer {
         guard let depth = device.makeDepthStencilState(descriptor: test) else { throw DemoFailure.unavailable }
         self.depth = depth
         let body = scene.actor.meshes[0]
-        athlete = try Mesh(vertices: body.vertices(openHands: scene.track.openHands ?? []), indices: body.indices, device)
+        let first = try Mesh(vertices: body.vertices(openHands: scene.hands[0]), indices: body.indices, device)
+        var athletes = [scene.hands[0]: first]
+        for sides in Set(scene.hands) where athletes[sides] == nil {
+            athletes[sides] = try Mesh(vertices: body.vertices(openHands: sides), like: first, device)
+        }
+        self.athletes = athletes
         let meshes = try scene.props.mapValues { prop in
             let all = try prop.meshes.map { try Mesh(vertices: $0.vertices, indices: $0.indices, device) }
             return prop.nodes.map { $0.mesh.map { all[$0] } }
@@ -161,7 +174,7 @@ final class DemoRenderer {
                                       indexBuffer: mesh.indices, indexBufferOffset: 0)
     }
 
-    private func drawFigure(_ encoder: MTLRenderCommandEncoder, light: Bool) {
+    private func drawFigure(_ encoder: MTLRenderCommandEncoder, _ athlete: Mesh, light: Bool) {
         Self.set(encoder, matrix_identity_float4x4, color: SIMD3(repeating: light ? 0.78 : 1), mode: 0,
                  detail: Float(scene.track.workingSide?.rawValue ?? 0))
         Self.draw(encoder, athlete)
@@ -178,6 +191,7 @@ final class DemoRenderer {
         guard let buffer = queue.makeCommandBuffer() else { throw DemoFailure.unavailable }
         var camera = Camera(view: scene.track.view, rise: scene.track.angles.rise, yaw: yaw)
         let pose = scene.pose(progress)
+        let athlete = athletes[pose.hands]!
         func start(_ pass: MTLRenderPassDescriptor, _ pipeline: MTLRenderPipelineState) throws -> MTLRenderCommandEncoder {
             guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { throw DemoFailure.unavailable }
             encoder.setRenderPipelineState(pipeline)
@@ -192,7 +206,7 @@ final class DemoRenderer {
         outline.colorAttachments[0].loadAction = .clear
         outline.colorAttachments[0].storeAction = .store
         let mask = try start(outline, coveragePipeline)
-        drawFigure(mask, light: light)
+        drawFigure(mask, athlete, light: light)
         mask.endEncoding()
 
         let encoder = try start(pass, pipeline)
@@ -209,7 +223,7 @@ final class DemoRenderer {
         encoder.setVertexBuffer(athlete.vertices, offset: 0, index: 0)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         encoder.setDepthStencilState(depth)
-        drawFigure(encoder, light: light)
+        drawFigure(encoder, athlete, light: light)
         for (group, matrices) in zip(equipment, pose.parts) {
             for (mesh, matrix) in zip(group, matrices) {
                 guard let mesh else { continue }

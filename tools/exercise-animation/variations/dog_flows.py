@@ -149,7 +149,7 @@ def walk(rig, t):
 
 add("downward dog to upward dog", upward, frames=111, az=63, el=15)
 add("downward dog to low lunge", lunge, frames=162, az=113, el=15, side=1)
-add("inchworm", walk, frames=183, az=115, el=13)
+add("inchworm", walk, frames=178, az=115, el=13)
 
 
 def crow(rig, t):

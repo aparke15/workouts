@@ -16,13 +16,13 @@ export interface PerSide {
   amount?: boolean;
 }
 
-/** One arm or leg at a time: reps or time are per side. */
+/** One arm or leg at a time: reps or time are per side. A plain "dumbbell row" is the one-arm row braced on a bench. */
 const UNILATERAL =
-  /\b(single|one)[- ]?(arm|leg|hand|side)(ed)?\b|\bunilateral\b|\blunges?\b|\bsplit squats?\b|\bstep[- ]?ups?\b|\bside[- ]?planks?\b|\bpistol\b|\bbulgarian\b|\bcossack\b|\bcopenhagen\b|\bconcentration curl|\bside[- ]lying\b/i;
+  /\b(single|one)[- ]?(arm|leg|hand|side)(ed)?\b|\bunilateral\b|\blunges?\b|\bsplit squats?\b|\bstep[- ]?ups?\b|\bside[- ]?planks?\b|\bpistol\b|\bbulgarian\b|\bcossack\b|\bcopenhagen\b|\bconcentration curl|\bside[- ]lying\b|^\s*dumbbell rows?\s*$/i;
 
 /** Done with one dumbbell or kettlebell, so its weight is the weight, not one of two. */
 const ONE_IMPLEMENT =
-  /\b(single|one)[- ]?(arm|hand)\b|\bgoblet\b|\bpullovers?\b|\bswings?\b|\bwindmills?\b|\bturkish\b|\bsingle (dumbbell|kettlebell)\b|\bconcentration curl|\bsingle[- ]leg (romanian )?deadlifts?\b|\bhalos?\b|\bsit-?ups?\b|\bcrunch(es)?\b|\bside bends?\b|\bsvend\b|\bhip thrusts?\b|\bjefferson\b|\bsumo squats?\b|\bside[- ]lying\b|\bpistol\b/i;
+  /\b(single|one)[- ]?(arm|hand)\b|\bgoblet\b|\bpullovers?\b|\bswings?\b|\bwindmills?\b|\bturkish\b|\bsingle (dumbbell|kettlebell)\b|\bconcentration curl|\bsingle[- ]leg (romanian )?deadlifts?\b|\bhalos?\b|\bsit-?ups?\b|\bcrunch(es)?\b|\bside bends?\b|\bsvend\b|\bhip thrusts?\b|\bjefferson\b|\bsumo squats?\b|\bside[- ]lying\b|\bpistol\b|^\s*dumbbell rows?\s*$/i;
 
 /** Two of them, one in each hand. */
 const PAIR = /\bdumbbells?\b|\bdbs?\b|\bdouble kettlebells?\b|\bkettlebells\b/i;

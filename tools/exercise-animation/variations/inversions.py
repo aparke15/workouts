@@ -115,7 +115,6 @@ def balance_hold(rig, t, *, grounded=False):
 
 
 add("pike push ups", pike, az=63, el=17)
-add("bodyweight overhead press", pike, steep=True, az=52, el=16)
 add("handstand hold", upside_down, hold=True, loop=False, az=112, el=9, frames=88)
 add("handstand push ups", upside_down, az=67, el=13, frames=81)
 add("planche", balance_hold, loop=False, az=69, el=14)

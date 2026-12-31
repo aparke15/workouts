@@ -246,10 +246,8 @@ for name, style in (("strict curl", "strict"), ("spider curl", "spider"),
 add("incline hammer curl", curl, style="incline", hammer=True, az=58, el=14)
 add("cross body hammer curl", curl, style="cross", hammer=True, frames=100, az=24, el=12)
 add("concentration curl", curl, style="concentration", one=True, side=1, az=29, el=16)
-add("one arm dumbbell preacher curl", curl, style="preacher", one=True, side=1, az=49, el=15)
 add("preacher hammer curl", curl, style="preacher", hammer=True, az=53, el=14)
 add("preacher curl", curl, style="preacher", tool="bar", az=42, el=18, variant="straight bar")
-add("barbell preacher curl", curl, style="preacher", tool="bar", az=50, el=20, frames=78)
 add("cheat curl", curl, style="cheat", tool="bar", az=55, el=12)
 add("drag curl", curl, style="drag", tool="bar", az=62, el=15)
 add("ez-bar curl", curl, tool="ez", az=38, el=16)
@@ -258,7 +256,6 @@ add("close-grip ez-bar curl", curl, tool="ez", narrow=True, az=34, el=15)
 add("ez bar spider curl", curl, style="spider", tool="ez", az=46, el=17)
 add("cable curl", curl, tool="cable", az=57, el=15, variant="straight bar")
 add("cable hammer curl", curl, tool="rope", hammer=True, az=52, el=15)
-add("double kettlebell bicep curl", curl, tool="bell", az=47, el=15)
 add("one arm kettlebell bicep curl", curl, tool="bell", one=True, side=1, az=55, el=16)
 add("kettlebell curl", curl, tool="horns", style="horns", az=43, el=15, variant="both hands on the horns")
 add("kettlebell hammer curl", curl, tool="bell", hammer=True, az=46, el=15)
@@ -267,15 +264,14 @@ add("kettlebell curl iso hold", curl, tool="bell", hold=True, loop=False, az=54,
 add("machine bicep curl", curl, tool="machine", style="preacher", az=45, el=18)
 add("machine preacher curl", curl, tool="machine", style="preacher", az=51, el=21, frames=78)
 add("machine triceps extension", curl, tool="machine", style="preacher", extend=True, az=69, el=19)
-for name, tool in (("barbell wrist curl", "bar"), ("bilateral dumbbell wrist curl", "dumbbell"),
-                   ("dumbbell wrist curl", "dumbbell"), ("dumbbell reverse wrist curl", "dumbbell"),
+for name, tool in (("barbell wrist curl", "bar"), ("dumbbell wrist curl", "dumbbell"),
+                   ("dumbbell reverse wrist curl", "dumbbell"),
                    ("ez-bar wrist curl", "ez"), ("kettlebell wrist curl", "bell"),
                    ("kettlebell reverse wrist curl", "bell"), ("cable wrist curl", "cable")):
     add(name, wrist, tool=tool, reverse="reverse" in name, side=1 if tool == "bell" else None,
-        az=66 if "bilateral" not in name else 52, el=20, frames=62)
+        az=66, el=20, frames=62)
 add("wrist roller", roller, az=53, el=17, frames=90)
 add("dumbbell tricep kickback", kickback, braced=True, side=1, az=111, el=18)
-add("tricep kick-back", kickback, side=1, az=111, el=13)
 add("one-arm kettlebell tricep kickback", kickback, tool="bell", braced=True, side=1, az=112, el=19)
 add("cable tricep kickback", kickback, tool="cable", side=1, az=112, el=16)
 
@@ -331,11 +327,8 @@ def extension(rig, t, *, tool="dumbbell", seat=False, lying=False, single=False)
     return f
 
 
-add("dumbbell tricep extension", extension, az=121, el=13, variant="standing")
-add("seated dumbbell tricep extension", extension, seat=True, az=122, el=12)
 add("single-arm dumbbell overhead tricep extension", extension, single=True, side=1, az=127, el=14)
 add("kettlebell overhead tricep extension", extension, tool="bell", az=126, el=13)
 add("barbell overhead extension", extension, tool="bar", az=133, el=13, variant="standing")
 add("ez-bar overhead tricep extension", extension, tool="ez", az=131, el=13)
 add("kettlebell skull crusher", extension, tool="bell", lying=True, az=63, el=23)
-add("ez-bar lying triceps extension", extension, tool="ez", lying=True, az=56, el=25)

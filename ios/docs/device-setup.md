@@ -20,3 +20,9 @@ Set performance budgets on #116 before beta. On the oldest supported and
 a current phone, compare median and worst times for ten cold launches,
 ten space switches with typical and year-long histories, and a 100-set
 offline workout as described in the [iPhone plan](../../docs/specs/iphone-plan.md).
+
+## App icon
+
+`WorkoutGuy/Assets.xcassets/AppIcon.appiconset/AppIcon.png` is the web icon
+([icon.svg](../../public/icon.svg)) at 1024 px, with square corners and no
+transparency because iOS rounds the corners itself. Update both together.

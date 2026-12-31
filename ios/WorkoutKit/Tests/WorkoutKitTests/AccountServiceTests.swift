@@ -158,6 +158,57 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(count, 2)
     }
 
+    /// A phone that trained signed out, then updated the app. The copy from the
+    /// update stays until sign-out, when the account already has the training.
+    func testAccountUpgradedPhoneKeepsItsTrainingThroughSignInAndSignOut() async throws {
+        let dir = try folder(), remote = server()
+        let url = dir.appending(path: "w.sqlite")
+        let copy = url.appendingPathExtension("v11.recovery")
+        let read: StaticString = """
+            SELECT kind || '/' || id || '/' || payload FROM records
+            WHERE kind IN ('programs', 'days', 'setLogs') ORDER BY kind, id
+            """
+        let before = try {
+            let old = try Database(url: url)
+            for (index, migrate) in Database.migrations.prefix(11).enumerated() {
+                try migrate(old, .local)
+                try old.execute("INSERT INTO migrations VALUES (?)", [.integer(Int64(index + 1))])
+            }
+            for (kind, id, row) in [("programs", "mine", block("mine")), ("days", "mine-day", day("mine-day", "mine")),
+                                    ("setLogs", "mine-log", ["id": "mine-log", "programId": "mine", "setPlanId": "elsewhere",
+                                        "exerciseId": "mine-row", "week": 1, "done": true, "actualWeight": 20,
+                                        "date": 10, "updatedAt": 10])] {
+                try old.execute("""
+                    INSERT INTO records(owner, record_set, space, kind, id, payload, updated_at)
+                    VALUES ('anonymous', 'space', 'local', ?, ?, ?, 10)
+                    """, [.text(kind), .text(id), .text(String(decoding: row.jsonData(), as: UTF8.self))])
+            }
+            return try old.rows(read, []) { $0.text(0) }
+        }()
+        let store = try WorkoutStore(url: url)
+        let upgraded = try await store.withWriter { try $0.rows(read, []) { $0.text(0) } }
+        XCTAssertEqual(upgraded, before)
+
+        let account = service(store, remote, folder: dir)
+        let start = await account.start(online: true)
+        XCTAssertEqual(start.localTraining, .moves)
+        let sent = try await account.sendCode(to: "a@example.invalid", captcha: nil)
+        let attempt = try XCTUnwrap(sent.attempt)
+        await fails(.invalidCode) { _ = try await account.verify(attempt.id, code: "111111", captcha: nil) }
+        _ = await account.cancelSignIn()
+        let cancelled = try await store.withWriter { try $0.rows(read, []) { $0.text(0) } }
+        XCTAssertEqual(cancelled, before)
+        let ready = try await signIn(account, "a@example.invalid")
+        XCTAssertEqual(ready.pending, 0)
+        XCTAssertEqual(try Database(url: copy, readOnly: true).rows(read, []) { $0.text(0) }, before)
+
+        _ = try await account.signOut(discardUnsent: false, online: true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path))
+        let again = try await signIn(account, "a@example.invalid")
+        let logged = try await liveLog(account, XCTUnwrap(again.trainingScope))
+        XCTAssertTrue(logged)
+    }
+
     /// A new account gets its own space. A client's programs never reach the trainer.
     func testAccountLocalProgramsOnlyEverEnterThePersonalSpace() async throws {
         for email in ["new@example.invalid", "client@example.invalid"] {
@@ -1355,7 +1406,9 @@ final class AccountServiceTests: XCTestCase {
         remote.dropConnection(afterSpacePulls: 1)
         let interrupted = try await account.request(.switchSpace("space-a"), from: placeholder, online: true)
         XCTAssertEqual(interrupted.phase, .ready)
-        XCTAssertEqual(interrupted.activity, .loading)
+        XCTAssertEqual(interrupted.activity, .offline, "say that the load stopped")
+        XCTAssertTrue(interrupted.spaceLocked)
+        XCTAssertNil(interrupted.ownerJournalScope)
         XCTAssertNil(interrupted.trainingScope, "arrivals stay hidden until the load settles")
         let hidden = try XCTUnwrap(interrupted.context?.scope)
         await fails(.loading) {

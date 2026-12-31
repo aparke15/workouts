@@ -390,6 +390,40 @@ final class AccountSyncTests: XCTestCase {
         app.terminate()
     }
 
+    func testStoppedFirstLoadSaysSoAndTryAgainOpensTraining() {
+        launch(["-syntheticLoadFails"])
+        signIn("a@example.invalid")
+        let stopped = app.descendants(matching: .any)["gate.loadingStopped"]
+        XCTAssertTrue(stopped.waitForExistence(timeout: 12))
+        XCTAssertFalse(app.descendants(matching: .any)["gate.loading"].exists)
+        never("Program A")
+        tap("gate.retry")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        XCTAssertFalse(stopped.exists)
+    }
+
+    func testStoppedFirstLoadCanSignOut() {
+        launch(["-syntheticLoadFails"])
+        signIn("a@example.invalid")
+        XCTAssertTrue(app.descendants(matching: .any)["gate.loadingStopped"].waitForExistence(timeout: 12))
+        tap("gate.signOut")
+        tap("account.confirmSignOut")
+        XCTAssertTrue(app.buttons["account.signIn"].waitForExistence(timeout: 12))
+        tap("tab.workout")
+        XCTAssertFalse(app.descendants(matching: .any)["account.gate"].exists)
+        never("Program A")
+    }
+
+    /// Nothing else syncs before the five-minute timer.
+    func testStoppedFirstLoadRetriesByItself() {
+        launch(["-syntheticLoadFailsOnce"])
+        signIn("a@example.invalid")
+        XCTAssertTrue(app.buttons["tab.workout"].waitForExistence(timeout: 45))
+        tap("tab.workout")
+        see("Program A")
+    }
+
     /// `launch` waits for the home title, which an open workout or alert hides.
     private func relaunch(_ flags: [String]) {
         app.launchArguments = ["-checkOfflineLaunch", "-syntheticAccount", "-AppleLanguages", "(en)",
