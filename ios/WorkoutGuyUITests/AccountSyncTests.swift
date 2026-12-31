@@ -44,21 +44,34 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertFalse(match.exists, label, line: line)
     }
 
-    /// Runs every accessibility check on what's on screen. The contrast check
-    /// also reports text that a scrolling area cuts off at its edge, so for
-    /// contrast only what's fully above `footer` and below the title counts.
-    private func audit(_ screen: String, above footer: XCUIElement? = nil, line: UInt = #line) throws {
-        let title = app.navigationBars.firstMatch
-        let top = title.exists ? title.frame.maxY : 0, bottom = footer?.frame.minY ?? app.frame.maxY
+    /// Runs every accessibility check on what's on screen. Contrast goes first:
+    /// the other checks change the text size, which can move a scrolled page.
+    /// It also fails text that's cut off where the page meets the title bar or
+    /// the footer, so on a page with a `footer` that text is left out.
+    private func audit(_ screen: String, footer: [XCUIElement] = [], line: UInt = #line) throws {
         let picture = XCTAttachment(screenshot: app.screenshot())
         picture.name = screen
         add(picture)
+        // On a scrolling page, the text that never moves.
+        var fixed = [String](), top = CGFloat.zero, bottom = app.frame.maxY
+        for element in footer {
+            fixed.append(element.label)
+            bottom = min(bottom, element.frame.minY - 16)
+        }
+        if !footer.isEmpty {
+            let bar = app.navigationBars["Review goals"]
+            fixed += ["Review goals", bar.buttons.firstMatch.label]
+            top = bar.frame.maxY
+        }
         var found = [String]()
-        try app.performAccessibilityAudit { issue in
-            let element = issue.element.flatMap { $0.exists ? $0 : nil }
-            if issue.auditType == .contrast, let frame = element?.frame, frame.minY < top || frame.maxY > bottom { return true }
-            found.append("\(issue.compactDescription): \(element?.label ?? issue.detailedDescription)")
-            return true
+        for checks in [XCUIAccessibilityAuditType.contrast, .all.subtracting(.contrast)] {
+            try app.performAccessibilityAudit(for: checks) { issue in
+                let element = issue.element.flatMap { $0.exists ? $0 : nil }
+                if checks == .contrast, let element, !fixed.contains(element.label),
+                   element.frame.minY < top || element.frame.maxY > bottom { return true }
+                found.append("\(issue.compactDescription): \(element?.label ?? issue.detailedDescription)")
+                return true
+            }
         }
         XCTAssertEqual(found, [], screen, line: line)
     }
@@ -163,7 +176,7 @@ final class AccountSyncTests: XCTestCase {
         tap("account.reviewGoals")
         let confirm = app.buttons["account.goals.confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 6))
-        try audit("choosing goals", above: app.staticTexts["0 of 1 chosen"])
+        try audit("choosing goals", footer: [app.staticTexts["0 of 1 chosen"], confirm])
         XCTAssertFalse(app.buttons["account.goals.keepBoth"].exists)
         XCTAssertFalse(confirm.isEnabled)
         for (side, weight) in [("local", "60 kg"), ("incoming", "80 kg")] {
@@ -256,22 +269,29 @@ final class AccountSyncTests: XCTestCase {
         openGoalReviewWithLargeText([])
         let confirm = app.buttons["account.goals.confirm"], count = app.staticTexts["0 of 1 chosen"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 6))
-        try audit("choosing goals", above: count)
+        try audit("choosing goals", footer: [count, confirm])
         for side in ["local", "incoming"] {
             XCTAssertGreaterThanOrEqual(goalRow(side, above: count).frame.height, 44 - 0.001)
         }
-        try audit("choosing goals, further down", above: count)
+        try audit("choosing goals, further down", footer: [count, confirm])
+    }
+
+    @discardableResult private func showKeepBoth(above check: XCUIElement) -> XCUIElement {
+        let copy = app.buttons["account.goals.keepBoth"]
+        for _ in 0..<6 where !copy.settlesOnScreen() || copy.frame.maxY > check.frame.minY { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(copy.isHittable)
+        XCTAssertLessThanOrEqual(copy.frame.maxY, check.frame.minY + 0.01)
+        return copy
     }
 
     func testKeepingBothCopiesWithLargeText() throws {
         openGoalReviewWithLargeText(["-changedCounting"])
         let check = app.buttons["account.goals.checkAgain"]
         XCTAssertTrue(check.waitForExistence(timeout: 6))
-        try audit("a review that choosing can't settle", above: check)
-        let copy = app.buttons["account.goals.keepBoth"]
-        for _ in 0..<6 where !copy.settlesOnScreen() || copy.frame.maxY > check.frame.minY { app.swipeUp(velocity: .slow) }
-        try audit("keeping both copies", above: check)
-        copy.tap()
+        try audit("a review that choosing can't settle", footer: [check])
+        showKeepBoth(above: check)
+        try audit("keeping both copies", footer: [check])
+        showKeepBoth(above: check).tap()
         XCTAssertTrue(app.staticTexts["account.goals.copyQuestion"].waitForExistence(timeout: 5))
         try audit("the question before copying")
     }
@@ -283,16 +303,11 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 6))
         let expected = name.label
         XCTAssertTrue(expected.contains(" (device copy "), expected)
-        let copy = app.buttons["account.goals.keepBoth"]
         let check = app.buttons["account.goals.checkAgain"]
-        for _ in 0..<4 where !copy.isHittable || copy.frame.maxY > check.frame.minY {
-            app.swipeUp(velocity: .slow)
-        }
-        XCTAssertTrue(copy.isHittable)
+        let copy = showKeepBoth(above: check)
         XCTAssertGreaterThanOrEqual(copy.frame.height, 44 - 0.01)
-        XCTAssertLessThanOrEqual(copy.frame.maxY, check.frame.minY + 0.01)
-        try audit("keeping both copies", above: check)
-        copy.tap()
+        try audit("keeping both copies", footer: [check])
+        showKeepBoth(above: check).tap()
         let question = app.staticTexts["account.goals.copyQuestion"]
         XCTAssertTrue(question.waitForExistence(timeout: 5))
         XCTAssertEqual(question.label, "Keep both copies and sync?")
