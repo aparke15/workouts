@@ -13,7 +13,7 @@ import { syncAccount } from '../../src/sync/account';
 import { serverSnapshot } from '../../src/sync/backup';
 import { pendingCount, syncSpace } from '../../src/sync/engine';
 import { refusedRecords } from '../../src/sync/replicator';
-import { spaceLifecycle, storedSpace } from '../../src/sync/spaceLifecycle';
+import { spaceLifecycle } from '../../src/sync/spaceLifecycle';
 import { TestServer } from '../../src/sync/testRemote';
 import { START_TIMEOUT_MS } from '../../src/sync/testServer';
 
@@ -33,7 +33,7 @@ beforeAll(async () => {
 }, START_TIMEOUT_MS);
 
 const snapshot = async (user: ID) =>
-  serverSnapshot(db, { spaces: await server.spaces(user).mySpaces(), shown: await storedSpace(db), remote: (s) => server.remote(user, s), account: server.accountRemote(user) });
+  serverSnapshot(db, { user, spaces: () => server.spaces(user).mySpaces(), remote: (s) => server.remote(user, s), account: server.accountRemote(user) });
 
 const write = (user: ID, space: ID, kind: Kind, row: BaseRecord) =>
   server.ownerWrite(space, { kind, id: row.id, data: row, updated_at: row.updatedAt });
