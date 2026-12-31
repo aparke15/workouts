@@ -58,6 +58,7 @@ struct Row: ~Copyable {
 /// Confined to the writer actor after startup. Only literal SQL reaches prepare.
 final class Database {
     let connectionID = UUID()
+    let url: URL
     private let handle: OpaquePointer
     #if DEBUG
     // XCTest installs SQLite commit/update hooks on the writer connection
@@ -68,6 +69,7 @@ final class Database {
     private var inTransaction = false
 
     init(url: URL, readOnly: Bool = false) throws {
+        self.url = url
         var connection: OpaquePointer?
         var flags = readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE
         #if os(iOS)

@@ -25,6 +25,9 @@ final class AccountModel {
     private(set) var snapshot = AccountSnapshot.initial
     /// A person-started step is running (sign-in, switch, sign-out).
     private(set) var working = false
+    /// Any queued step is running, such as a sync. Snapshots arrive only when
+    /// a step ends, so this is what shows that a retry is under way.
+    private(set) var stepping = false
     var problem: AccountProblem?
     /// The switcher sheet, presented once by the app root (AccountSpacesView).
     var choosingSpace = false
@@ -41,8 +44,11 @@ final class AccountModel {
     @ObservationIgnored private var queue: Task<Void, Never>?
     @ObservationIgnored private var editDebounce: Task<Void, Never>?
     @ObservationIgnored private var periodic: Task<Void, Never>?
+    @ObservationIgnored private var loadingRetry: Task<Void, Never>?
+    @ObservationIgnored private var active = false
     @ObservationIgnored private var monitor: NWPathMonitor?
     @ObservationIgnored private var captchaCount = 0
+    private(set) var verificationPage: SignInVerification?
     private(set) var configured = false
     @ObservationIgnored private var coach: CoachingCoordinator?
     #if DEBUG
@@ -53,6 +59,8 @@ final class AccountModel {
     /// Web runner.ts: every five minutes while open, two seconds after an edit.
     static let periodicInterval: Duration = .seconds(300)
     static let editDelay: Duration = .seconds(2)
+    /// A first load that stopped while online tries again this soon (web LOADING_RETRY_MS).
+    static let loadingRetryDelay: Duration = .seconds(15)
 
     // MARK: launch
 
@@ -100,12 +108,17 @@ final class AccountModel {
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             var options = SyntheticAccountServer.Options()
             options.captchaRequired = arguments.contains("-syntheticCaptcha")
+            if options.captchaRequired, arguments.contains("-syntheticVerificationPage") {
+                verificationPage = VerificationFixture.page
+            }
             options.google = !arguments.contains("-syntheticNoGoogle")
             if arguments.contains("-syntheticShortSession") { options.sessionLifetime = 8_000 }
             options.refuseSettings = arguments.contains("-syntheticRefuseSettings")
             let server = SyntheticAccountServer(options: options, file: directory.appending(path: "server.json"),
                                                 now: { TrainingModel.now })
             if arguments.contains("-syntheticServerOffline") { server.setOnline(false) }
+            if arguments.contains("-syntheticLoadFails") { server.refuseSpacePulls(.max) }
+            if arguments.contains("-syntheticLoadFailsOnce") { server.refuseSpacePulls(1) }
             if arguments.contains("-syntheticRevoke") { server.revokeSessions() }
             if arguments.contains("-syntheticPeerRename") {
                 server.peerRename(space: "space-a", program: "program-a", name: "Winter training", at: TrainingModel.now)
@@ -122,6 +135,9 @@ final class AccountModel {
               let live = try? AccountEnvironment.live(configuration, namespace: Self.installation(),
                                                       now: { TrainingModel.now })
         else { return .unconfigured }
+        if configuration.captchaRequired {
+            verificationPage = SignInVerification(info: Bundle.main.infoDictionary ?? [:])
+        }
         return live
     }
 
@@ -154,12 +170,27 @@ final class AccountModel {
         if reconnected { sync() }
     }
 
+    enum LoadingStop { case offline, server }
+
+    /// Why the first load isn't running, or nil while it is or is about to.
+    var loadingStopped: LoadingStop? {
+        guard snapshot.phase == .ready, snapshot.spaceLocked, !stepping else { return nil }
+        if !online { return .offline }
+        switch snapshot.activity {
+        case .offline: return .offline
+        case .failed: return .server
+        case .idle, .syncing: return nil
+        }
+    }
+
     // MARK: triggers
 
     /// Foreground and launch (web: start, focus, online).
     func activate(_ active: Bool) {
+        self.active = active
         periodic?.cancel()
         periodic = nil
+        loadingRetry?.cancel()
         guard active, service != nil, configured else { return }
         sync()
         periodic = Task { [weak self] in
@@ -172,7 +203,29 @@ final class AccountModel {
     }
 
     func sync() {
+        loadingRetry?.cancel()
         run { service, online in await service.sync(online: online) }
+    }
+
+    /// The person asked again from the closed screen.
+    func tryAgain() {
+        #if DEBUG
+        // -syntheticLoadFails lasts until someone taps Try again.
+        synthetic?.refuseSpacePulls(0)
+        #endif
+        sync()
+    }
+
+    /// The space can't be used until its first load finishes, so don't leave
+    /// a stopped one to the periodic sync. Reconnecting syncs by itself.
+    private func scheduleLoadingRetry() {
+        loadingRetry?.cancel()
+        guard active, online, snapshot.phase == .ready, snapshot.spaceLocked else { return }
+        loadingRetry = Task { [weak self] in
+            try? await Task.sleep(for: Self.loadingRetryDelay)
+            guard !Task.isCancelled else { return }
+            self?.sync()
+        }
     }
 
     /// Save the choices for restored goals and finish the first sync.
@@ -213,10 +266,9 @@ final class AccountModel {
 
     // MARK: sign-in (web Welcome)
 
-    /// Live CAPTCHA has no native widget yet, so a build that requires it
-    /// fails closed. Synthetic builds mint a fresh token for every step.
+    /// A missing verification page must never silently turn off CAPTCHA.
     var captchaAvailable: Bool {
-        guard snapshot.captchaRequired else { return true }
+        guard snapshot.captchaRequired, verificationPage == nil else { return true }
         #if DEBUG
         return synthetic != nil
         #else
@@ -224,8 +276,9 @@ final class AccountModel {
         #endif
     }
 
-    private func captcha() -> String? {
+    private func captcha(_ response: String?) -> String? {
         guard snapshot.captchaRequired else { return nil }
+        if verificationPage != nil { return response }
         #if DEBUG
         if synthetic != nil {
             captchaCount += 1
@@ -240,18 +293,18 @@ final class AccountModel {
         run { service, _ in await service.reviewSignIn() }
     }
 
-    func sendCode(to address: String) {
+    func sendCode(to address: String, verification: String? = nil) {
         let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard captchaAvailable else { return report(AccountError.captchaRequired) }
-        let token = captcha()
+        let token = captcha(verification)
+        guard !snapshot.captchaRequired || token != nil else { return report(AccountError.captchaRequired) }
         email = trimmed
         run(user: true) { service, _ in try await service.sendCode(to: trimmed, captcha: token) }
     }
 
-    func verify(_ code: String) {
+    func verify(_ code: String, verification: String? = nil) {
         guard let attempt = snapshot.attempt, attempt.kind == .email else { return report(AccountError.staleAttempt) }
-        guard captchaAvailable else { return report(AccountError.captchaRequired) }
-        let token = captcha()
+        let token = captcha(verification)
+        guard !snapshot.captchaRequired || token != nil else { return report(AccountError.captchaRequired) }
         let digits = code.filter(\.isNumber)
         run(user: true) { service, _ in try await service.verify(attempt.id, code: digits, captcha: token) }
         // First load and onboarding follow at once, as on web.
@@ -415,6 +468,7 @@ final class AccountModel {
             await previous?.value
             guard let self, let service = self.service else { return }
             if user { self.working = true }
+            self.stepping = true
             do {
                 let next = try await operation(service, self.online)
                 await self.apply(next)
@@ -424,6 +478,7 @@ final class AccountModel {
                 if let finished { finished(error) } else { self.report(error, signingOut: signingOut) }
             }
             if user { self.working = false }
+            self.stepping = false
         }
     }
 
@@ -437,6 +492,7 @@ final class AccountModel {
                                           message: "You no longer have access to “\(lost.title)”. Its workouts were removed from this iPhone.")
         }
         snapshot = next
+        scheduleLoadingRetry()
         await settleTraining(reload: synced)
     }
 

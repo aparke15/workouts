@@ -57,6 +57,8 @@ public final class SyntheticAccountServer: Sendable {
         var seeded: [String] = []
         var challenge: String?
         var spacePullsBeforeDrop: Int?
+        /// How many space pulls still fail with a server error.
+        var spacePullsToRefuse: Int?
         /// Optional so files written before it existed still load.
         var expireRecords: Bool?
         var places: [String: Place]?
@@ -112,6 +114,9 @@ public final class SyntheticAccountServer: Sendable {
     public func dropConnection(afterSpacePulls count: Int) {
         mutate { $0.spacePullsBeforeDrop = max(0, count) }
     }
+
+    /// Answer this many space pulls with a server error while staying online.
+    public func refuseSpacePulls(_ count: Int) { mutate { $0.spacePullsToRefuse = count } }
 
     /// The provider revokes every session. The next request is refused.
     public func revokeSessions() {
@@ -412,6 +417,10 @@ extension SyntheticAccountServer: SessionTransport {
                 }
                 guard case .integer(let after) = call["after"], case .integer(let limit) = call["limit"],
                       let kinds = call["kinds"].elements?.compactMap(\.text) else { throw SessionError.unavailable }
+                if set == .space, let left = current.spacePullsToRefuse, left > 0 {
+                    current.spacePullsToRefuse = left - 1
+                    throw SessionError.unavailable
+                }
                 if set == .space, let remaining = current.spacePullsBeforeDrop {
                     if remaining == 0 {
                         current.spacePullsBeforeDrop = nil

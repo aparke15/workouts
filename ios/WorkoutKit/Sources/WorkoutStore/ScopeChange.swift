@@ -294,5 +294,8 @@ extension WorkoutStore {
             "DELETE FROM cursors WHERE owner <> 'anonymous'",
             "DELETE FROM records WHERE owner <> 'anonymous'",
         ] { try database.execute(sql) }
+        // An interrupted unlink leaves cleanup pending. Retrying is safe
+        // even when an earlier attempt removed some files before rollback.
+        try database.discardAccountRecoveryCopies()
     }
 }
