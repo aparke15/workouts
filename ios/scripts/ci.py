@@ -11,7 +11,10 @@ import verify
 # One GitHub image per iOS version. The Xcode 27 image has no iOS 26, and an iOS 26 downloaded onto it
 # shuts down partway through a run (https://github.com/actions/runner-images/issues/15374).
 MACHINES = {"27": {"runner": "xcode-27", "xcode": "/Applications/Xcode_27.3.app"},
-            "26": {"runner": "macos-26", "xcode": "/Applications/Xcode_26.6.app"}}
+            "26": {"runner": "macos-26", "xcode": "/Applications/Xcode_26.6.app"},
+            "18": {"runner": "macos-15", "xcode": "/Applications/Xcode_26.3.app"}}
+# The oldest iOS the app supports only gets a selection. The others get every test.
+OLDEST, SELECTION = "18", Path(__file__).with_name("ios18-tests.txt")
 # GitHub runs at most five Macs at once for the whole account. The parts of all full runs share three of them (the
 # concurrency groups of the part jobs), so a few tests don't have to wait until a full run is over.
 PARTS = 3
@@ -21,21 +24,25 @@ NO_MESSAGE = "The message is in the log of the job that ran it."
 
 
 def plan(tests, ios):
-    """The jobs of one run. A focused run builds and tests on one machine for each iOS version.
+    """The jobs of one run. A few tests are built and run on one machine for each iOS version.
     `reports` has the report that each job writes, with the name of that job in ios-tests.yml."""
     args, only = verify.parse(shlex.split(tests))
     if args.build or args.products or args.part or args.report or args.passes > 1:
         sys.exit("Only --filter and -only-testing: work here")
-    legs = [{"ios": version, **MACHINES[version]} for version in (MACHINES if ios == "both" else [ios])]
-    if args.filter or only:
+    versions, everything = ["27", "26"] if ios == "both" else [ios], not (args.filter or only)
+    if everything:
+        few = {OLDEST: SELECTION.read_text(encoding="utf-8")} if ios in ("both", OLDEST) else {}
+    else:
         # Swift tests run on the Mac itself, so without a simulator test one job is enough.
-        focused = [{**leg, "name": f"focused-ios{leg['ios']}"} for leg in (legs if only else legs[:1])]
-        return {"focused": focused, "swift": [], "builds": [], "parts": [],
-                "reports": {job["name"]: f"focused, iOS {job['ios']}" for job in focused}}
+        few = dict.fromkeys(versions if only else versions[:1], tests)
+    focused = [{"ios": version, **MACHINES[version], "name": f"focused-ios{version}", "tests": chosen}
+               for version, chosen in few.items()]
+    legs = [{"ios": version, **MACHINES[version]} for version in versions if everything and version != OLDEST]
     parts = [{**leg, "mac": part, "part": f"{part}/{PARTS}", "name": f"ios{leg['ios']}-{part}of{PARTS}"}
              for leg in legs for part in range(1, PARTS + 1)]
-    return {"focused": [], "swift": legs[:1], "builds": legs, "parts": parts,
-            "reports": {"swift": f"swift, Xcode {legs[0]['ios']}",
+    return {"focused": focused, "swift": legs[:1], "builds": legs, "parts": parts,
+            "reports": {**{job["name"]: f"focused, iOS {job['ios']}" for job in focused},
+                        **{"swift": f"swift, Xcode {leg['ios']}" for leg in legs[:1]},
                         **{part["name"]: f"iOS {part['ios']}, part {part['part']}" for part in parts}}}
 
 

@@ -73,7 +73,7 @@ class VerificationTests(unittest.TestCase):
     def simulators(self, *names, **settings):
         found = {f"com.apple.CoreSimulator.SimRuntime.iOS-{name}":
                  [{"udid": f"{name}-{phone}", "name": phone, "deviceTypeIdentifier": phone}
-                  for phone in ("iPhone 17", "iPhone Air")] for name in names}
+                  for phone in ("iPhone 16", "iPhone 17", "iPhone Air")] for name in names}
         with patch.object(verify, "output", return_value=json.dumps({"devices": found})), patch.dict(
                 verify.os.environ, settings), patch("builtins.print"):
             return verify.template()[0]
@@ -81,6 +81,7 @@ class VerificationTests(unittest.TestCase):
     def test_the_simulator_is_the_pinned_one_or_the_newest_of_a_version(self):
         self.assertEqual(self.simulators("26-2", "26-3-1", "27-0"), "26-3-1-iPhone 17")
         self.assertEqual(self.simulators("26-2", "26-10", "26-9", "27-0", SIMULATOR_IOS="26"), "26-10-iPhone 17")
+        self.assertEqual(self.simulators("18-5", "18-6", "26-3", SIMULATOR_IOS="18"), "18-6-iPhone 16")
         self.assertEqual(self.simulators("26-3", SIMULATOR_UDID="26-3-iPhone Air"), "26-3-iPhone Air")
         with self.assertRaisesRegex(SystemExit, "SIMULATOR_UDID"):
             self.simulators("26-3", SIMULATOR_IOS="27")

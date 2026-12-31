@@ -23,9 +23,31 @@ class PlanTests(unittest.TestCase):
         jobs = ci.plan("", "both")
         self.assertEqual([leg["ios"] for leg in jobs["builds"]], ["27", "26"])
         self.assertEqual(len(jobs["parts"]), 2 * ci.PARTS)
-        self.assertEqual(jobs["focused"], [])
-        self.assertEqual(list(jobs["reports"]), ["swift", *(part["name"] for part in jobs["parts"])])
-        self.assertEqual({leg["ios"] for leg in ci.plan("", "26")["parts"]}, {"26"})
+        self.assertEqual(list(jobs["reports"]), ["focused-ios18", "swift", *(part["name"] for part in jobs["parts"])])
+        one = ci.plan("", "26")
+        self.assertEqual(({leg["ios"] for leg in one["parts"]}, one["focused"]), ({"26"}, []))
+
+    def test_the_oldest_ios_gets_its_selection_unless_others_are_asked_for(self):
+        for ios in ("both", "18"):
+            with self.subTest(ios):
+                [leg] = ci.plan("", ios)["focused"]
+                self.assertEqual((leg["ios"], leg["runner"]), ("18", "macos-15"))
+                self.assertIn("-only-testing:WorkoutGuyUITests/HomeTests", leg["tests"].split())
+        self.assertEqual([ci.plan("", "18")[jobs] for jobs in ("swift", "builds", "parts")], [[], [], []])
+        [leg] = ci.plan("-only-testing:WorkoutGuyUITests/GuideTests", "18")["focused"]
+        self.assertEqual(leg["tests"], "-only-testing:WorkoutGuyUITests/GuideTests")
+
+    def test_the_selection_for_the_oldest_ios_names_tests_that_exist(self):
+        """Otherwise a renamed test would stop the run of a release."""
+        folder = Path(__file__).parents[1] / "WorkoutGuyUITests"
+        source = "".join(path.read_text(encoding="utf-8") for path in sorted(folder.glob("*.swift")))
+        _, only = ci.verify.parse(ci.shlex.split(ci.SELECTION.read_text(encoding="utf-8")))
+        for name in (name for name in only if "/" in name):
+            _, suite, *test = name.split("/")
+            with self.subTest(name):
+                parts = re.findall(rf"^(?:final class|extension) {suite}\b.+?^}}", source, re.MULTILINE | re.DOTALL)
+                self.assertTrue(parts)
+                self.assertTrue(not test or f"func {test[0]}()" in "".join(parts))
 
     def test_full_runs_leave_two_macs_to_a_few_tests(self):
         self.assertEqual([part["mac"] for part in ci.plan("", "both")["parts"]], [1, 2, 3] * 2)
@@ -87,6 +109,17 @@ class ReportTests(unittest.TestCase):
         self.assertTrue(passed, text)
         self.assertIn("| iOS 27.2 | 8 | 0 | 0 | 8 min |", text)
         self.assertEqual(errors, [])
+
+    def test_the_selection_for_the_oldest_ios_has_a_row_of_its_own(self):
+        files = self.reports()
+        files["focused-ios18"] = {"runtime": "iOS-18-6", "expected": [UNIT, UI[0]], "cases": [case(UNIT), case(UI[0])]}
+        text, passed, _ = self.report(files)
+        self.assertTrue(passed, text)
+        self.assertIn("| iOS 18.6 | 2 | 0 | 0 | 2 min |", text)
+        files["focused-ios18"]["cases"].pop()
+        text, passed, _ = self.report(files)
+        self.assertFalse(passed)
+        self.assertIn(f"### iOS 18.6: did not run\n\n- `{UI[0]}`", text)
 
     def test_a_test_that_no_part_ran_fails_the_run(self):
         files = self.reports()
