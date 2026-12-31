@@ -4317,8 +4317,8 @@
     }
   ],
   "source": {
-    "commit": "cfb5cadb7eec44b51afa9035a2b24ea2524f460c",
-    "tree": "960af857c56d745de5d071302afd08d85f315582"
+    "commit": "0bae5d200430aedc8516fe9faf6178d053809e37",
+    "tree": "fa3b88a30140315f4e533b7d8dfd8e31170e3026"
   },
   "title": "B1: a liftlog-backup v1 file from this phone alone, with deletion markers and account rows, no sync bookkeeping; read back, summarized, nudge and storage line",
   "zone": "America/Denver"

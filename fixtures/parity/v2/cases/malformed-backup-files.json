@@ -782,8 +782,8 @@
   },
   "setup": [],
   "source": {
-    "commit": "cfb5cadb7eec44b51afa9035a2b24ea2524f460c",
-    "tree": "960af857c56d745de5d071302afd08d85f315582"
+    "commit": "0bae5d200430aedc8516fe9faf6178d053809e37",
+    "tree": "fa3b88a30140315f4e533b7d8dfd8e31170e3026"
   },
   "title": "B2: backup files refused outright (wrong format or version, damaged) and rows left out with counts (unknown kind, invalid, too large, dated ahead)",
   "zone": "UTC"
