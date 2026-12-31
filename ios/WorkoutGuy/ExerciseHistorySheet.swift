@@ -60,6 +60,7 @@ struct ExerciseHistorySheet: View {
             }
         }
         .tint(theme.ink)
+        .exerciseGuides()
         // Attach to the sheet itself. Clearing the last set can remove its row and the entire history.
         .sheet(item: $editing, onDismiss: {
             // Return to the filtered Progress list so the user can reach the Undo action.
