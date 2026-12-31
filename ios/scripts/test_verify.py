@@ -135,7 +135,7 @@ class VerificationTests(unittest.TestCase):
     def test_a_stuck_simctl_ends_the_run(self):
         steps, log = self.use_a_simulator("bootstatus A", "delete A", "create B")
         self.assertEqual(steps, ["create A", "bootstatus A", "delete A", "create B",
-                                 "simctl create didn't answer in 3 minutes. Restart CoreSimulatorService"])
+                                 "simctl create didn't answer in 5 minutes. Restart CoreSimulatorService"])
         self.assertIn("Simulator A is still there", log)
 
     def test_a_stuck_delete_keeps_the_result_of_the_tests(self):

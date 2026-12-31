@@ -52,8 +52,8 @@ PURE_METHODS.update({
 })
 
 
-# Seconds. Of 26 first boots on GitHub's small Macs the slowest took 121, and the slowest other simctl command 49.
-BOOT_LIMIT, SIMCTL_LIMIT = 600, 180
+# Seconds. On GitHub's small Macs the slowest of 28 first boots took 121, and the slowest other simctl command 72.
+BOOT_LIMIT, SIMCTL_LIMIT = 600, 300
 
 
 def run(label, *cmd, check=True, timeout=None):
