@@ -6,8 +6,9 @@ import WorkoutStore
 /// mark on the trained ones (web WeekStrip), and Log weight (web
 /// QuickLogWeight). One row keeps the next workout high on the screen.
 ///
-/// Accessibility text sizes drop the letters and dates, as the tab bar drops
-/// its titles. What's left keeps its height, and a long press shows it large.
+/// From xxLarge text on, the letters and dates go, as the tab bar's titles do
+/// later: at that size they would push Start workout off a small phone. What's
+/// left keeps its height, and a long press shows it large.
 struct WorkoutWeek: View {
     @Environment(TrainingModel.self) private var model
     @Environment(\.workoutTheme) private var theme
@@ -17,6 +18,8 @@ struct WorkoutWeek: View {
     let logWeight: () -> Void
     /// Nil until read, and after a failed read: then the days show no marks.
     @State private var trained: (workouts: [Int], mark: CalendarMark?)?
+
+    private var compact: Bool { size >= .xxLarge }
 
     private struct Load: Equatable {
         let revision: Int
@@ -53,9 +56,8 @@ struct WorkoutWeek: View {
         let summary = total.map { "\($0) \($0 == 1 ? "workout" : "workouts")" }
         let names = dates.calendar.standaloneWeekdaySymbols.enumerated()
             .filter { (trained?.workouts[$0.offset] ?? 0) > 0 }.map(\.element)
-        let compact = size.isAccessibilitySize
         return Button(action: openCalendar) {
-            HStack(spacing: 4) {
+            HStack(spacing: 0) {
                 ForEach(Array(days.enumerated()), id: \.offset) { index, day in
                     let date = Date(timeIntervalSince1970: Double(day) / 1000)
                     let current = dates.dayKey(day) == today
@@ -73,6 +75,7 @@ struct WorkoutWeek: View {
                                     .font(.caption2).foregroundStyle(theme.dim)
                                 Text(String(dates.calendar.component(.day, from: date)))
                                     .font(.footnote.weight(.semibold)).monospacedDigit()
+                                    .lineLimit(1).fixedSize()
                                     .foregroundStyle(current ? theme.onInk : theme.ink)
                                     .padding(4).frame(minWidth: 26)
                                     .background(current ? theme.ink : .clear, in: Capsule())
@@ -106,7 +109,7 @@ struct WorkoutWeek: View {
         Button(action: logWeight) {
             VStack(spacing: 4) {
                 Image(systemName: "scalemass").font(.system(size: 18, weight: .semibold))
-                if !size.isAccessibilitySize {
+                if !compact {
                     Text("+ weight").font(.caption2.bold()).fixedSize()
                 }
             }

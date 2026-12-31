@@ -504,6 +504,27 @@ extension ProgramLineupTests {
 }
 
 extension ProgramLineupTests {
+    func testFinishedProgramOffersTheNextOneFromTheWorkoutTab() {
+        launch()
+        create("Block", first: true)
+        XCTAssertFalse(app.buttons["workout.startNext"].exists)
+        select("Current strength program, Block")
+        tap("End program")
+        tap("Confirm end")
+        see("Done. Nice work.")
+        see("Block")
+        tap("workout.results")
+        see("0 of 0 sets done")
+        tap("Cancel")
+        tap("workout.startNext")
+        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["Program name"].value as? String, "Block (next)")
+        tap("Next: edit program")
+        tap("Create program")
+        see("Week 1 of 6")
+        XCTAssertFalse(app.buttons["workout.startNext"].exists)
+    }
+
     func testProgramRecoveryUntrainedImmediateDeleteAndUndo() {
         launch()
         create("Spare", first: true)
