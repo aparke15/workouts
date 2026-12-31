@@ -1,0 +1,66 @@
+What App Review expects for privacy and support (guidelines 1.5 and 5.1.1), plus the release settings that need no developer account.
+
+**Merging puts the new policy and support page in production.**
+
+## What changed
+
+- **Policy**: rewritten for the web app and the iPhone app, made by Integrated Software, LLC.
+- **Support page**: new `/support.html` with contact, export and account deletion steps. The web sign-in page and account tab link to it.
+- **Contact**: support@integratedsoftware.dev is written in the pages. `VITE_CONTACT_EMAIL` is gone, so the old value in the hosting settings no longer does anything.
+- **iPhone links**: policy, support, email and version in a new card on the Account tab (`SupportView.swift`). Policy and support are also on the sign-in sheet and the account gate. Offline, or with no mail app, the app shows the address and offers to copy it.
+- **Privacy manifest**: `PrivacyInfo.xcprivacy`.
+- **Version**: 1.0.0 (1), set only in `ios/Version.xcconfig`. To raise the build number, edit that file (`ios/docs/privacy-and-release.md`).
+- **Export compliance**: `ITSAppUsesNonExemptEncryption` is `NO`. The app uses only Apple's HTTPS, Keychain, file protection and SHA-256.
+
+The signing team, bundle ID, entitlements and `LiveSync.isEnabled` are unchanged.
+
+## Data, policy and manifest
+
+For the App Privacy answers. Every row is linked to the user, used for App Functionality only, and not used for tracking. It describes version 1 with accounts and sync on.
+
+| Data | Where the policy says it | Manifest type (`NSPrivacyCollectedDataType…`) | App Store Connect |
+| --- | --- | --- | --- |
+| Email address | What we store: your account | `EmailAddress` | Contact Info, Email Address |
+| Name from Google; the name a trainer gives a client's space | What we store: Google; trainer and client links | `Name` | Contact Info, Name |
+| Account ID, Google account ID | What we store: your account; Google | `UserID` | Identifiers, User ID |
+| Body weight, body fat, weekly check-ins | What we store: body weight; check-ins | `Health` | Health & Fitness, Health |
+| Programs, exercises, goals, workouts, logged sets and times | What we store: your training | `Fitness` | Health & Fitness, Fitness |
+| Workout notes, trainer replies, check-in text | What we store: your training; check-ins | `OtherUserContent` | User Content, Other User Content |
+| Account type, settings, saved timers, trainer links, invite codes, sharing choices, Google picture link, IP address and device details in provider logs | What we store: account, settings, links, technical data | `OtherDataTypes` | Other Data |
+
+Not declared, and why:
+
+- **Suggested library exercises**: only the web app can send them.
+- **Support emails**: written and sent in the person's own mail app.
+- **YouTube demo search**: opens in the browser. The app doesn't record it.
+- **Photos**: only a link to the Google picture is stored, never an image.
+- **Install ID, rest alerts, saved files**: we never receive them.
+
+| Required reason API | Where | Reason |
+| --- | --- | --- |
+| UserDefaults | `AccountModel.installation()` | CA92.1 |
+| System boot time | `ExerciseDemoPlayer` | 35F9.1 |
+| File metadata, `stat()` | `SyncGate.shared` | C617.1 |
+
+I checked these against Apple's current list and the symbols in the Release binary, and found no others. `fileSizeKey`, used on a picked backup file, isn't on Apple's list.
+
+## For the other threads
+
+- **Account deletion**: the policy and support page say "Account tab, delete account" for both apps. That is true on the web today. The iPhone needs it before release.
+- **Leaving a trainer**: the policy says to use the web app, because the iPhone can't do it while signed in. Update that line if this changes.
+- **Sign in with Apple**: add its data under "What we store", "Signing in" and "Service providers".
+- **Backups while signed in**: then remove the "If an export isn't available" sentence in `support.html`.
+
+## Tests
+
+- Release build for a device: the manifest, 1.0.0 (1) and the encryption key are in the built app.
+- `SupportLinkTests` (3 new iPhone journeys): passed, outside the queue in a scratch copy of the same iPhone source.
+- `e2e/google.spec.ts`: 7 of 7 passed. It covers the links signed out and signed in.
+- In the simulator without test hooks: the policy link opened the live page in Safari, and the email link was refused because there is no mail app.
+- The full `ios/scripts/verify.sh` is queued on Gaius. Result to follow.
+
+## Screenshots
+
+[Evidence branch](https://github.com/aparke15/workouts/tree/ios/privacy-support-evidence): account card, no mail app, offline, sign-in, first sign-in, large text and the web pages.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
