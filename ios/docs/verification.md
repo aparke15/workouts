@@ -27,8 +27,10 @@ failure also uploads its result bundle, with screenshots, for two weeks:
 `gh run download RUN_ID -p 'xcresult-*'`.
 
 The account gets five Macs at once, shared by all runs of all branches.
+Full runs take turns on four of them, so a few tests rarely have to wait.
 Run a few tests while working, everything on one iOS version before a
-merge, and leave both versions to the release branch.
+merge, and leave both versions to the release branch. Web test runs count
+too: GitHub starts at most 20 jobs at once, and a pull request uses 18.
 
 A focused run builds and tests on one Mac for each iOS version. A full run
 has these jobs:
@@ -38,7 +40,7 @@ has these jobs:
 | `plan` | Checks the inputs and [the scripts](../scripts/test_ci.py), then picks the jobs ([ci.py](../scripts/ci.py)) |
 | `swift` | All Swift tests on the Mac itself |
 | `build` | One build for each iOS version, which every part of that version tests |
-| `iOS 27, part 1/5` … | A fifth of the UI tests on a fresh simulator. The first part also has the unit tests |
+| `iOS 27, part 1/4` … | A quarter of the UI tests on a fresh simulator. The first part also has the unit tests |
 | `report` | Joins the results, lists the failures and is red unless everything passed |
 
 `report` replaces the checks at the end of `verify.sh`. It fails if a test
@@ -55,6 +57,16 @@ GitHub's Xcode 27 machines have no iOS 26, and an iOS 26 downloaded onto
 them [shuts down partway through a run](https://github.com/actions/runner-images/issues/15374).
 So the app also has to build with Xcode 26. When GitHub drops an Xcode from an
 image, the jobs stop at the first `xcodebuild`. Change its path in `ci.py`.
+
+These machines have 3 cores and 7 GB of memory, so the workflow uses some
+settings of `verify.sh` that Gaius doesn't need:
+
+| Setting | Effect |
+| --- | --- |
+| `SIMULATOR_SLIM=1` | Starts the simulator without the iOS services the app doesn't use, such as widgets, Siri and iCloud. A normal one overloads the machine for ten minutes or longer. [slim.py](../scripts/slim.py) has the list. Shorten it when the app starts to use one of them |
+| `SIMULATOR_WORKERS=1` | One simulator at a time, not up to three |
+| `SIMULATOR_IOS=27` | The newest iPhone 17 of that iOS version, not the one Gaius has |
+| `--build`, `--products`, `--part`, `--report` | Build once, test one part of the suite on each machine, and write what ran for `report` |
 
 ## Verify from the repository root
 
@@ -121,8 +133,8 @@ unchanged. Run native verification if either input changes.
 
 ### Comparing the two simulator runtimes
 
-The [GitHub workflow](../../.github/workflows/test.yml) runs on Linux.
-It exercises the web app and shared fixtures. Record the native result
+The [workflow for pull requests](../../.github/workflows/test.yml) runs on
+Linux. It exercises the web app and shared fixtures. Record the native result
 against the proposed merge tree separately. For the iOS 26 and 27
 regression check in [#216](https://github.com/aparke15/workouts/issues/216),
 use the same checkout and Xcode for both runs.

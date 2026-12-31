@@ -91,7 +91,7 @@ jobs:
 
   # Everything: the Swift tests, one build per iOS version, then the simulator tests in parts.
   swift:
-    name: swift
+    name: swift, Xcode ${{ matrix.ios }}
     needs: plan
     if: needs.plan.outputs.swift != '[]'
     strategy:
