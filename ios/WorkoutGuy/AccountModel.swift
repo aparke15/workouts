@@ -686,11 +686,12 @@ final class AccountModel {
         switch error {
         case .invalidEmail?: "Enter a valid email address."
         case .invalidCode?: "That code didn’t work. Check the latest email and try again."
-        case .captchaRequired?: "Verification isn’t available. Try again later."
+        case .captchaRequired?: "The verification didn’t go through. Try again."
         case .staleAttempt?, .expired?: "That sign-in expired. Start again."
         case .cancelled?: "Google sign-in was cancelled."
         case .offline?: "Your workouts stay on this iPhone. Try again when you’re connected."
         case .refused?: "Too many attempts. Wait a little and try again."
+        case .blocked?: AccountError.blockedMessage
         case .signInAgain?: "Sign in again to keep syncing. Unsent changes stay on this iPhone."
         case .otherAccount?: "This iPhone holds data for another account. Sign in with that account, or close this and choose Remove account data."
         case .activeWorkout?: "Finish or discard the workout in progress first."

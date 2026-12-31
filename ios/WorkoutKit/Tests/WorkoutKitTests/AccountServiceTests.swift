@@ -674,6 +674,11 @@ final class AccountServiceTests: XCTestCase {
         await fails(.staleAttempt) { _ = try await account.finishGoogle(cancelled.attempt, callback: remote.googleCallback(approve: true)) }
         let closed = try await account.beginGoogle()
         await fails(.cancelled) { _ = try await account.finishGoogle(closed.attempt, callback: nil) }
+        let blocked = try await account.beginGoogle()
+        await fails(.blocked) {
+            _ = try await account.finishGoogle(blocked.attempt, callback: URL(
+                string: "\(SyntheticAccountServer.callbackScheme)://auth-callback?error=access_denied&error_code=user_banned"))
+        }
         let foreign = try await account.beginGoogle()
         await fails(.unavailable) {
             _ = try await account.finishGoogle(foreign.attempt, callback: URL(string: "https://example.invalid/auth-callback?code=abcdefgh"))
@@ -1536,6 +1541,11 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(parse("WORKOUTGUY-TEST://auth-callback?code=abcdefgh"), .code("abcdefgh"))
         XCTAssertEqual(parse("workoutguy-test://auth-callback?error=access_denied&error_description=x"), .cancelled)
         XCTAssertEqual(parse("workoutguy-test://auth-callback?error=server_error"), .failed)
+        // As Auth sends them: the error is in the query and again in the fragment.
+        let refused = "error=access_denied&error_code=user_banned&error_description=User+is+banned"
+        XCTAssertEqual(parse("workoutguy-test://auth-callback?\(refused)#\(refused)&sb="), .blocked)
+        XCTAssertEqual(parse("workoutguy-test://auth-callback?error=access_denied#error=access_denied&sb="), .cancelled)
+        XCTAssertEqual(parse("workoutguy-test://auth-callback?code=abcdefgh#access_token=leak"), .failed)
         XCTAssertEqual(parse("workoutguy-test://auth-callback?code=abcdefgh&code=ijklmnop"), .failed)
         XCTAssertEqual(parse("workoutguy-test://auth-callback?code=short"), .failed)
         XCTAssertEqual(parse("workoutguy-test://auth-callback?code=abc%20defgh"), .failed)
