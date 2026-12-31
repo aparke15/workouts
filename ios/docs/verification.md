@@ -5,18 +5,21 @@
 ## Verify on GitHub
 
 [ios-tests.yml](../../.github/workflows/ios-tests.yml) runs this suite on
-GitHub's Macs, on iOS 26 and iOS 27. Pushing a `release/ios-*` branch
-starts it. For any other branch, push it and start the run by hand. The
-branch needs the workflow file, so merge `main` into an older one first.
+GitHub's Macs, on iOS 26 and iOS 27, and a selection of it on iOS 18, the
+oldest version the app supports. Pushing a `release/ios-*` branch starts
+it. For any other branch, push it and start the run by hand. The branch
+needs the workflow file, so merge `main` into an older one first.
 
 ```sh
-# Everything, on both iOS versions
+# Everything on iOS 26 and 27, and the selection on iOS 18
 gh workflow run ios-tests.yml --ref my-branch
 # Everything, on one of them
 gh workflow run ios-tests.yml --ref my-branch -f ios=27
 # A few tests, with the selectors of verify.sh
 gh workflow run ios-tests.yml --ref my-branch -f ios=27 -f tests="--filter 'testReplayV2|testKillBeforeCommit'"
 gh workflow run ios-tests.yml --ref my-branch -f ios=26 -f tests="-only-testing:WorkoutGuyUITests/GymTrainingTests"
+# The selection on iOS 18, or with -f tests=… any other tests there
+gh workflow run ios-tests.yml --ref my-branch -f ios=18
 # Find the run and follow it
 gh run list --workflow ios-tests.yml --branch my-branch
 gh run watch RUN_ID --exit-status
@@ -57,6 +60,7 @@ test fails there, the simulator tests don't start. A full run has these jobs:
 | `swift` | All Swift tests on the Mac itself |
 | `build` | One build for each iOS version, which every part of that version tests |
 | `iOS 27, part 1/3` … | A third of the UI tests on a fresh simulator. The first part also has the unit tests |
+| `focused, iOS 18` | The selection for iOS 18, built and tested on one Mac |
 | `report` | Joins the results, lists the failures and is red unless everything passed |
 
 `report` replaces the checks at the end of `verify.sh`. It fails if a test
@@ -64,15 +68,28 @@ that any part discovered failed, never ran or ran twice, if a job stopped
 before it had results, or if there are fewer tests than the minimum counts
 below. A test may be left out of the simulator only if it ran in `swift`.
 
-| | GitHub image | Xcode | iPhone 17 on |
+| | GitHub image | Xcode | Simulator |
 | --- | --- | --- | --- |
-| iOS 27 | `xcode-27` | 27.3 | the newest iOS 27 there, now 27.2 |
-| iOS 26 | `macos-26` | 26.6 | the newest iOS 26 there, now 26.5 |
+| iOS 27 | `xcode-27` | 27.3 | iPhone 17 on the newest iOS 27 there, now 27.2 |
+| iOS 26 | `macos-26` | 26.6 | iPhone 17 on the newest iOS 26 there, now 26.5 |
+| iOS 18 | `macos-15` | 26.3 | iPhone 16 on the newest iOS 18 there, now 18.6 |
 
 GitHub's Xcode 27 machines have no iOS 26, and an iOS 26 downloaded onto
 them [shuts down partway through a run](https://github.com/actions/runner-images/issues/15374).
 So the app also has to build with Xcode 26. When GitHub drops an Xcode from an
 image, the jobs stop at the first `xcodebuild`. Change its path in `ci.py`.
+
+### iOS 18
+
+[ios18-tests.txt](../scripts/ios18-tests.txt) has the selection: all unit
+tests and at least one UI test for each main screen, about 20 minutes on one
+Mac. The other UI tests were written for iOS 26 and some of their taps miss
+on iOS 18, where the app itself works. To add one to the list, run it there
+first with `-f ios=18 -f tests=…`. The usual reason for a miss is a text
+field in a form. On iOS 18 its frame is the whole row, so tap it with
+`focus()` or `focus(atEnd: true)`, not `tap()`.
+
+### GitHub's Macs
 
 These machines have 3 cores and 7 GB of memory, so the workflow uses some
 settings of `verify.sh` that Gaius doesn't need:
@@ -81,7 +98,7 @@ settings of `verify.sh` that Gaius doesn't need:
 | --- | --- |
 | `SIMULATOR_SLIM=1` | Starts the simulator without the iOS services the app doesn't use, such as widgets, Siri and iCloud. A normal one overloads the machine for ten minutes or longer. [slim.py](../scripts/slim.py) has the list. Shorten it when the app starts to use one of them. It also turns off iOS's noisiest logs, which makes UI tests about a quarter faster |
 | `SIMULATOR_WORKERS=1` | One simulator at a time, not up to three |
-| `SIMULATOR_IOS=27` | The newest iPhone 17 of that iOS version, not the one Gaius has |
+| `SIMULATOR_IOS=27` | An iPhone 17 on the newest iOS 27, not the one Gaius has. For 18 it's an iPhone 16 |
 | `--build`, `--products`, `--part`, `--report` | Build once, test one part of the suite on each machine, and write what ran for `report` |
 
 ## Verify from the repository root
