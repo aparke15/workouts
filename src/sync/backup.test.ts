@@ -1,12 +1,12 @@
 import 'fake-indexeddb/auto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SpaceLoadingError, db } from '../db/db';
+import { LiftDB, SpaceLoadingError, db } from '../db/db';
 import { createFromTemplate } from '../db/templates';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import type { Backup } from '../domain/backup';
 import type { BaseRecord, BodyEntry, Day, ID, Program, SetLog, SetPlan } from '../domain/types';
 import { syncAccount } from './account';
-import { phoneSnapshot, serverSnapshot, type BackupProgress } from './backup';
+import { phoneSnapshot, serverSnapshot, SpacesChanged, type BackupProgress } from './backup';
 import { applyRestore, localLookup } from '../db/backup';
 import { withoutSyncMark } from '../db/db';
 import { parseBackup, planRestore, restoreTarget } from '../domain/backup';
@@ -54,7 +54,7 @@ async function setLogFor(program: ID, id: string, updatedAt = Date.now()): Promi
 
 /** `user`'s backup from the server, on this phone (showing the space it shows). */
 const snapshot = async (user: ID, onProgress?: (p: BackupProgress) => void) =>
-  serverSnapshot(db, { spaces: await server.spaces(user).mySpaces(), shown: await storedSpace(db), remote: (s) => server.remote(user, s), account: server.accountRemote(user) }, { onProgress });
+  serverSnapshot(db, { spaces: server.spaces(user).mySpaces, remote: (s) => server.remote(user, s), account: server.accountRemote(user) }, { onProgress });
 
 const section = (b: Backup, id: ID) => b.spaces.find((s) => s.id === id)!;
 const ids = (rows: { id: string }[] | undefined) => (rows ?? []).map((r) => r.id).sort();
@@ -133,8 +133,7 @@ describe('a backup from the server', () => {
       ]);
     };
     const file = await serverSnapshot(db, {
-      spaces: await server.spaces(t.user).mySpaces(),
-      shown: await storedSpace(db),
+      spaces: server.spaces(t.user).mySpaces,
       remote: (s) => (s === t.alex.id ? alex : server.remote(t.user, s)),
       account: server.accountRemote(t.user),
     });
@@ -170,6 +169,73 @@ describe('a backup from the server', () => {
     expect(ids(b.account.bodyEntries)).toEqual(['w-2026-11-02', 'w-2026-12-01']);
     // Only the shown space gets them.
     expect(section(b, t.sam.id).records.programs?.some((x) => (x as Program).name === 'renamed here')).toBe(false);
+  });
+
+  it("keeps each space's changes in its own section when another tab switches spaces while the server is read", async () => {
+    const t = await trainer();
+    await t.life.switchTo(t.personal);
+    await syncSpace(db, server.remote(t.user, t.personal.id), t.personal.id);
+    const soon = Date.now() + 1000;
+    await db.programs.update(t.mine, { name: 'renamed here', updatedAt: soon });
+    // The other tab, on its own connection. Once the first page has been read, it sends the
+    // rename, switches to alex's space and changes a program there.
+    const other = new LiftDB(db.name);
+    const elsewhere = async () => {
+      await syncSpace(other, server.remote(t.user, t.personal.id), t.personal.id);
+      await spaceLifecycle(other, server.spaces(t.user)).switchTo(t.alex);
+      await syncSpace(other, server.remote(t.user, t.alex.id), t.alex.id);
+      await other.programs.update(t.untouched, { name: "alex's, renamed", updatedAt: soon });
+    };
+    const mine = new SteeredRemote(server.remote(t.user, t.personal.id));
+    let switched: Promise<void> | undefined;
+    mine.onPull = () => (switched ??= elsewhere());
+    const b = await serverSnapshot(db, {
+      spaces: server.spaces(t.user).mySpaces,
+      remote: (s) => (s === t.personal.id ? mine : server.remote(t.user, s)),
+      account: server.accountRemote(t.user),
+    });
+    other.close();
+    expect((await storedSpace(db))?.id).toBe(t.alex.id);
+    expect(section(b, t.personal.id).records.programs).toEqual([expect.objectContaining({ id: t.mine, name: 'renamed here' })]);
+    expect(ids(section(b, t.alex.id).records.programs)).toEqual([t.untouched]);
+  });
+
+  it('keeps an edit that sync sends while the server is being read', async () => {
+    const t = await trainer();
+    await t.life.switchTo(t.personal);
+    await syncSpace(db, server.remote(t.user, t.personal.id), t.personal.id);
+    const [p] = await db.programs.toArray();
+    await db.programs.update(p!.id, { name: 'renamed here', updatedAt: p!.updatedAt + 1000 });
+    await db.bodyEntries.add(entry('2026-12-01', 5));
+    // Sync runs after the last page with rows: what it sends is too late for the pages read, and no longer waits here.
+    const space = new SteeredRemote(server.remote(t.user, t.personal.id));
+    space.onPull = async (page) => {
+      if (!page.length) await syncSpace(db, server.remote(t.user, t.personal.id), t.personal.id);
+    };
+    const account = new SteeredRemote(server.accountRemote(t.user));
+    account.onPull = async (page) => {
+      if (!page.length) await syncAccount(db, server.accountRemote(t.user), t.user);
+    };
+    const b = await serverSnapshot(db, {
+      spaces: server.spaces(t.user).mySpaces,
+      remote: (s) => (s === t.personal.id ? space : server.remote(t.user, s)),
+      account,
+    });
+    expect(await pendingCount(db)).toBe(0);
+    expect(section(b, t.personal.id).records.programs).toEqual([expect.objectContaining({ id: p!.id, name: 'renamed here' })]);
+    expect(ids(b.account.bodyEntries)).toEqual(['w-2026-11-02', 'w-2026-12-01']);
+  });
+
+  it('makes no file when the trainer removes the client halfway: the rest would be missing', async () => {
+    const t = await trainer();
+    const sams = new SteeredRemote(server.remote(t.client, t.sam.id));
+    sams.pageSize = 5;
+    let removed: Promise<SpaceInfo> | undefined;
+    sams.onPull = async () => void (await (removed ??= server.spaces(t.user).removeClient(t.sam.id)));
+    const made = serverSnapshot(db, { spaces: server.spaces(t.client).mySpaces, remote: () => sams, account: server.accountRemote(t.client) });
+    await expect(made).rejects.toThrow(SpacesChanged);
+    // Nothing told it so: the page after that was just empty.
+    expect(sams.pulled).toHaveLength(5);
   });
 
   it("gives a client their own training from the trainer's space, not the trainer's other programs", async () => {
@@ -219,8 +285,7 @@ describe('a backup from this phone', () => {
     await life.refresh();
     await syncSpace(db, server.remote(t.client, t.sam.id), t.sam.id);
     await syncAccount(db, server.accountRemote(t.client), t.client);
-    const shown = (await life.shown())!;
-    const b = await phoneSnapshot(db, shown);
+    const b = await phoneSnapshot(db);
     expect(b.spaces[0]).toMatchObject({ id: t.sam.id, role: 'client' });
     expect(ids(b.spaces[0]!.records.programs)).toEqual([t.samProgram]);
     expect(b.spaces[0]!.records.programs?.some((p) => p.id === later)).toBe(false);

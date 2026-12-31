@@ -97,7 +97,7 @@ async function stuck(onServer: (p: Program) => Promise<unknown>, onDevice: (p: P
   await setGoalOverride(p.goal, { weight: 60, reps: 5 }, 'week');
   await before(p);
   await syncSpace(db, remote, personal.id, { settle });
-  const file = await phoneSnapshot(db, personal);
+  const file = await phoneSnapshot(db);
 
   time += DAY;
   await setGoalOverride(p.goal, { weight: 80, reps: 5 }, 'week');

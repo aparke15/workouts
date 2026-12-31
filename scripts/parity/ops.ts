@@ -1,4 +1,4 @@
-import { SHOWN_SPACE, db, setSetting, type AccountKind, type LiftDB, type RecordKind } from '../../src/db/db';
+import { SHOWN_SPACE, db, setSetting, type AccountKind, type RecordKind } from '../../src/db/db';
 import { dateKey, deleteBodyEntry, deleteTimer, logBody, saveTimer, updateAccountSettings } from '../../src/db/account';
 import { applyRestore, firstDataAt, lastExportAt, localLookup, setLastExportAt } from '../../src/db/backup';
 import { setCheckIn } from '../../src/db/checkIns';
@@ -347,15 +347,15 @@ export const OPS: Record<string, OpDef> = {
   'setTypes.dropWeight': check(`${DOM}setTypes.ts dropWeight`, '{ from: number, ex: { progression: Progression } }', 'number', (a) => dropWeight(a.from, a.ex)),
 
   // ---------- backups and program files ----------
-  'backup.phoneSnapshot': cmd('src/sync/backup.ts phoneSnapshot', '{ shown: SpaceInfo | null }', 'Backup (liftlog-backup v1 file)', (a) => phoneSnapshot(db as LiftDB, a.shown ?? undefined)),
+  // `shown` says which space the case has saved as the shown one (sync.space): both read it there.
+  'backup.phoneSnapshot': cmd('src/sync/backup.ts phoneSnapshot', '{ shown: SpaceInfo | null }', 'Backup (liftlog-backup v1 file)', () => phoneSnapshot(db)),
   'backup.serverSnapshot': cmd(
     'src/sync/backup.ts serverSnapshot',
     '{ spaces: SpaceInfo[], shown: SpaceInfo | null, server: { spaces: { [spaceId]: RemoteRow[] }, account: RemoteRow[] } }',
     'Backup (liftlog-backup v1 file)',
     (a) =>
       serverSnapshot(db, {
-        spaces: a.spaces as SpaceInfo[],
-        shown: a.shown ?? undefined,
+        spaces: async () => a.spaces as SpaceInfo[],
         remote: (id: ID) => memoryRemote<RecordKind>(a.server.spaces[id] ?? []),
         account: memoryRemote<AccountKind>(a.server.account),
       }),

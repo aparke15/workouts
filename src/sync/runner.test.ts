@@ -6,11 +6,11 @@ import { TEST_TEMPLATE } from '../db/testFixtures';
 import { logSet } from '../db/repo';
 import Dexie from 'dexie';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { queueContribution, readOutbox } from '../db/library';
+import { queueContribution, readOutbox, readShared } from '../db/library';
 import { RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, db, setSetting, spaceIdentity, withoutSyncMark, type Staged } from '../db/db';
 import type { BodyEntry, Program, SetLog } from '../domain/types';
 import { cursorKey, pendingCount } from './engine';
-import { confirmGoals, clientOverview, deleteClientSpace, leaveTrainer, makeBackup, newInviteCode, removeClient, signOut, switchSpace, syncNow } from './runner';
+import { accountGuard, addClient, confirmGoals, clientOverview, deleteAccount, deleteClientSpace, joinTrainer, leaveTrainer, makeBackup, newInviteCode, openMyPrograms, refreshLibrary, removeClient, setBodyShare, setCheckInShare, signOut, switchSpace, syncNow } from './runner';
 import { clearSpace, spaceLifecycle, storedSpace } from './spaceLifecycle';
 import { getSyncStatus, setSyncStatus, type SpaceInfo } from './status';
 import * as sb from './supabase';
@@ -29,8 +29,14 @@ vi.mock('./engine', async (original) => {
 vi.mock('./supabase', () => ({
   currentUser: vi.fn(),
   signOut: vi.fn(async () => {}),
+  deleteAccount: vi.fn(async () => {}),
+  forgetSession: vi.fn(async () => {}),
   librarySubmit: vi.fn(async () => {}),
-  LibraryError: class extends Error {},
+  LibraryError: class extends Error {
+    constructor(message: string, readonly code?: string) {
+      super(message);
+    }
+  },
   storedUserId: vi.fn(),
   storedUser: vi.fn(),
   mySpaces: vi.fn(),
@@ -39,6 +45,8 @@ vi.mock('./supabase', () => ({
     leaveSpace: vi.fn(async () => {}),
     newInviteCode: vi.fn(),
     removeClient: vi.fn(),
+    createSpace: vi.fn(),
+    joinSpace: vi.fn(),
     mySpaces: vi.fn(async () => []),
     myAccountType: vi.fn(async () => 'trainer'),
   },
@@ -46,6 +54,8 @@ vi.mock('./supabase', () => ({
   supabaseRemote: vi.fn(() => ({ push: async () => [], pull: async () => [] })),
   myBodyShares: vi.fn(async () => []),
   myCheckInShares: vi.fn(async () => []),
+  setBodyShare: vi.fn(async () => {}),
+  setCheckInShare: vi.fn(async () => {}),
   libraryList: vi.fn(async () => []),
   supabaseTrainer: { spaceRecords: vi.fn(async () => []), sharedCheckIns: vi.fn(async () => []), sharedBodyEntries: vi.fn(async () => []) },
 }));
@@ -678,6 +688,35 @@ describe('a switch', () => {
     }
   });
 
+  it('never uses a page asked for before another tab left the space and entered it again', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    const b = client('B');
+    const entered = (generation: string) => setSetting(SHOWN_SPACE, JSON.stringify({ ...b, generation }));
+    await setSetting('account.type', 'trainer');
+    await entered('first');
+    vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([b]);
+    let asked = 0;
+    vi.mocked(sb.supabaseRemote).mockImplementation(() => ({
+      push: async () => [],
+      pull: async () => {
+        if (asked++) return [];
+        // Right behind the request, and before the list of spaces is asked for.
+        void entered('second');
+        return [{ kind: 'programs', id: program.id, data: program, updated_at: 1, rev: 1 }];
+      },
+    }));
+    try {
+      await syncNow();
+      // It starts over for the space as it is now, without being asked.
+      await vi.waitFor(() => expect(getSyncStatus().phase).toBe('idle'));
+      expect(asked).toBeGreaterThan(1);
+      expect(await db.programs.count()).toBe(0);
+    } finally {
+      vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([]);
+      vi.mocked(sb.supabaseRemote).mockImplementation(() => ({ push: async () => [], pull: async () => [] }));
+    }
+  });
+
   it('waits for the cross-tab lock before reading the account or running sync', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
@@ -720,6 +759,186 @@ describe('a switch', () => {
     } finally {
       vi.mocked(sb.supabaseRemote).mockImplementation(() => ({ push: async () => [], pull: async () => [] }));
     }
+  });
+});
+
+it('shares with the trainer on screen, or nobody, when another tab switches to another trainer', async () => {
+  vi.stubGlobal('navigator', { onLine: true });
+  const [tess, uma] = ['tess', 'uma'].map((name): SpaceInfo => ({ ...client(name), role: 'client' }));
+  setSyncStatus({ space: tess });
+  await setSetting(SHOWN_SPACE, JSON.stringify(uma));
+  for (const share of [setBodyShare, setCheckInShare]) {
+    const shared = share(true);
+    // The status follows the switch while the tap is being handled.
+    setSyncStatus({ space: uma });
+    await expect(shared).rejects.toThrow(/space changed/);
+    setSyncStatus({ space: tess });
+  }
+  expect(sb.setBodyShare).not.toHaveBeenCalled();
+  expect(sb.setCheckInShare).not.toHaveBeenCalled();
+});
+
+it('what was started before a sign-out stops, even once the same account is back', async () => {
+  const check = accountGuard('a');
+  signedIn();
+  await syncNow();
+  signedIn('a');
+  await syncNow();
+  expect(check).toThrow(/account changed/);
+});
+
+describe('when another tab signs out', () => {
+  const ann = { ...client('ann'), inviteCode: 'abc' };
+  const signsOut = async (next?: string) => {
+    signedIn(next);
+    await spaceLifecycle(db, sb.supabaseSpaces).forget();
+  };
+  /** The lock: its `turn`th holder gets it once the other tab has done `first`. */
+  const lock = (turn: number, first: () => Promise<void>) => {
+    let n = 0;
+    const request = async (_key: string, task: () => Promise<unknown>) => {
+      if (++n === turn) await first();
+      return task();
+    };
+    vi.stubGlobal('navigator', { onLine: true, locks: { request } });
+  };
+  const suggest = (name: string) => queueContribution({ name, metric: 'time', muscles: ['quads'], equipment: [] });
+  beforeEach(() => vi.stubGlobal('navigator', { onLine: true }));
+
+  it('a switch that waited for it opens nothing', async () => {
+    lock(1, signsOut);
+    await expect(switchSpace(ann)).rejects.toThrow(/account changed/);
+    expect(await storedSpace(db)).toBeUndefined();
+    expect(await db.loadingNow()).toBeUndefined();
+  });
+
+  it.each([
+    ['added', () => addClient('ann')],
+    ['joined', () => joinTrainer('abc')],
+    ['made for my programs', openMyPrograms],
+  ])('a space being %s is not opened', async (_how, act) => {
+    const made = async () => {
+      await signsOut();
+      // This tab hears of it before the server's answer.
+      await syncNow();
+      return ann;
+    };
+    vi.mocked(sb.supabaseSpaces.createSpace).mockImplementationOnce(made);
+    vi.mocked(sb.supabaseSpaces.joinSpace).mockImplementationOnce(made);
+    await expect(act()).rejects.toThrow(/account changed/);
+    expect(await storedSpace(db)).toBeUndefined();
+    vi.mocked(sb.supabaseSpaces.createSpace).mockReset();
+    vi.mocked(sb.supabaseSpaces.joinSpace).mockReset();
+  });
+
+  it.each([
+    ['deletion', deleteAccount, 1],
+    ['sign-out', signOut, 2],
+  ] as const)('and someone else in, a %s that waited leaves them alone', async (_what, act, turn) => {
+    lock(turn, async () => {
+      await signsOut('b');
+      await db.bodyEntries.put({ id: 'w-2026-12-01', date: '2026-12-01', weight: 180, unit: 'lb', createdAt: 1, updatedAt: 1 });
+    });
+    await expect(act()).rejects.toThrow(/account changed/);
+    expect(sb.deleteAccount).not.toHaveBeenCalled();
+    expect(sb.signOut).not.toHaveBeenCalled();
+    expect(sb.forgetSession).not.toHaveBeenCalled();
+    expect(await db.bodyEntries.count()).toBe(1);
+  });
+
+  it("no exercise suggestion goes up as the next account's, or is left here for it", async () => {
+    await suggest('sled push');
+    await suggest('sled drag');
+    vi.mocked(sb.librarySubmit).mockImplementationOnce(async () => {
+      await signsOut('b');
+      throw new sb.LibraryError('permission denied', '42501');
+    });
+    await expect(refreshLibrary()).rejects.toThrow(/account changed/);
+    expect(sb.librarySubmit).toHaveBeenCalledTimes(1);
+    expect(await readOutbox()).toEqual([]);
+  });
+
+  it('its suggestions on the server are not shown to the next account', async () => {
+    vi.mocked(sb.libraryList).mockImplementationOnce(async () => {
+      await signsOut('b');
+      return [{ id: 's', name: 'sled push', metric: 'time', muscles: ['quads'], equipment: [], status: 'pending', mine: true }];
+    });
+    await expect(refreshLibrary(true)).rejects.toThrow(/account changed/);
+    expect(await readShared()).toEqual([]);
+  });
+});
+
+it('keeps an exercise suggestion queued in another tab while an earlier one goes up', async () => {
+  const suggest = (name: string) => queueContribution({ name, metric: 'time', muscles: ['quads'], equipment: [] });
+  await suggest('sled push');
+  vi.mocked(sb.librarySubmit).mockImplementationOnce(async () => {
+    await suggest('sled drag');
+    return [];
+  });
+  await refreshLibrary();
+  expect((await readOutbox()).map((c) => c.name)).toEqual(['sled drag']);
+});
+
+describe('a backup while another tab changes what this phone shows', () => {
+  const home = { ...client('home'), personal: true };
+  const trainers: SpaceInfo = { ...client('T'), role: 'client' };
+  /** The other tab: this phone now shows the trainer's space, with a program of theirs in it. */
+  const switchAway = async () => {
+    await clearSpace(db);
+    await setSetting(SHOWN_SPACE, JSON.stringify(trainers));
+    await db.syncWrite(async () => void (await db.programs.put({ ...program, id: 'theirs' })));
+  };
+  beforeEach(async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    await setSetting(SHOWN_SPACE, JSON.stringify(home));
+    await db.programs.put({ ...program, id: 'mine' });
+  });
+
+  it("names the space it holds when the server can't be read after all", async () => {
+    vi.mocked(sb.mySpaces).mockImplementationOnce(async () => {
+      await switchAway();
+      throw new Error('Failed to fetch');
+    });
+    const file = await makeBackup();
+    expect(file.source).toBe('phone');
+    // The trainer's own program isn't this client's training, so it stays out.
+    expect(file.spaces).toMatchObject([{ id: 'T', role: 'client', personal: false, records: { programs: [] } }]);
+  });
+
+  it.each([
+    ['is gone', [home]],
+    ['has another role', [home, { ...trainers, role: 'trainer' as const }]],
+  ])("stops, rather than save only what's on this phone, when a space it read %s by the end", async (_, now) => {
+    vi.mocked(sb.mySpaces).mockResolvedValueOnce([home, trainers]).mockResolvedValueOnce(now);
+    await expect(makeBackup()).rejects.toThrow('your spaces changed while it was being made. try again.');
+  });
+
+  it.each(['answers with the next account', 'answers nobody'])('stops if the account changes: the server %s', async (then) => {
+    vi.mocked(sb.mySpaces).mockResolvedValueOnce([home]);
+    // Requests go out as whoever is signed in by then.
+    vi.mocked(sb.accountRemote.pull).mockImplementationOnce(async () => {
+      if (then === 'answers nobody') {
+        signedIn(undefined);
+        await clearSpace(db);
+        throw new Error('permission denied for table account_records');
+      }
+      signedIn('b');
+      return [{ kind: 'bodyEntries', id: 'w-2026-12-01', rev: 1, updated_at: 1, data: { id: 'w-2026-12-01', date: '2026-12-01', weight: 180, unit: 'lb', createdAt: 1, updatedAt: 1 } as BodyEntry }];
+    });
+    try {
+      await expect(makeBackup()).rejects.toThrow(/account changed/);
+      expect(sb.accountRemote.pull).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.mocked(sb.accountRemote.pull).mockImplementation(async () => []);
+    }
+  });
+
+  it('stops if the account changes as the last answer comes in', async () => {
+    vi.mocked(sb.mySpaces).mockResolvedValueOnce([home]).mockImplementationOnce(async () => {
+      signedIn('b');
+      return [home];
+    });
+    await expect(makeBackup()).rejects.toThrow(/account changed/);
   });
 });
 

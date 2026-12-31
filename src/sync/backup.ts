@@ -3,6 +3,7 @@ import { PHONE_SPACE, buildBackup, rowCount, clientTraining, overlay, type Backu
 import type { BaseRecord, ID } from '../domain/types';
 import { isValidAccountRecord, isValidRecord } from '../domain/validate';
 import { refusedRecords, type Remote, type SyncKind } from './replicator';
+import { storedSpace } from './spaceLifecycle';
 import type { SpaceInfo } from './status';
 
 /*
@@ -42,19 +43,31 @@ export async function phoneRows<K extends SyncKind>(d: LiftDB, kinds: readonly K
   return { rows, pending };
 }
 
+/**
+ * What this phone holds and the space it's from, read at once: another tab can switch spaces or
+ * sign out at any moment, and no record may end up under another space's name.
+ */
+const phoneCopy = (d: LiftDB) =>
+  d.transaction('r', [...TABLES], async () => ({
+    shown: await storedSpace(d),
+    loading: await d.loadingNow(),
+    space: await phoneRows(d, RECORD_KINDS),
+    account: await phoneRows(d, ACCOUNT_KINDS),
+  }));
+
 const PAGE = 1000;
 
 function stopIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw new DOMException('backup cancelled', 'AbortError');
 }
 
-/** Every row of `kinds` the remote holds, by rev, in pages; rows that fail `isValid` are dropped (as a pull would). */
-async function pullAll<K extends SyncKind>(remote: Remote<K>, kinds: readonly K[], isValid: (k: K, d: unknown) => boolean, onRows: (n: number) => void, signal?: AbortSignal): Promise<KindRows<K>> {
+/** Every row of `kinds` the remote holds, by rev, in pages; rows that fail `isValid` are dropped (as a pull would). `check` throws to stop before a page. */
+async function pullAll<K extends SyncKind>(remote: Remote<K>, kinds: readonly K[], isValid: (k: K, d: unknown) => boolean, onRows: (n: number) => void, check: () => void): Promise<KindRows<K>> {
   // By id: a row changed between two pages gets a newer rev and comes again. A file with both is refused on restore.
   const rows = new Map(kinds.map((k) => [k, new Map<ID, BaseRecord>()]));
   let after = 0;
   for (;;) {
-    stopIfAborted(signal);
+    check();
     const page = await remote.pull(after, PAGE, kinds);
     if (!page.length) break;
     for (const r of page) {
@@ -79,15 +92,35 @@ const rank = (s: SpaceInfo) => (s.personal ? 0 : s.role === 'trainer' ? 1 : 2);
 /** A section's rows: a client space holds only the client's own training. */
 const section = (s: BackupSpaceInfo, rows: KindRows<RecordKind>) => ({ info: s, rows: s.role === 'client' ? clientTraining(rows) : rows });
 
+/** The section for what's on the phone (without sync, or before it's in a space, that's just "this phone"). */
+const phoneSection = ({ shown, space }: Awaited<ReturnType<typeof phoneCopy>>) => section(shown ? info(shown) : PHONE_SPACE, space.rows);
+
 const PARTIAL = "this space is still loading, so a backup from this phone would miss some of it. try again once it's all here.";
 
-/** A backup from the server: every space in `spaces` and the account's records, with this phone's unpushed changes laid over the shown space and the account. */
+/** The account lost a space while its backup was being made, so the file could miss some of it. */
+export class SpacesChanged extends Error {
+  constructor() {
+    super('your spaces changed while it was being made. try again.');
+  }
+}
+
+/**
+ * A backup from the server: every space `spaces` lists and the account's records, with the
+ * changes this phone hadn't pushed when it started laid over the shown space and the account.
+ * `checkAccount` throws once someone else is signed in: requests go out as whoever is.
+ */
 export async function serverSnapshot(
   d: LiftDB,
-  src: { spaces: SpaceInfo[]; shown?: SpaceInfo; remote: (space: ID) => Remote<RecordKind>; account: Remote<AccountKind> },
+  src: { spaces: () => Promise<SpaceInfo[]>; remote: (space: ID) => Remote<RecordKind>; account: Remote<AccountKind>; checkAccount?: () => void },
   opts: SnapshotOptions = {},
 ): Promise<Backup> {
-  const spaces = [...src.spaces].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  // Before the server: a change that goes up meanwhile is then in one or the other.
+  const phone = await phoneCopy(d);
+  const check = () => {
+    stopIfAborted(opts.signal);
+    src.checkAccount?.();
+  };
+  const spaces = [...(await src.spaces())].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   let records = 0;
   const progress = (space: number) => (n: number) => {
     records += n;
@@ -96,23 +129,21 @@ export async function serverSnapshot(
   const sections = [];
   for (const [i, s] of spaces.entries()) {
     opts.onProgress?.({ space: i + 1, spaces: spaces.length, records });
-    let rows = await pullAll(src.remote(s.id), RECORD_KINDS, isValidRecord, progress(i + 1), opts.signal);
-    if (s.id === src.shown?.id) {
-      const mine = await phoneRows(d, RECORD_KINDS);
-      rows = overlay(rows, mine.rows, mine.pending);
-    }
+    let rows = await pullAll(src.remote(s.id), RECORD_KINDS, isValidRecord, progress(i + 1), check);
+    if (s.id === phone.shown?.id) rows = overlay(rows, phone.space.rows, phone.space.pending);
     sections.push(section(info(s), rows));
   }
   // Not in a space the server listed (not entered one yet, or just removed from it): what's here still goes in.
-  if (!spaces.some((s) => s.id === src.shown?.id)) {
-    if (await d.loadingNow()) throw new SpaceLoadingError(PARTIAL);
-    const mine = await phoneRows(d, RECORD_KINDS);
-    if (rowCount(mine.rows) > 0) sections.push(section(src.shown ? info(src.shown) : PHONE_SPACE, mine.rows));
+  if (!spaces.some((s) => s.id === phone.shown?.id)) {
+    if (phone.loading) throw new SpaceLoadingError(PARTIAL);
+    if (rowCount(phone.space.rows) > 0) sections.push(phoneSection(phone));
   }
   opts.onProgress?.({ space: spaces.length + 1, spaces: spaces.length, records });
-  const mine = await phoneRows(d, ACCOUNT_KINDS);
-  const account = overlay(await pullAll(src.account, ACCOUNT_KINDS, isValidAccountRecord, progress(spaces.length + 1), opts.signal), mine.rows, mine.pending);
-  stopIfAborted(opts.signal);
+  const account = overlay(await pullAll(src.account, ACCOUNT_KINDS, isValidAccountRecord, progress(spaces.length + 1), check), phone.account.rows, phone.account.pending);
+  // The server answers for a space the account was just removed from with no rows, not an error.
+  const now = await src.spaces();
+  check();
+  if (!spaces.every((s) => now.some((n) => n.id === s.id && n.role === s.role))) throw new SpacesChanged();
   return buildBackup({ source: 'server', at: Date.now(), spaces: sections, account });
 }
 
@@ -120,11 +151,8 @@ export async function serverSnapshot(
  * A backup from this phone alone: the space it shows (or, without sync, its only one) and the
  * account's records. Not while the space is still loading: it would hold only part of it.
  */
-export async function phoneSnapshot(d: LiftDB, shown?: SpaceInfo): Promise<Backup> {
-  // In one transaction, so a load can't start between the check and the reading.
-  const [space, account] = await d.transaction('r', [...TABLES], async () => {
-    if (await d.loadingNow()) throw new SpaceLoadingError(PARTIAL);
-    return [await phoneRows(d, RECORD_KINDS), await phoneRows(d, ACCOUNT_KINDS)] as const;
-  });
-  return buildBackup({ source: 'phone', at: Date.now(), spaces: [section(shown ? info(shown) : PHONE_SPACE, space.rows)], account: account.rows });
+export async function phoneSnapshot(d: LiftDB): Promise<Backup> {
+  const phone = await phoneCopy(d);
+  if (phone.loading) throw new SpaceLoadingError(PARTIAL);
+  return buildBackup({ source: 'phone', at: Date.now(), spaces: [phoneSection(phone)], account: phone.account.rows });
 }
