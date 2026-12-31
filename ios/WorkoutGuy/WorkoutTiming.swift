@@ -22,9 +22,8 @@ struct WorkoutTiming: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel(paused ? "Paused at \(elapsed)" : "Active \(elapsed)")
                     if let rest = session.rest {
-                        let left = (rest.remainingMs(at: now) + 999) / 1000
-                        let complete = rest.isExpired || model.alerts.observed == rest
-                        Text(complete || left == 0 ? "Rest complete" : "Rest \(clock(left))").font(.subheadline.bold())
+                        let left = rest.secondsLeft(at: now)
+                        Text(rest.countdown(at: now, observed: model.alerts.observed == rest)).font(.subheadline.bold())
                             .onChange(of: left == 0, initial: true) {
                                 if !paused, left == 0 { model.alerts.tick(rest, at: now) }
                             }
@@ -53,8 +52,54 @@ struct WorkoutTiming: View {
         }
     }
 
-    private func clock(_ seconds: Int64) -> String {
-        String(format: "%lld:%02lld", seconds / 60, seconds % 60)
+}
+
+private func clock(_ seconds: Int64) -> String {
+    String(format: "%lld:%02lld", seconds / 60, seconds % 60)
+}
+
+private extension WorkoutRest {
+    /// Rounded up, so 0 means over.
+    func secondsLeft(at now: Int64) -> Int64 { (remainingMs(at: now) + 999) / 1000 }
+
+    func countdown(at now: Int64, observed: Bool) -> String {
+        isExpired || observed || secondsLeft(at: now) == 0 ? "Rest complete" : "Rest \(clock(secondsLeft(at: now)))"
+    }
+}
+
+/// Repeats the countdown at the top once the header has scrolled away. Log set
+/// is pinned to the bottom, so the two never meet. Landscape has no room for both.
+struct PinnedRest: ViewModifier {
+    @Environment(TrainingModel.self) private var model
+    @Environment(\.workoutTheme) private var theme
+    @Environment(\.verticalSizeClass) private var height
+    let session: WorkoutSession
+    /// How far the list scrolls before the countdown in the header is gone.
+    let headerHeight: CGFloat
+    @State private var away = false
+
+    func body(content: Content) -> some View {
+        content
+            // The bar adds to the inset, so it stays until the header clears it.
+            .onScrollGeometryChange(for: Bool.self) { [headerHeight] in
+                headerHeight > 0 && $0.contentOffset.y + $0.contentInsets.top > headerHeight
+            } action: { away = $1 }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if away, height != .compact, let rest = session.rest {
+                    TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                        Text(rest.countdown(at: session.pausedAt ?? TrainingModel.now,
+                                            observed: model.alerts.observed == rest))
+                            .font(.subheadline.bold()).monospacedDigit()
+                            .lineLimit(1).minimumScaleFactor(0.5)
+                            .accessibilityIdentifier("rest.pinned")
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .background(theme.base)
+                    .overlay(alignment: .bottom) { theme.line.frame(height: 1) }
+                }
+            }
     }
 }
 

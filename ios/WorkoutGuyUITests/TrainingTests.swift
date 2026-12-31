@@ -365,6 +365,14 @@ extension TrainingTests {
         app.terminate()
         launch(minutes: 1)
         see("Rest 0:45")
+        // The countdown stays on screen when the header scrolls away.
+        let pinned = app.staticTexts["rest.pinned"]
+        XCTAssertFalse(pinned.exists)
+        app.swipeUp()
+        XCTAssertTrue(pinned.waitForExistence(timeout: 4))
+        XCTAssertEqual(pinned.label, "Rest 0:45")
+        for _ in 0..<4 where pinned.exists { app.swipeDown() }
+        XCTAssertTrue(pinned.waitForNonExistence(timeout: 4))
         tap("rest.less")
         see("Rest 0:30")
         tap("Pause workout")
