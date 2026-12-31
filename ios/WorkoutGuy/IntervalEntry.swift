@@ -84,7 +84,7 @@ struct IntervalEntry: View {
                 TextField("0", text: text).keyboardType(.decimalPad).multilineTextAlignment(.center)
                     .font(.title2.monospacedDigit()).accessibilityLabel(label)
                     .accessibilityIdentifier("interval.\(key)")
-            }
+            }.editsOnTap(reach: 0)
             Button { adjust(step) } label: { Image(systemName: "plus").frame(minHeight: 28) }
                 .accessibilityLabel("Increase \(label.lowercased())").disabled(amount == nil)
         }.buttonStyle(.bordered).controlSize(.large)

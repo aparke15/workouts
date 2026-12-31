@@ -215,7 +215,7 @@ private struct TemplateBrowser: View {
             case nil: Text("The selected program is hidden. Clear filters or choose another program.")
             }
             TextField("Program name", text: $name.input).focused($editingName)
-                .submitLabel(.done).accessibilityIdentifier("templates.name")
+                .submitLabel(.done).accessibilityIdentifier("templates.name").editsOnTap()
         }
     }
 

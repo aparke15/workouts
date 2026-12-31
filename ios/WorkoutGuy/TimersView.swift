@@ -155,7 +155,7 @@ private struct TimerForm: View {
                 }
                 .buttonStyle(WorkoutButtonStyle(variant: .primary))
                 .disabled(current == nil)
-                TextField("Timer name", text: $name)
+                TextField("Timer name", text: $name).editsOnTap()
                 if name.utf16.count > Limits.name { Text("Use up to \(Limits.name) characters.").foregroundStyle(.themeBad) }
                 IntervalEditor(draft: $draft)
                 if let id = initial.id {

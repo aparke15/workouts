@@ -154,7 +154,7 @@ struct BodyEditor: View {
                 .keyboardType(.decimalPad).focused($focused)
                 .frame(minHeight: 44)
                 .accessibilityLabel(label).accessibilityIdentifier("body." + id)
-        }
+        }.editsOnTap()
     }
 
     private func commit() {

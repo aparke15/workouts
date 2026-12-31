@@ -179,7 +179,7 @@ struct CorrectDurationView: View {
                 } else {
                     Text("The timer ran for more than seven days. Enter the time you spent training to finish this workout.")
                 }
-                TextField("Active minutes", text: $minutes).keyboardType(.numberPad)
+                TextField("Active minutes", text: $minutes).keyboardType(.numberPad).editsOnTap()
             } footer: {
                 Group {
                     if request.needsNewStart {
