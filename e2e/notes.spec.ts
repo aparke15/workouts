@@ -72,6 +72,11 @@ test("a trainer's exercise notes reach the client, and the client's workout note
   await reply.fill('drop 5 lb next week and film the set');
   await reply.blur();
   await expect(region.getByLabel('your reply')).toHaveValue('drop 5 lb next week and film the set');
+  // A report starts an email to us, with nothing of theirs in it.
+  await expect(region.getByRole('link', { name: 'report a problem' })).toHaveAttribute(
+    'href',
+    'mailto:support@integratedsoftware.dev?subject=workout%20guy%3A%20report%20a%20problem&body=what%20happened%3A%0A%0A',
+  );
   await trainer.goto('/#/sync');
   await trainer.getByRole('button', { name: 'sync now' }).click();
   await expect(trainer.getByText('up to date')).toBeVisible();

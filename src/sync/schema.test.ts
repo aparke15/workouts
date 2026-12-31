@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import type { PGlite } from '@electric-sql/pglite';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ACCOUNT_KINDS, CLIENT_WRITABLE, RECORD_KINDS, TRAINER_UNWRITABLE } from '../domain/kinds';
 import { db } from '../db/db';
 import { startWorkoutTemplate } from '../db/oneOff';
@@ -320,6 +321,117 @@ describe('supabase schema', () => {
     expect((await as(OTHER, () => pull(bo.id, 0))).length).toBe(0);
     await as(ME, () => pg.query('select public.delete_space($1)', [bo.id]));
     expect((await pg.query('select 1 from public.spaces where id = $1', [bo.id])).rows).toEqual([]);
+  });
+
+  describe('leaving and deleting by operation (depart_space)', () => {
+    type Mine = { id: string; invite_code: string; membership: string; members: number };
+    const mine = async (user: string, id: string) => (await as(user, () => pg.query<Mine>('select * from public.my_spaces() where id = $1', [id]))).rows[0];
+    const depart = (user: string, operation: string, action: string, id: string, membership: string) =>
+      as(user, () => pg.query<{ operation: string; accepted: boolean }>('select * from public.depart_space($1, $2, $3, $4)', [operation, action, id, membership])).then((r) => {
+        expect(r.rows).toEqual([{ operation, accepted: r.rows[0]!.accepted }]);
+        return r.rows[0]!.accepted;
+      });
+    let kit: Mine;
+    let stay = '';
+    const rejoin = async () => {
+      await join(OTHER, (await mine(ME, kit.id))!.invite_code);
+      stay = (await mine(OTHER, kit.id))!.membership;
+    };
+
+    beforeEach(async () => {
+      await pg.query('delete from public.join_attempts');
+      kit = (await as(ME, () => pg.query<Mine>(`select * from public.create_space('kit')`))).rows[0]!;
+      await rejoin();
+      return async () => {
+        await pg.query('delete from public.spaces where id = $1', [kit.id]);
+        await pg.query('delete from public.departures');
+        await pg.query('delete from public.join_attempts');
+      };
+    });
+
+    it('answers a repeated leave the same way, and never acts on a later stay', async () => {
+      const op = randomUUID();
+      const code = (await mine(ME, kit.id))!.invite_code;
+      expect(await depart(OTHER, op, 'leave', kit.id, stay)).toBe(true);
+      expect(await mine(OTHER, kit.id)).toBeUndefined();
+      expect((await join(OTHER, code)).rows).toEqual([]);
+      const old = stay;
+      await rejoin();
+      expect(stay).not.toBe(old);
+      const fresh = (await mine(ME, kit.id))!.invite_code;
+      expect(await depart(OTHER, op, 'leave', kit.id, old)).toBe(true);
+      expect(await depart(OTHER, randomUUID(), 'leave', kit.id, old)).toBe(true);
+      // Used again for something else, an operation does nothing.
+      expect(await depart(OTHER, op, 'leave', kit.id, stay)).toBe(false);
+      expect((await mine(OTHER, kit.id))!.membership).toBe(stay);
+      expect((await mine(ME, kit.id))!.invite_code).toBe(fresh);
+      // The schema can be run again without changing anyone's stay or answer.
+      await pg.exec(schemaSql());
+      expect((await mine(OTHER, kit.id))!.membership).toBe(stay);
+      expect(await depart(OTHER, op, 'leave', kit.id, old)).toBe(true);
+    });
+
+    it('tells a second device that asks at once that it is done, and changes the code only once', async () => {
+      const [a, b] = [randomUUID(), randomUUID()];
+      expect(await depart(OTHER, a, 'leave', kit.id, stay)).toBe(true);
+      const code = (await mine(ME, kit.id))!.invite_code;
+      expect(await depart(OTHER, b, 'leave', kit.id, stay)).toBe(true);
+      expect((await mine(ME, kit.id))!.invite_code).toBe(code);
+      expect((await pg.query('select operation from public.departures')).rows).toEqual([{ operation: a }]);
+    });
+
+    it('deletes a client space once; the answer outlives the space', async () => {
+      const op = randomUUID();
+      const { membership } = (await mine(ME, kit.id))!;
+      expect(await depart(ME, op, 'deleteSpace', kit.id, membership)).toBe(true);
+      expect((await pg.query('select 1 from public.spaces where id = $1', [kit.id])).rows).toEqual([]);
+      expect(await depart(ME, op, 'deleteSpace', kit.id, membership)).toBe(true);
+      // The client asking to leave what's gone already is refused, and has nothing left there.
+      expect(await depart(OTHER, randomUUID(), 'leave', kit.id, stay)).toBe(false);
+      expect(await mine(OTHER, kit.id)).toBeUndefined();
+    });
+
+    it("refuses the wrong role, a personal space, another stay and someone else's operation", async () => {
+      const op = randomUUID();
+      const trainer = (await mine(ME, kit.id))!.membership;
+      expect(await depart(OTHER, op, 'deleteSpace', kit.id, stay)).toBe(false);
+      expect(await depart(ME, op, 'leave', kit.id, trainer)).toBe(false);
+      expect(await depart(ME, op, 'deleteSpace', kit.id, stay)).toBe(false);
+      const own = (await as(ME, () => pg.query<Mine>(`select * from public.create_space('mine', true)`))).rows[0]!;
+      expect(await depart(ME, op, 'deleteSpace', own.id, own.membership)).toBe(false);
+      expect(await depart(ME, op, 'deleteSpace', kit.id, own.membership)).toBe(false);
+      for (const user of [STRANGER, ME]) expect(await depart(user, op, 'leave', kit.id, stay)).toBe(false);
+      expect((await mine(ME, kit.id))!.members).toBe(2);
+      expect(await depart(OTHER, op, 'leave', kit.id, stay)).toBe(true);
+      // Theirs now, and still nothing to anyone who has the ids.
+      for (const user of [STRANGER, ME]) expect(await depart(user, op, 'leave', kit.id, stay)).toBe(false);
+      for (const user of [OTHER, ME]) await expect(as(user, () => pg.query('select * from public.departures'))).rejects.toThrow(/permission denied/);
+      await expect(depart(OTHER, op, 'sell', kit.id, stay)).rejects.toThrow(/invalid request/);
+    });
+
+    it('keeps a refusal after a removal, even once they are back', async () => {
+      const op = randomUUID();
+      const code = (await mine(ME, kit.id))!.invite_code;
+      const removed = (await as(ME, () => pg.query<Mine>('select * from public.remove_client($1)', [kit.id]))).rows[0]!;
+      expect(removed.invite_code).not.toBe(code);
+      expect((await join(OTHER, code)).rows).toEqual([]);
+      const old = stay;
+      expect(await depart(OTHER, op, 'leave', kit.id, old)).toBe(false);
+      await rejoin();
+      expect(await depart(OTHER, op, 'leave', kit.id, old)).toBe(false);
+      expect((await mine(OTHER, kit.id))!.membership).toBe(stay);
+    });
+
+    it('is not for signed-out callers, and forgets an account with the account', async () => {
+      await pg.exec('set role anon');
+      await expect(pg.query('select * from public.depart_space($1, $2, $3, $4)', [randomUUID(), 'leave', kit.id, stay])).rejects.toThrow(/permission denied/);
+      await pg.exec('reset role');
+      const user = randomUUID();
+      await pg.query(`insert into auth.users values ($1, 'gone@example.test')`, [user]);
+      await pg.query('insert into public.departures (user_id, operation, action, space_id, membership) values ($1, $2, $3, $4, $5)', [user, randomUUID(), 'leave', kit.id, stay]);
+      await as(user, () => pg.query('select public.delete_account()'));
+      expect((await pg.query('select 1 from public.departures where user_id = $1', [user])).rows).toEqual([]);
+    });
   });
 
   it('caps a trainer at 50 client spaces', async () => {
