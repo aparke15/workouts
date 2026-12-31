@@ -1,10 +1,12 @@
 """Desktop regression checks for the native verification runner."""
 import json
+import plistlib
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import slim
 import verify
 
 
@@ -76,6 +78,17 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(self.simulators("26-3", SIMULATOR_UDID="26-3-iPhone Air"), "26-3-iPhone Air")
         with self.assertRaisesRegex(SystemExit, "SIMULATOR_UDID"):
             self.simulators("26-3", SIMULATOR_IOS="27")
+
+    def test_a_slim_simulator_keeps_the_services_that_tests_need(self):
+        with TemporaryDirectory() as root:
+            slim.turn_off("ID", Path(root))
+            store = Path(root) / "com.apple.CoreSimulator.SimDevice.ID/disabled.plist"
+            off = {name.removeprefix("com.apple.") for name, value in plistlib.loads(store.read_bytes()).items() if value}
+        self.assertTrue({"chronod", "suggestd", "cloudd"} <= off)
+        files = {"bird", "searchd", "corespotlightservice"}
+        # simslim found that without these a simulator hangs, leaks memory or starts apps slowly.
+        fragile = {"assistantd", "biomed", "biomesyncd", "gamed", "routined", "sharingd"}
+        self.assertFalse((files | fragile | {"apsd", "swcd"}) & off)
 
     def passes(self, *extra):
         with TemporaryDirectory() as folder, patch.object(verify, "run", return_value=0) as run, patch.object(

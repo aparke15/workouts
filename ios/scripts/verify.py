@@ -13,6 +13,7 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 
+import slim
 from turn import take_turn
 
 # Exclude only reviewed pure cases that actually passed on this host.
@@ -209,7 +210,12 @@ def simulator(name, device_type, runtime):
     udid = output("xcrun", "simctl", "create", name, device_type, runtime)
     try:
         print("Disposable simulator:", udid)
+        small_mac = os.getenv("SIMULATOR_SLIM") == "1"
+        if small_mac:
+            slim.turn_off(udid)
         run("Boot", "xcrun", "simctl", "bootstatus", udid, "-b")
+        if small_mac:
+            slim.report(udid)
         yield udid
     finally:
         subprocess.run(["xcrun", "simctl", "delete", udid], check=True)

@@ -26,6 +26,9 @@ permissions:
 
 env:
   VERIFY_NO_QUEUE: 1
+  # GitHub's Macs have 3 cores and 7 GB. A normal simulator alone overloads them for ten minutes or more.
+  SIMULATOR_SLIM: 1
+  SIMULATOR_WORKERS: 1
 
 jobs:
   # Checks the inputs and picks the jobs (ios/scripts/ci.py).
@@ -64,10 +67,10 @@ jobs:
     env:
       DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
       SIMULATOR_IOS: ${{ matrix.ios }}
-      SIMULATOR_WORKERS: 1
       RESULT_BUNDLE: ${{ matrix.name }}.xcresult
     steps:
       - uses: actions/checkout@v4
+      - run: sudo mdutil -a -i off  # Spotlight would index everything the tests write.
       - run: ios/scripts/verify.sh --report "$NAME.json"
         env:
           NAME: ${{ matrix.name }}
@@ -151,18 +154,17 @@ jobs:
     env:
       DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
       SIMULATOR_IOS: ${{ matrix.ios }}
-      SIMULATOR_WORKERS: 1
       RESULT_BUNDLE: ${{ matrix.name }}.xcresult
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: products-ios${{ matrix.ios }}
+      - run: sudo mdutil -a -i off  # Spotlight would index everything the tests write.
       - run: mkdir products && tar -C products -xzf products.tgz && rm products.tgz
       - name: TEMPORARY load log
         run: |
-          sysctl hw.ncpu hw.memsize; df -h /; xcrun simctl list runtimes
-          nohup bash -c 'while true; do echo "$(date +%T) $(sysctl -n vm.loadavg) $(memory_pressure -Q | tail -1)"; sleep 30; done' > load.txt 2>&1 &
+          nohup bash -c 'while true; do echo "$(date +%T) $(sysctl -n vm.loadavg) $(ps -Aro pcpu=,comm= | head -7 | sed "s|^ *\([0-9.]*\) .*/|\1 |" | tr "\n" " ")"; sleep 20; done' > load.txt 2>&1 &
       - run: ios/scripts/verify.sh --products products --part "$PART" --report "$NAME.json"
         env:
           NAME: ${{ matrix.name }}
