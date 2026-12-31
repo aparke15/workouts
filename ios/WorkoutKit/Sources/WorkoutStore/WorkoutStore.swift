@@ -15,7 +15,7 @@ public actor WorkoutStore {
         didCommit: @escaping @Sendable (Int64) -> Void = { _ in }
     ) throws {
         let database = try Database(url: url)
-        try database.migrate(url: url, initialSpace: initialSpace)
+        try database.migrate(initialSpace: initialSpace)
         try database.enableWAL()
         self.database = database
         self.gate = try SyncGate.shared(url)

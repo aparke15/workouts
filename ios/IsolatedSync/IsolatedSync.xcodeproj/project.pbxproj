@@ -1,0 +1,139 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		B20000000000000000000001 /* Project */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				TargetAttributes = {
+					B20000000000000000000003 = {TestTargetID = B20000000000000000000002; };
+				};
+			};
+			buildConfigurationList = B20000000000000000000040;
+			developmentRegion = en;
+			knownRegions = (en, Base,);
+			mainGroup = B20000000000000000000004;
+			packageReferences = (B20000000000000000000020 /* WorkoutKit */,);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = B20000000000000000000005;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (B20000000000000000000002, B20000000000000000000003,);
+		};
+		B20000000000000000000002 /* IsolatedSync */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B20000000000000000000041;
+			buildPhases = (B20000000000000000000011,);
+			dependencies = ();
+			name = IsolatedSync;
+			productName = IsolatedSync;
+			productReference = B20000000000000000000006;
+			productType = "com.apple.product-type.application";
+		};
+		B20000000000000000000003 /* IsolatedSyncTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B20000000000000000000042;
+			buildPhases = (B20000000000000000000012, B20000000000000000000010,);
+			dependencies = (B20000000000000000000013,);
+			name = IsolatedSyncTests;
+			packageProductDependencies = (
+				B20000000000000000000021 /* WorkoutDomain */,
+				B20000000000000000000022 /* WorkoutStore */,
+				B20000000000000000000023 /* WorkoutSync */,
+			);
+			productName = IsolatedSyncTests;
+			productReference = B20000000000000000000007;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+
+		B20000000000000000000004 = {
+			isa = PBXGroup;
+			children = (B20000000000000000000008, B20000000000000000000009, B20000000000000000000005,);
+			sourceTree = "<group>";
+		};
+		B20000000000000000000005 /* Products */ = {
+			isa = PBXGroup;
+			children = (B20000000000000000000006, B20000000000000000000007,);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		B20000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = IsolatedSync.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B20000000000000000000007 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = IsolatedSyncTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B20000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Host.swift; sourceTree = "<group>"; };
+		B20000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../WorkoutKit/Tests/WorkoutKitTests/IsolatedSupabaseTests.swift; sourceTree = "<group>"; };
+
+		B20000000000000000000010 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (B20000000000000000000031, B20000000000000000000032, B20000000000000000000033,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B20000000000000000000011 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B20000000000000000000034,); runOnlyForDeploymentPostprocessing = 0; };
+		B20000000000000000000012 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B20000000000000000000035,); runOnlyForDeploymentPostprocessing = 0; };
+		B20000000000000000000013 = {isa = PBXTargetDependency; target = B20000000000000000000002; targetProxy = B20000000000000000000014; };
+		B20000000000000000000014 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B20000000000000000000001;
+			proxyType = 1;
+			remoteGlobalIDString = B20000000000000000000002;
+			remoteInfo = IsolatedSync;
+		};
+
+		B20000000000000000000020 = {isa = XCLocalSwiftPackageReference; relativePath = ../WorkoutKit; };
+		B20000000000000000000021 = {isa = XCSwiftPackageProductDependency; package = B20000000000000000000020; productName = WorkoutDomain; };
+		B20000000000000000000022 = {isa = XCSwiftPackageProductDependency; package = B20000000000000000000020; productName = WorkoutStore; };
+		B20000000000000000000023 = {isa = XCSwiftPackageProductDependency; package = B20000000000000000000020; productName = WorkoutSync; };
+		B20000000000000000000031 = {isa = PBXBuildFile; productRef = B20000000000000000000021; };
+		B20000000000000000000032 = {isa = PBXBuildFile; productRef = B20000000000000000000022; };
+		B20000000000000000000033 = {isa = PBXBuildFile; productRef = B20000000000000000000023; };
+		B20000000000000000000034 = {isa = PBXBuildFile; fileRef = B20000000000000000000008; };
+		B20000000000000000000035 = {isa = PBXBuildFile; fileRef = B20000000000000000000009; };
+
+		B20000000000000000000040 = {isa = XCConfigurationList; buildConfigurations = (B20000000000000000000050,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		B20000000000000000000041 = {isa = XCConfigurationList; buildConfigurations = (B20000000000000000000051,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		B20000000000000000000042 = {isa = XCConfigurationList; buildConfigurations = (B20000000000000000000052,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		B20000000000000000000050 /* Project Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "-";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphonesimulator;
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		B20000000000000000000051 /* Host Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = invalid.example.IsolatedSync;
+			};
+			name = Debug;
+		};
+		B20000000000000000000052 /* Tests Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_BUNDLE_IDENTIFIER = invalid.example.IsolatedSyncTests;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WORKOUT_ISOLATED_SUPABASE";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/IsolatedSync.app/IsolatedSync";
+			};
+			name = Debug;
+		};
+	};
+	rootObject = B20000000000000000000001;
+}
