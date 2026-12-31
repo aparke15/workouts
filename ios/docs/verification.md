@@ -5,21 +5,19 @@
 ## Verify on GitHub
 
 [ios-tests.yml](../../.github/workflows/ios-tests.yml) runs this suite on
-GitHub's Macs, on iOS 26 and iOS 27, and a selection of it on iOS 18, the
-oldest version the app supports. Pushing a `release/ios-*` branch starts
-it. For any other branch, push it and start the run by hand. The branch
-needs the workflow file, so merge `main` into an older one first.
+GitHub's Macs, on iOS 18, the oldest version the app supports, iOS 26 and
+iOS 27. Pushing a `release/ios-*` branch starts it. For any other branch,
+push it and start the run by hand. The branch needs the workflow file, so
+merge `main` into an older one first.
 
 ```sh
-# Everything on iOS 26 and 27, and the selection on iOS 18
-gh workflow run ios-tests.yml --ref my-branch
-# Everything, on one of them
+# Everything on one iOS version: 27, 26 or 18
 gh workflow run ios-tests.yml --ref my-branch -f ios=27
+# Everything on all three, as for a release
+gh workflow run ios-tests.yml --ref my-branch
 # A few tests, with the selectors of verify.sh
 gh workflow run ios-tests.yml --ref my-branch -f ios=27 -f tests="--filter 'testReplayV2|testKillBeforeCommit'"
 gh workflow run ios-tests.yml --ref my-branch -f ios=26 -f tests="-only-testing:WorkoutGuyUITests/GymTrainingTests"
-# The selection on iOS 18, or with -f tests=… any other tests there
-gh workflow run ios-tests.yml --ref my-branch -f ios=18
 # Find the run and follow it
 gh run list --workflow ios-tests.yml --branch my-branch
 gh run watch RUN_ID --exit-status
@@ -36,9 +34,11 @@ The report then joins the new results with the ones that passed before.
 A repeat runs the workflow of the same commit. For a newer workflow, merge
 `main` into the branch and start a new run.
 
-The account gets five Macs at once, shared by all runs of all branches. The
-parts of full runs take turns on three of them, so two are always left for
-shorter jobs. Those take the next free Mac.
+The account gets five Macs at once, shared by all runs of all branches. A
+full run on one iOS version has three parts on three Macs, so two are left
+for shorter jobs. On all versions it takes all five: each version has five
+parts, and each Mac gets one part of every version, so they finish at about
+the same time. TIME Shorter jobs then wait for the next free Mac.
 
 Sometimes it is a job's turn, but GitHub has no machine for it. On December
 31, 2026 such jobs started 4 to 30 minutes late, and three were dropped after
@@ -49,7 +49,7 @@ other job that failed. Jobs that only waited for their turn weren't dropped,
 even after 47 minutes.
 
 Run a few tests while working, everything on one iOS version before a
-merge, and leave both versions to the release branch.
+merge, and leave all versions to the release branch.
 
 A focused run builds and tests on one Mac for each iOS version. If a Swift
 test fails there, the simulator tests don't start. A full run has these jobs:
@@ -59,8 +59,7 @@ test fails there, the simulator tests don't start. A full run has these jobs:
 | `plan` | Checks the inputs, [the scripts](../scripts/test_ci.py) and whether [the visual tests](../VisualTests/test_exports.py) still fit the app's code, then picks the jobs ([ci.py](../scripts/ci.py)) |
 | `swift` | All Swift tests on the Mac itself |
 | `build` | One build for each iOS version, which every part of that version tests |
-| `iOS 27, part 1/3` … | A third of the UI tests on a fresh simulator. The first part also has the unit tests |
-| `focused, iOS 18` | The selection for iOS 18, built and tested on one Mac |
+| `iOS 27, part 1/5` … | A fifth of the UI tests on a fresh simulator. The first part also has the unit tests |
 | `report` | Joins the results, lists the failures and is red unless everything passed |
 
 `report` replaces the checks at the end of `verify.sh`. It fails if a test
@@ -81,14 +80,15 @@ image, the jobs stop at the first `xcodebuild`. Change its path in `ci.py`.
 
 ### iOS 18
 
-[ios18-tests.txt](../scripts/ios18-tests.txt) has the selection: all unit
-tests and at least one UI test for each main screen, about 20 minutes on one
-Mac. The other UI tests were written for iOS 26 and some of their taps miss
-on iOS 18, where the app itself works. To add one to the list, run it there
-first with `-f ios=18 -f tests=…`. The usual reason for a miss is a text
-field in a form. On iOS 18 its frame is the whole row, so tap it with
-`focus()` or `focus(atEnd: true)`, not `tap()`. The back button has no
-identifier there, so use `backButton`.
+Some taps that work on iOS 26 miss on iOS 18:
+
+- A text field in a form has the frame of its whole row. Tap it with
+  `focus()` or `focus(atEnd: true)`, not `tap()`.
+- The back button has no identifier. Use `backButton`.
+- The home bar takes taps on the lowest 20 points of the screen
+  (`isUnderHomeBar`). Scroll first.
+- An alert ignores taps for about half a second while it opens. Call
+  `letAlertOpen()` first. The helpers that tap a button by its name do.
 
 ### GitHub's Macs
 

@@ -11,10 +11,10 @@ on:
         description: "Only these, written as for verify.sh: --filter 'REGEX' or -only-testing:Target/Class/test. Empty runs all."
         type: string
       ios:
-        description: iOS version. 18, the oldest one the app supports, runs a selection. So does "both", next to 27 and 26.
+        description: iOS version. The app supports iOS 18 and later.
         type: choice
-        options: [both, '27', '26', '18']
-        default: both
+        options: [all, '27', '26', '18']
+        default: all
 
 # Starting a full run again on a branch replaces the one before. Runs of a few tests don't replace anything.
 concurrency:
@@ -50,12 +50,12 @@ jobs:
       - id: plan
         env:
           TESTS: ${{ inputs.tests }}
-          IOS: ${{ inputs.ios || 'both' }}
+          IOS: ${{ inputs.ios || 'all' }}
         run: |
           set -euo pipefail
           python3 ios/scripts/ci.py plan | tee -a "$GITHUB_OUTPUT"
 
-  # A few tests: build and run them on one machine per iOS version. A full run does this for iOS 18.
+  # A few tests: build and run them on one machine per iOS version.
   focused:
     name: focused, iOS ${{ matrix.ios }}
     needs: plan
@@ -76,7 +76,7 @@ jobs:
       - run: ios/scripts/verify.sh --report "$NAME.json"
         env:
           NAME: ${{ matrix.name }}
-          VERIFY_ARGS: ${{ matrix.tests }}
+          VERIFY_ARGS: ${{ inputs.tests }}
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
@@ -146,7 +146,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.parts) }}
     # GitHub runs five Macs at once for the whole account. The parts of all full runs, of any branch, take
-    # turns on three of them. All other jobs take the next free Mac.
+    # turns on these (ci.py). All other jobs take the next free Mac.
     concurrency:
       group: ios-tests-mac-${{ matrix.mac }}
       queue: max
