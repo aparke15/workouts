@@ -206,8 +206,8 @@ struct CorrectDurationView: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { model.correction = nil }.disabled(model.saving)
             }
-            ToolbarItem(placement: .keyboard) { DismissKeyboard() }
         }
+        .keyboardDone()
         .modifier(SaveFailureAlert(inEditor: true))
     }
 }

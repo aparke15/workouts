@@ -211,7 +211,7 @@ struct WorkoutView: View {
                 .interactiveDismissDisabled(model.saving)
         }
         .scrollDismissesKeyboard(.immediately)
-        .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
+        .keyboardDone()
     }
 
     private enum Entry {

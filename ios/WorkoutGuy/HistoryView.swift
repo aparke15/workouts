@@ -325,8 +325,8 @@ private struct WorkoutTimeEditor: View {
                 }
                 .disabled(!draft.changed || problem != nil)
             }
-            ToolbarItem(placement: .keyboard) { DismissKeyboard() }
         }
+        .keyboardDone()
         .disabled(model.saving)
         .alert("Delete this workout?", isPresented: $deleting) {
             Button("Keep workout", role: .cancel) {}

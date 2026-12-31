@@ -109,8 +109,8 @@ private struct TemplateBrowser: View {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel") { dismiss() }.accessibilityIdentifier("templates.cancel")
                     }
-                    ToolbarItem(placement: .keyboard) { DismissKeyboard() }
                 }
+                .keyboardDone()
                 .navigationDestination(item: $inspecting) { item in
                     TemplateInspection(template: item, unit: unit) {
                         if oneOff {
