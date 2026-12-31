@@ -38,10 +38,10 @@ parts of full runs take turns on three of them, so two are always left for
 shorter jobs. Those take the next free Mac.
 
 Sometimes it is a job's turn, but GitHub has no machine for it. On December
-31, 2026 such jobs started 4 to 10 minutes late, and one was dropped after
-16 minutes. A dropped job is shown as cancelled, has no log, and `report`
-lists it as a job that stopped early. Jobs that only waited for their turn
-weren't dropped, even after 47 minutes.
+31, 2026 such jobs started 4 to 10 minutes late, and two were dropped after
+about 15 minutes. A dropped job is shown as cancelled, has no log, and
+`report` lists it as a job that stopped early. Jobs that only waited for
+their turn weren't dropped, even after 47 minutes.
 
 Run a few tests while working, everything on one iOS version before a
 merge, and leave both versions to the release branch.
