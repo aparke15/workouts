@@ -22,6 +22,8 @@ struct ControlsFixture {
         XCTAssertEqual(title.value as? String, "Network guard active")
         tap("workout.oneOff")
         tap("Start blank workout")
+        // On iOS 18 the page ignores taps until the sheet is gone.
+        XCTAssertTrue(app.buttons["Start blank workout"].waitForNonExistence(timeout: 5))
         tap("Add exercise for today")
         if state == .long {
             tap("Reps only")
