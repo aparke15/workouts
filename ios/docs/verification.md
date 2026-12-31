@@ -23,8 +23,38 @@ gh run watch RUN_ID --exit-status
 ```
 
 The run's page lists every failed test with its message. Each job with a
-failure also uploads its result bundle, `xcresult-…`, for two weeks:
+failure also uploads its result bundle, with screenshots, for two weeks:
 `gh run download RUN_ID -p 'xcresult-*'`.
+
+The account gets five Macs at once, shared by all runs of all branches.
+Run a few tests while working, everything on one iOS version before a
+merge, and leave both versions to the release branch.
+
+A focused run builds and tests on one Mac for each iOS version. A full run
+has these jobs:
+
+| Job | What it does |
+| --- | --- |
+| `plan` | Checks the inputs and [the scripts](../scripts/test_ci.py), then picks the jobs ([ci.py](../scripts/ci.py)) |
+| `swift` | All Swift tests on the Mac itself |
+| `build` | One build for each iOS version, which every part of that version tests |
+| `iOS 27, part 1/5` … | A fifth of the UI tests on a fresh simulator. The first part also has the unit tests |
+| `report` | Joins the results, lists the failures and is red unless everything passed |
+
+`report` replaces the checks at the end of `verify.sh`. It fails if a test
+that any part discovered failed, never ran or ran twice, if a job stopped
+before it had results, or if there are fewer tests than the minimum counts
+below. A test may be left out of the simulator only if it ran in `swift`.
+
+| | GitHub image | Xcode | iPhone 17 on |
+| --- | --- | --- | --- |
+| iOS 27 | `xcode-27` | 27.3 | the newest iOS 27 there, now 27.2 |
+| iOS 26 | `macos-26` | 26.6 | the newest iOS 26 there, now 26.5 |
+
+GitHub's Xcode 27 machines have no iOS 26, and an iOS 26 downloaded onto
+them [shuts down partway through a run](https://github.com/actions/runner-images/issues/15374).
+So the app also has to build with Xcode 26. When GitHub drops an Xcode from an
+image, the jobs stop at the first `xcodebuild`. Change its path in `ci.py`.
 
 ## Verify from the repository root
 
