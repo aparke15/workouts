@@ -1,7 +1,6 @@
 """The desktop test suite never starts Supabase, Xcode or a simulator."""
 import unittest
-from subprocess import TimeoutExpired
-from unittest.mock import call, patch
+from unittest.mock import patch
 
 import supabase_check
 
@@ -21,35 +20,22 @@ class SupabaseRunnerTests(unittest.TestCase):
         ]:
             with self.subTest(template=template), patch.object(
                     supabase_check, "template", return_value=template), patch.object(
-                    supabase_check, "output") as create, self.assertRaisesRegex(SystemExit, "iPhone simulator"):
+                    supabase_check, "new_simulator") as create, self.assertRaisesRegex(SystemExit, "iPhone simulator"):
                 supabase_check.run(True)
             create.assert_not_called()
 
-    def test_boot_timeout_removes_new_device_before_starting_services(self):
-        template = ("existing", "com.apple.CoreSimulator.SimDeviceType.iPhone-17",
-                    "com.apple.CoreSimulator.SimRuntime.iOS-27-3")
-        device = "CA9A3452-D1AB-42A1-AF61-84734A4B4BB4"
-        with patch.object(supabase_check, "template", return_value=template), patch.object(
-                supabase_check, "output", return_value=device), patch.object(
-                supabase_check.subprocess, "call") as invoke, patch.object(
-                supabase_check.subprocess, "run", side_effect=[TimeoutExpired("bootstatus", 180), None]) as execute:
-            with self.assertRaises(TimeoutExpired):
+    def test_services_start_only_with_a_new_simulator(self):
+        kind = "com.apple.CoreSimulator.SimDeviceType.iPhone-17", "com.apple.CoreSimulator.SimRuntime.iOS-27-3"
+        with patch.object(supabase_check, "template", return_value=("existing", *kind)), patch.object(
+                supabase_check, "new_simulator") as create, patch.object(
+                supabase_check.subprocess, "call", return_value=1) as invoke:
+            start = create.return_value.__enter__
+            start.side_effect = SystemExit("Two new simulators didn't finish starting")
+            with self.assertRaisesRegex(SystemExit, "Two new"):
                 supabase_check.run(True)
-        invoke.assert_not_called()
-        execute.assert_called_with(["xcrun", "simctl", "delete", device], check=True)
+            invoke.assert_not_called()
 
-    def test_failure_retires_only_the_fresh_device(self):
-        template = ("existing", "com.apple.CoreSimulator.SimDeviceType.iPhone-17",
-                    "com.apple.CoreSimulator.SimRuntime.iOS-27-3")
-        device = "CA9A3452-D1AB-42A1-AF61-84734A4B4BB4"
-        with patch.object(supabase_check, "template", return_value=template), patch.object(
-                supabase_check, "output", return_value=device) as create, patch.object(
-                supabase_check.subprocess, "call", return_value=1) as invoke, patch.object(
-                supabase_check.subprocess, "run") as execute:
+            start.side_effect, start.return_value = None, "new"
             self.assertEqual(supabase_check.run(True), 1)
-        create.assert_called_once_with("xcrun", "simctl", "create", "WorkoutGuy-Supabase", *template[1:])
-        invoke.assert_called_once_with(["node", "scripts/ios-supabase/run.ts", device])
-        self.assertEqual(execute.call_args_list, [
-            call(["xcrun", "simctl", "bootstatus", device, "-b"], check=True, timeout=180),
-            call(["xcrun", "simctl", "delete", device], check=True),
-        ])
+        create.assert_called_with("WorkoutGuy-Supabase", *kind)
+        invoke.assert_called_once_with(["node", "scripts/ios-supabase/run.ts", "new"])
