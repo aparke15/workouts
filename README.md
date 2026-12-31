@@ -82,11 +82,13 @@ With custom SMTP the email limit starts at 30 an hour (**Authentication → Rate
 
    **Testing on a branch**: Cloudflare Pages builds each branch at `https://<branch>.workout-guy.pages.dev`. Preview builds use the **Preview** environment variables, which are set separately from Production. Add that address to the Google client's JavaScript origins and to Supabase's redirect URLs.
 
-8. **Exercise library admin** (you): in the SQL editor, make your account the one that reviews suggested exercises:
+8. **Sign in with Apple** (optional, off by default): follow [the setup](ios/docs/apple-sign-in.md#setup) in Apple's developer account and in Supabase, then set `VITE_APPLE_SIGN_IN=true` and redeploy. The secret Supabase needs for it expires every six months.
+
+9. **Exercise library admin** (you): in the SQL editor, make your account the one that reviews suggested exercises:
    ```sql
    insert into public.library_admins (user_id) select id from auth.users where email = 'you@example.com';
    ```
-   The account tab then shows **review suggestions**. Add more admins the same way; remove one with `delete from public.library_admins where user_id = ...`.
+   For an account that hides its email with Apple, use the address the account tab shows. The account tab then shows **review suggestions**. Add more admins the same way; remove one with `delete from public.library_admins where user_id = ...`.
 
 ### Security
 - **Database**: the app reads only the `records` table, and only rows from spaces it belongs to. Nothing can be written directly; every write goes through a function that checks membership and role. `push_records` refuses a push of more than 500 records, or one that would take a space past 100,000. A malformed record, or one over 100 KB, is refused on its own and the rest of the push still lands: the phone keeps it, stops sending it, and lists it on the account screen until it's edited. A change dated more than an hour ahead (a phone whose clock runs fast) is stored with the server's time instead, and the phone takes that copy; a far-future timestamp would otherwise win every later conflict and lock the record.
@@ -100,7 +102,7 @@ With custom SMTP the email limit starts at 30 an hour (**Authentication → Rate
 - **Privacy policy**: `/privacy.html`, built from `src/legal/privacy.html` with `VITE_CONTACT_EMAIL` filled in. Keep it in step with what the app stores. `vite preview` (so the e2e tests) serves the same headers.
 - **Dashboard settings to check** (they aren't in code):
   - **Authentication → URL Configuration**: Site URL and redirect URLs list only `https://workout-guy.pages.dev`.
-  - **Authentication → Providers**: email (and Google, if used) only; anonymous sign-ins and phone off.
+  - **Authentication → Providers**: email (and Google and Apple, if used) only; anonymous sign-ins and phone off.
   - **Authentication → Email**: email OTP expiry about 600 seconds.
   - Send from a Gmail account used only for this app.
   - Two-factor authentication on Supabase, Cloudflare, GitHub and that Google account.

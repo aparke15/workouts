@@ -104,6 +104,8 @@ operation (S4).
   sign-in. Google uses `WebAuthenticationSession` with
   an ephemeral browser session and S256 PKCE. A callback is accepted only
   for the pending attempt and only once. Fragment tokens are rejected.
+  Sign in with Apple shows only in builds that can sign its entitlement. See
+  [Sign in with Apple](apple-sign-in.md).
 - **Data already on the phone moves into the account** (#204, web
   `spaceLifecycle.settle`). The sign-in sheet says so first. An active
   workout refuses sign-in before any request, because training closes until
