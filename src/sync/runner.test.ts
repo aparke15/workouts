@@ -913,6 +913,12 @@ describe('a backup while another tab changes what this phone shows', () => {
     await expect(makeBackup()).rejects.toThrow('your spaces changed while it was being made. try again.');
   });
 
+  it("stops while this phone still holds the last account's records", async () => {
+    // Their session ended without a sign-out here, and this account's first sync hasn't run yet.
+    await setSetting('account.owner', 'last');
+    await expect(makeBackup()).rejects.toThrow(/account changed/);
+  });
+
   it.each(['answers with the next account', 'answers nobody'])('stops if the account changes: the server %s', async (then) => {
     vi.mocked(sb.mySpaces).mockResolvedValueOnce([home]);
     // Requests go out as whoever is signed in by then.

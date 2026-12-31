@@ -69,7 +69,8 @@ out (non-goals):
     what's on this phone", and the file says `source: "phone"`.
   - a space lost while the backup is made (the trainer removed the client, or another tab deleted
     it): no file, "your spaces changed while it was being made. try again." The server answers for
-    it with no rows, not an error, so the list of spaces is read again at the end.
+    it with no rows, not an error, so the list of spaces is read again at the end. Another account
+    signing in meanwhile stops it too.
 - **restore** opens the file picker (`<input type=file accept="application/json,.json">`, the
   same as `AddProgram`, Programs.tsx:393; iOS opens Files). Then a bottom sheet:
   - pick the section when the file has several (radio list; default the one whose id is the

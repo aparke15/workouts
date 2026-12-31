@@ -3,7 +3,8 @@ import { PHONE_SPACE, buildBackup, rowCount, clientTraining, overlay, type Backu
 import type { BaseRecord, ID } from '../domain/types';
 import { isValidAccountRecord, isValidRecord } from '../domain/validate';
 import { refusedRecords, type Remote, type SyncKind } from './replicator';
-import { storedSpace } from './spaceLifecycle';
+import { accountOwner, storedSpace } from './spaceLifecycle';
+import { AccountChanged } from './spaceList';
 import type { SpaceInfo } from './status';
 
 /*
@@ -45,15 +46,20 @@ export async function phoneRows<K extends SyncKind>(d: LiftDB, kinds: readonly K
 
 /**
  * What this phone holds and the space it's from, read at once: another tab can switch spaces or
- * sign out at any moment, and no record may end up under another space's name.
+ * sign out at any moment, and no record may end up under another space's name. Throws if it's all
+ * still another account's: a session can end without a sign-out here, and what's here only goes
+ * with the next account's first sync (claimAccount).
  */
-const phoneCopy = (d: LiftDB) =>
-  d.transaction('r', [...TABLES], async () => ({
-    shown: await storedSpace(d),
-    loading: await d.loadingNow(),
-    space: await phoneRows(d, RECORD_KINDS),
-    account: await phoneRows(d, ACCOUNT_KINDS),
-  }));
+const phoneCopy = (d: LiftDB, user?: ID) =>
+  d.transaction('r', [...TABLES], async () => {
+    if (user && ((await accountOwner(d, user)) ?? user) !== user) throw new AccountChanged();
+    return {
+      shown: await storedSpace(d),
+      loading: await d.loadingNow(),
+      space: await phoneRows(d, RECORD_KINDS),
+      account: await phoneRows(d, ACCOUNT_KINDS),
+    };
+  });
 
 const PAGE = 1000;
 
@@ -107,15 +113,16 @@ export class SpacesChanged extends Error {
 /**
  * A backup from the server: every space `spaces` lists and the account's records, with the
  * changes this phone hadn't pushed when it started laid over the shown space and the account.
- * `checkAccount` throws once someone else is signed in: requests go out as whoever is.
+ * `user` is whose it is. `checkAccount` throws once someone else is signed in: requests go out as
+ * whoever is.
  */
 export async function serverSnapshot(
   d: LiftDB,
-  src: { spaces: () => Promise<SpaceInfo[]>; remote: (space: ID) => Remote<RecordKind>; account: Remote<AccountKind>; checkAccount?: () => void },
+  src: { user?: ID; spaces: () => Promise<SpaceInfo[]>; remote: (space: ID) => Remote<RecordKind>; account: Remote<AccountKind>; checkAccount?: () => void },
   opts: SnapshotOptions = {},
 ): Promise<Backup> {
   // Before the server: a change that goes up meanwhile is then in one or the other.
-  const phone = await phoneCopy(d);
+  const phone = await phoneCopy(d, src.user);
   const check = () => {
     stopIfAborted(opts.signal);
     src.checkAccount?.();

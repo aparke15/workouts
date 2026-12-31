@@ -644,9 +644,9 @@ export async function makeBackup(opts: backup.SnapshotOptions = {}): Promise<Bac
     if (!user) return backup.phoneSnapshot(db);
     listed.signedIn(user.id);
     checkAccount = accountGuard(user.id);
-    return await backup.serverSnapshot(db, { spaces: sb.mySpaces, remote: sb.supabaseRemote, account: sb.accountRemote, checkAccount }, opts);
+    return await backup.serverSnapshot(db, { user: user.id, spaces: sb.mySpaces, remote: sb.supabaseRemote, account: sb.accountRemote, checkAccount }, opts);
   } catch (e) {
-    if (e instanceof backup.SpacesChanged || (e instanceof DOMException && e.name === 'AbortError')) throw e;
+    if (e instanceof AccountChanged || e instanceof backup.SpacesChanged || (e instanceof DOMException && e.name === 'AbortError')) throw e;
     // Signed out in another tab, say: the phone is empty by now, or someone else's.
     checkAccount();
     console.warn('backup from the server failed; using this phone', e);

@@ -11,7 +11,7 @@ import { applyRestore, localLookup } from '../db/backup';
 import { withoutSyncMark } from '../db/db';
 import { parseBackup, planRestore, restoreTarget } from '../domain/backup';
 import { CLIENT_WRITABLE, pendingCount, syncSpace } from './engine';
-import { refusedRecords } from './replicator';
+import { REFUSED_PREFIX, refusedRecords } from './replicator';
 import { clearSpace, spaceLifecycle, storedSpace } from './spaceLifecycle';
 import type { SpaceInfo } from './status';
 import { SteeredRemote, TestServer } from './testRemote';
@@ -250,6 +250,24 @@ describe('a backup from the server', () => {
     expect(rows.days?.every((d) => (d as Day).programId === t.samProgram)).toBe(true);
     expect(rows.setPlans?.some((p) => (p as SetPlan).programId === later)).toBe(false);
     expect(rows.setPlans?.length).toBeGreaterThan(0);
+  });
+
+  it('holds a set the server refused: this phone has the only copy', async () => {
+    const t = await trainer();
+    const log = await setLogFor(t.samProgram, 'refused-log');
+    await db.syncWrite(async () => {
+      await db.setLogs.put(log);
+      await db.settings.put({ key: `${REFUSED_PREFIX}:${t.sam.id}`, value: JSON.stringify([{ kind: 'setLogs', id: log.id, reason: 'invalid' }]) });
+    });
+    const b = await snapshot(t.user);
+    expect(ids(section(b, t.sam.id).records.setLogs)).toEqual(['refused-log', 'sam-log-1']);
+  });
+
+  it("isn't made with the part of a space that had loaded when it was deleted elsewhere", async () => {
+    const t = await trainer();
+    await t.life.switchTo(t.alex);
+    await server.spaces(t.user).deleteSpace(t.alex.id);
+    await expect(snapshot(t.user)).rejects.toThrow(SpaceLoadingError);
   });
 
   it("keeps what's on a phone that hasn't entered a space yet", async () => {
