@@ -113,6 +113,34 @@ final class ControlsTests: XCTestCase {
         XCTAssertTrue(fixture.app.staticTexts["1 of 3 sets logged"].waitForExistence(timeout: 5))
     }
 
+    /// The old selection crashed the app on iOS 18 when the new number was shorter. In a longer
+    /// one it kept the first digits selected, so typing replaced only those.
+    func testButtonsPutTheCursorAfterTheNewNumber() {
+        continueAfterFailure = false
+        let fixture = ControlsFixture()
+        fixture.open(.empty)
+        for (id, number, button, result) in [("actual.reps", "10", "decrease", "9"),
+                                             ("actual.weight", "95", "increase", "100")] {
+            let field = fixture.app.textFields[id]
+            fixture.enter(id, number)
+            field.expectText(number)
+            fixture.tap("Done")
+            field.tap() // The first tap selects the whole number.
+            fixture.tap("\(id).\(button)")
+            field.expectText(result)
+            field.typeText("1")
+            field.expectText(result + "1")
+            fixture.tap("Done")
+        }
+        // Typing in the middle leaves the cursor there.
+        let weight = fixture.app.textFields["actual.weight"]
+        fixture.enter("actual.weight", "1234")
+        weight.expectText("1234")
+        weight.tap()
+        weight.typeText(".5")
+        weight.expectText("12.534")
+    }
+
     func testRepsOnlyFractionAndBlankSuggestion() {
         continueAfterFailure = false
         let fixture = ControlsFixture()
