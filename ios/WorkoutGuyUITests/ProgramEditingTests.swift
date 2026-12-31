@@ -222,6 +222,9 @@ final class ProgramEditingTests: XCTestCase {
         tap("Done", line: line)
     }
 
+    /// Taps the stepper's +, by position: iOS 26 doesn't call it "Increment".
+    private func addSet() { app.steppers["exercise.sets"].buttons.element(boundBy: 1).tap() }
+
     func testEditExerciseFillsTheFormRetriesUndoesAndKeepsTheChange() {
         launch(["-failFirstCorrectionEdit"])
         createPull()
@@ -242,7 +245,7 @@ final class ProgramEditingTests: XCTestCase {
 
         tap("Edit Row")
         replace("Starting weight", "20", with: "40")
-        app.steppers["exercise.sets"].buttons["Increment"].tap()
+        addSet()
         tap("Save exercise")
         see("Set 1 · 40 lb × 12")
         see("Set 4 · 40 lb × 12")
@@ -289,7 +292,7 @@ final class ProgramEditingTests: XCTestCase {
         launch()
         createPull(inDraft: true)
         tap("Edit Row")
-        app.steppers["exercise.sets"].buttons["Increment"].tap()
+        addSet()
         replace("Starting weight", "20", with: "25")
         tap("Save exercise")
         see("Set 4 · 25 lb × 12")
