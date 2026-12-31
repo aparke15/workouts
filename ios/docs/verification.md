@@ -77,10 +77,15 @@ settings of `verify.sh` that Gaius doesn't need:
 
 | Setting | Effect |
 | --- | --- |
-| `SIMULATOR_SLIM=1` | Starts the simulator without the iOS services the app doesn't use, such as widgets, Siri and iCloud. A normal one overloads the machine for ten minutes or longer. [slim.py](../scripts/slim.py) has the list. Shorten it when the app starts to use one of them. It also turns off iOS's noisiest logs, which makes UI tests about a quarter faster |
+| `SIMULATOR_SLIM=1` | Starts the simulator without the iOS services the app doesn't use, such as widgets, Siri and iCloud. A normal one overloads the machine for ten minutes or longer. [slim.py](../scripts/slim.py) has the list. Shorten it when the app starts to use one of them. It also turns off iOS's two noisiest logs, which makes UI tests up to a quarter faster |
 | `SIMULATOR_WORKERS=1` | One simulator at a time, not up to three |
 | `SIMULATOR_IOS=27` | The newest iPhone 17 of that iOS version, not the one Gaius has |
 | `--build`, `--products`, `--part`, `--report` | Build once, test one part of the suite on each machine, and write what ran for `report` |
+
+A UI test passes on these Macs too if it waits for what it needs, not for a
+fixed time. Ask `settlesOnScreen()` before a tap that follows something
+moving, such as a closing sheet. Check typed text with `expectText()`,
+because `typeText` can return before the app has taken in the last keys.
 
 ## Verify from the repository root
 
