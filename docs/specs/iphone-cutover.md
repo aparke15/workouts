@@ -937,8 +937,8 @@ the same rows.
 3. Reconnect.
 
 **Expect.** The app opens on your workouts without a connection. The workout is
-on the web once after reconnecting. Builds without the offline opening work say
-"Connect to open your workouts" instead.
+on the web once after reconnecting. While offline, a line at the top says that
+changes are saved on the iPhone and will sync later.
 
 - [ ] Passed. What happened:
 

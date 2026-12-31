@@ -322,7 +322,9 @@ final class AccountDeletionTests: XCTestCase {
         for relaunch in [false, true] {
             let (phone, scope) = try await signedIn()
             phone.remote.deleteAccount("a@example.invalid")
-            let locked = relaunch ? try await phone.relaunch(online: true) : await phone.account.sync(online: true)
+            // A relaunch opens what's on the phone first. The sync after it asks.
+            if relaunch { _ = try await phone.relaunch(online: true) }
+            let locked = await phone.account.sync(online: true)
             XCTAssertEqual(locked.phase, .locked(.deleted))
             XCTAssertNil(locked.context)
             let current = await phone.account.isCurrent(scope)

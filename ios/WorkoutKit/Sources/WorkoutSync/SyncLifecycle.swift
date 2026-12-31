@@ -19,6 +19,26 @@ package struct Membership: Sendable, Equatable {
     }
 }
 
+extension Membership {
+    init(_ id: String, _ saved: SavedMembership) {
+        let role: SpaceRole = switch saved.role {
+        case .personal: .personal
+        case .trainer: .trainer
+        case .client: .client
+        }
+        self.init(id, role, name: saved.name, trainerEmail: saved.trainerEmail, members: saved.members)
+    }
+
+    var saved: SavedMembership {
+        let role: SavedMembership.Role = switch role {
+        case .personal: .personal
+        case .trainer: .trainer
+        case .client: .client
+        }
+        return SavedMembership(role: role, name: name, trainerEmail: trainerEmail, members: members)
+    }
+}
+
 /// These are logical operations for a synthetic adapter, not new RPCs.
 package enum LifecycleRequest: Sendable {
     case membership
@@ -89,8 +109,9 @@ package struct SyncLifecycle: Sendable {
             throw LifecycleError.denied
         }
         try writer.replicationCommand(pass) { _ in }
-        let role = Self.role(in: pass.space, rows)
-        binding.recordRole(isClient: role == .client, trainsClient: role == .trainer)
+        let shown = rows.first { $0.id.utf8.elementsEqual(pass.space.id.utf8) }
+        binding.recordRole(isClient: shown?.role == .client, trainsClient: shown?.role == .trainer)
+        if let shown { try writer.rememberMembership(shown.saved, pass) }
         return rows
     }
 
@@ -136,7 +157,9 @@ package struct SyncLifecycle: Sendable {
     }
 
     /// Authenticate membership without exposing records or sending pending
-    /// edits. Reopening always passes this check before any offline access.
+    /// edits. A space opens without this check only after it passed once
+    /// (SessionCoordinator.openSaved), and then sends nothing until a sync has
+    /// read a new list.
     /// Returns the role in the shown space, or nil when no space is shown.
     @discardableResult
     func validateMembership() async throws -> SpaceRole? {

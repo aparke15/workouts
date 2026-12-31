@@ -586,6 +586,15 @@ final class SupabaseContractTests: XCTestCase {
         } catch {
             XCTAssertTrue(error is CancellationError, "\(error)")
         }
+        // Wi-Fi with a login page can't show the server's certificate.
+        await fails(.offline) { try await self.transport(Failing(.serverCertificateUntrusted)).sendCode(email: "a@example.invalid", captcha: nil) }
+        // Its page, or a proxy's, never ends the session, whatever the status.
+        let saved = SessionCredentials(account: "u", access: "t", refresh: "r", expiresAt: 1)
+        for status in [200, 401, 403, 511] {
+            let portal = Script()
+            portal.expect(status, Data("<html>".utf8))
+            await fails(.unavailable) { try await self.transport(portal).resume(saved) }
+        }
         // Success that is not JSON is unavailable, never an empty success.
         let script = Script()
         script.expect(200, Data("<html>".utf8))

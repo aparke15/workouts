@@ -93,11 +93,19 @@ server contract supports exact replay of the original operation (S4).
 
 ## What the app does
 
-- **Launch**: `AccountService.start` never reads account rows. An
-  anonymous store stays on the local path. An account-owned store shows
-  `AccountGateView` ("Checking your account") until the owner is
-  validated online and S4 membership is confirmed. An offline relaunch
-  stays closed, which is stricter than web.
+- **Launch**: an anonymous store stays on the local path. For an account,
+  `AccountService.start` opens the last shown space from the phone without
+  a request, as web does ([ADR 0013](../../docs/adr/0013-the-iphone-opens-a-signed-in-space-offline.md)).
+  It needs a readable Keychain session for the same sign-in and owner, a
+  finished first load, and a membership the server confirmed on this phone.
+  Otherwise `AccountGateView` stays up until a connection settles it.
+  There is no limit on time offline.
+- **Offline** training saves under that account and space. The first sync
+  renews the session, then reads membership, then sends. The `ScopeToken`
+  doesn't change, so a workout on screen stays open. A notice above every
+  training screen says that changes are saved and will sync. It also shows
+  when a server can't be reached through a working network. A request is
+  given up after 30 seconds, and a login page's answer never ends the session.
 - **Sign-in** follows web Welcome with Google or a 6–10 digit email code.
   Sending the code and checking it each take a fresh CAPTCHA response
   when one is required. Missing verification settings disable email
@@ -149,8 +157,9 @@ server contract supports exact replay of the original operation (S4).
   a workout is in progress, or the space is no longer the account's.
   Afterwards the Workout tab opens, as web opens Today.
 - **Losing a space** (removed by the trainer, or deleted) removes its rows,
-  including unsent ones, at the next sync. The app names the lost space and
-  opens the next one in onboarding order at once.
+  including unsent ones, at the next sync. The app names the lost space, says
+  that unsynced changes went with it, and opens the next one in onboarding
+  order at once.
 - **Sync triggers** match web `runner.ts`: launch, foreground, reconnect
   (NWPathMonitor), every five minutes while active, and two seconds after
   any committed edit, including set corrections, skips, timers, units and
@@ -236,8 +245,8 @@ server contract supports exact replay of the original operation (S4).
   next sync or account request renews the access token under the same
   `ScopeToken`, so nothing on screen closes, and every sync checks
   membership before moving a record. Each trigger renews at most once. If
-  the server refuses the renewal, the account locks. A relaunch still needs
-  a connection. Refresh tokens are single use, so a renewed token is kept
+  the server refuses the renewal, the account locks. A relaunch counts the
+  stored token as expired, so it renews before its first request. Refresh tokens are single use, so a renewed token is kept
   even if the space changes or the Keychain refuses the write meanwhile.
   Revocation locks the store and keeps unsent edits for the same owner.
   Another account cannot take them over (`otherAccount`).
@@ -354,8 +363,6 @@ Features still to build:
    in [trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)
    exists and supports exact replay after a lost reply.
 3. **Sign in with Apple**, next to Google.
-4. **Opening offline while signed in.** A relaunch without a connection
-   stays closed today.
 
 Checks still to do on an isolated hosted project unless noted:
 
@@ -500,6 +507,9 @@ for the remaining cases, including refused writes and conflicting goals.
 | `-syntheticServerOffline` | The server refuses every request as offline (persists for the folder) |
 | `-syntheticLoadFails` | Every download of a space fails with a server error until someone taps Try again |
 | `-syntheticLoadFailsOnce` | Only the first one fails, so the app has to retry by itself |
+| `-syntheticServerOnline` | Ends `-syntheticServerOffline` for the folder |
+| `-syntheticServerStalled` | The first session renewal is never answered |
+| `-syntheticRemoved` | The trainer removes `client@example.invalid` from their space |
 | `-syntheticRevoke` | Revokes every session at launch |
 | `-syntheticPeerRename` | Renames Program A to Winter training on the synthetic server at launch. The first foreground sync must bring the new name to the phone. |
 | `-syntheticShortSession` | Access tokens last eight seconds |
@@ -554,8 +564,8 @@ text size and at `UICTContentSizeCategoryAccessibilityM`. Use a fresh
 | Client role | Sign in as `client@example.invalid`, Account tab | `account.space` |
 | Switcher | Sign in as `both@example.invalid`, Workout tab, `workout.space` | `spaces.row.space-both` |
 | First load stopped | Sign in with `-syntheticLoadFails` | `gate.loadingStopped` |
-| Offline relaunch | Sign in, relaunch with `-syntheticServerOffline` | `gate.offline` |
-| Expired session at offline launch | Sign in with `-syntheticShortSession`, advance the fixture clock one minute, relaunch with `-syntheticServerOffline` | `gate.offline` with a usable `gate.retry`. Account training stays closed until validation succeeds. |
+| Offline relaunch | Sign in, wait for Program A, relaunch with `-syntheticServerOffline` | `account.offlineNotice` |
+| Expired session at offline launch | Sign in with `-syntheticShortSession`, wait for Program A, advance the fixture clock one minute, relaunch with `-syntheticServerOffline` | `account.offlineNotice`. Training is open. |
 | Sign in again | Sign in, relaunch with `-syntheticRevoke` | `gate.signInAgain` |
 | Goal review | Restore with `-testBackupFiles -localGoalFile`, relaunch with `-syntheticRestoredGoals`, sign in as `restored@example.invalid`, `account.reviewGoals` | `account.goals.confirm` |
 | Blocked goal review | As above with `-changedCounting` | `account.goals.blocked` |

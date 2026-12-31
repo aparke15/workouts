@@ -696,61 +696,6 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(ready.phase, .ready)
     }
 
-    func testAccountOfflineRelaunchStaysClosedUntilValidated() async throws {
-        let dir = try folder()
-        let remote = server()
-        let url = dir.appending(path: "w.sqlite")
-        let first = service(try WorkoutStore(url: url), remote, folder: dir)
-        _ = await first.start(online: true)
-        _ = try await signIn(first, "a@example.invalid")
-        remote.setOnline(false)
-        let relaunched = service(try WorkoutStore(url: url), remote, folder: dir)
-        let locked = await relaunched.start(online: false)
-        XCTAssertEqual(locked.phase, .locked(.offline))
-        XCTAssertNil(locked.context)
-        XCTAssertEqual(locked.pending, 0)
-        let still = await relaunched.sync(online: false)
-        XCTAssertEqual(still.phase, .locked(.offline))
-        remote.setOnline(true)
-        let unlocked = await relaunched.sync(online: true)
-        let scope = try XCTUnwrap(unlocked.trainingScope)
-        XCTAssertEqual(scope.shown.id, "space-a")
-        let present = try await has(relaunched, scope, program: "program-a")
-        XCTAssertTrue(present)
-    }
-
-    func testAccountExpiredOfflineRelaunchRecoversWhenTheProviderReturns() async throws {
-        let dir = try folder()
-        let remote = server { $0.sessionLifetime = 8_000 }
-        let url = dir.appending(path: "w.sqlite")
-        let first = service(try WorkoutStore(url: url), remote, folder: dir)
-        _ = await first.start(online: true)
-        let signedIn = try await signIn(first, "a@example.invalid")
-        let original = try XCTUnwrap(signedIn.trainingScope)
-        let saved = try await has(first, original, program: "program-a")
-        XCTAssertTrue(saved)
-
-        clock.withLock { $0 += 60_000 }
-        remote.setOnline(false)
-        let relaunched = service(try WorkoutStore(url: url), remote, folder: dir)
-        // The path monitor may still report connectivity when the provider is unreachable.
-        let locked = await relaunched.start(online: true)
-        XCTAssertEqual(locked.phase, .locked(.offline))
-        XCTAssertNil(locked.context)
-        XCTAssertNil(locked.trainingScope)
-        let retry = await relaunched.sync(online: false)
-        XCTAssertEqual(retry.phase, .locked(.offline))
-        XCTAssertNil(retry.trainingScope)
-
-        remote.setOnline(true)
-        let recovered = await relaunched.sync(online: true)
-        let restored = try XCTUnwrap(recovered.trainingScope)
-        XCTAssertEqual(recovered.context?.account, "synthetic-a")
-        XCTAssertEqual(restored.shown.id, original.shown.id)
-        let present = try await has(relaunched, restored, program: "program-a")
-        XCTAssertTrue(present)
-    }
-
     func testAccountRevocationLocksButKeepsUnsentEditsForTheSameOwner() async throws {
         let dir = try folder()
         let remote = server()
@@ -920,7 +865,8 @@ final class AccountServiceTests: XCTestCase {
         _ = try await signIn(first, "a@example.invalid")
         let second = service(try WorkoutStore(url: url), remote, folder: dir)
         let offline = await second.start(online: false)
-        XCTAssertEqual(offline.phase, .locked(.offline))
+        XCTAssertEqual(offline.phase, .ready)
+        XCTAssertEqual(offline.activity, .offline)
         XCTAssertFalse(offline.canRemoveAccountData)
         await fails(.locked) { _ = try await second.removeAccountData(online: false) }
         try FileManager.default.removeItem(at: dir.appending(path: "synthetic-session"))
@@ -1158,10 +1104,11 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(again.trainingScope, scope)
         XCTAssertEqual(again.pending, 0)
         XCTAssertEqual(resumes(remote), before + 1)
-        // A relaunch is different: it stays closed until validated online.
+        // So does a relaunch, on a new grant (OfflineAccountTests).
         let relaunched = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
-        let closed = await relaunched.start(online: false)
-        XCTAssertEqual(closed.phase, .locked(.offline))
+        let reopened = await relaunched.start(online: false)
+        XCTAssertEqual(reopened.trainingScope?.shown, scope.shown)
+        XCTAssertEqual(resumes(remote), before + 1)
     }
 
     func testAccountRevokedWhileExpiredLocksAtTheNextRenewal() async throws {

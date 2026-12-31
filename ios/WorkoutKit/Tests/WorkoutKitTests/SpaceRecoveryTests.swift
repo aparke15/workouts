@@ -625,7 +625,7 @@ extension WorkoutStoreTests {
         XCTAssertEqual(try copy.integer("SELECT max(version) FROM migrations"), 3)
         XCTAssertEqual(try copy.integer("SELECT count(*) FROM records"), 3)
         try await store.command(in: home) { tx in
-            XCTAssertEqual(try tx.db.integer("SELECT max(version) FROM migrations"), 13)
+            XCTAssertEqual(try tx.db.integer("SELECT max(version) FROM migrations"), 14)
             XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM sync_regeneration"), 1)
             XCTAssertEqual(try queued(tx), ["p"])
             XCTAssertEqual(try tx.cursor(.space)?.revision, 9)

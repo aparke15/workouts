@@ -42,6 +42,8 @@ package actor SessionCoordinator {
     package private(set) var renewals = 0
     /// The role read when the open grant was validated. Nil without a space.
     package private(set) var role: SpaceRole?
+    /// The shown space as last saved, when `openSaved` opened this grant.
+    package private(set) var remembered: Membership?
 
     package init(store: WorkoutStore, remote: any SessionTransport, vault: any SessionVault,
                  captchaRequired: Bool, now: @escaping @Sendable () -> Int64) async throws {
@@ -174,8 +176,31 @@ package actor SessionCoordinator {
         return stored.credentials
     }
 
-    /// A restart never trusts a cached identity or access token. When
-    /// offline, leave all rows and marks in place and expose none of them.
+    /// Show the account's last space from this device, without a request, as
+    /// web does. False leaves the account closed: see openSavedAccount. The
+    /// stored session must be readable and belong to the shown owner. The
+    /// access token counts as expired, so the first request renews the
+    /// session, and every sync reads membership before it sends a record.
+    package func openSaved() async throws -> Bool {
+        guard !busy else { throw SessionError.busy }
+        guard phase == .locked, let saved = try await store.checkAccount(lease), saved.phase == .active
+        else { return false }
+        _ = try credentials(for: saved)
+        busy = true
+        defer { busy = false }
+        let permit = SessionPermit(reopened: now)
+        guard let opened = try await store.openSavedAccount(lease, instance: saved.id, valid: permit.valid)
+        else { return false }
+        let space = Membership(opened.binding.space.id, opened.membership)
+        active = AuthorizedTransport(remote: remote, binding: opened.binding, access: "", permit: permit)
+        role = space.role
+        remembered = space
+        phase = .ready
+        return true
+    }
+
+    /// Ask the server first. Used when nothing can open from this device
+    /// (`openSaved`), so rows and marks stay in place and closed offline.
     package func resume(online: Bool) async throws {
         guard !busy else { throw SessionError.busy }
         if phase == .pendingSignOut {
@@ -205,8 +230,9 @@ package actor SessionCoordinator {
             return try await finishDeletion()
         }
         guard saved.phase == .active else { throw SessionError.locked }
-        guard online else { throw SessionError.offline }
+        // An unreadable session needs a sign-in, not a connection.
         let previous = try credentials(for: saved)
+        guard online else { throw SessionError.offline }
         try Task.checkCancellation()
         let fresh: SessionCredentials
         do { fresh = try await remote.resume(previous) }
@@ -274,6 +300,7 @@ package actor SessionCoordinator {
         unsaved = nil
         active = candidate
         role = validated
+        remembered = nil
         phase = .ready
     }
 

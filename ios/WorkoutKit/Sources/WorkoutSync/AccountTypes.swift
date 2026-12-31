@@ -94,14 +94,17 @@ public struct AccountContext: Sendable, Equatable {
     /// Nil until known. The onboarding screen asks when the server has none.
     public let accountType: AccountType?
     public let accountTypeKnown: Bool
+    /// The shown space as this iPhone last knew it, until a sync of this
+    /// grant reads the list. Only for its name.
+    var remembered: AccountSpace?
 
     public var account: String { scope.account }
     public var space: String? { scope.hasSpace ? scope.shown.id : nil }
     public var generation: Int64 { scope.shown.generation }
-    /// The shown space, named once a sync of this grant has read the list.
+    /// The shown space, named by the list or by what this iPhone remembers.
     public var shownSpace: AccountSpace? {
         guard let space else { return nil }
-        return spaces.first { $0.id.utf8.elementsEqual(space.utf8) } ?? role.map { AccountSpace(id: space, role: $0) }
+        return spaces.first { $0.id.utf8.elementsEqual(space.utf8) } ?? remembered ?? role.map { AccountSpace(id: space, role: $0) }
     }
     /// Clients log against a trainer's plan and cannot change structure (web useCanEdit).
     public var canEditPrograms: Bool { role != .client }
@@ -113,7 +116,7 @@ public struct AccountSnapshot: Sendable, Equatable {
         case unavailable
         /// Provider available, this iPhone holds only anonymous data.
         case signedOut
-        /// Account data stays on this iPhone but is closed until validated.
+        /// Account data stays on this iPhone but can't open. See Lock.
         case locked(Lock)
         case ready
         /// Sign-out was committed locally and waits for the server or cleanup.
@@ -126,7 +129,8 @@ public struct AccountSnapshot: Sendable, Equatable {
     public enum Lock: Sendable, Equatable {
         /// Validation in progress.
         case checking
-        /// A restart offline. Nothing is shown until the owner is checked online.
+        /// Nothing can open without a connection yet: no space, its first
+        /// load unfinished, or a space the server never confirmed here.
         case offline
         /// The server refused this session. Sign in again as the same owner.
         case signInAgain

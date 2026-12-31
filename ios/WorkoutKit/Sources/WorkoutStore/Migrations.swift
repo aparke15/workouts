@@ -335,6 +335,11 @@ extension Database {
                 ) STRICT
                 """)
             try db.execute("INSERT INTO backup_times(singleton) VALUES (1)")
+        },
+        { db, _ in
+            // The shown space as the server last described it. Without it an
+            // offline launch stays closed, so older stores need one connection.
+            try db.execute("ALTER TABLE account_session ADD COLUMN membership TEXT")
         }
     ]
 

@@ -157,6 +157,15 @@ public final class SyntheticAccountServer: Sendable {
         return hold
     }
 
+    /// Leave the next session renewal without an answer until `release` opens,
+    /// as a stalled network would. Nothing reaches the server before then.
+    @discardableResult
+    public func holdNextRenewal() -> SyntheticHold {
+        let hold = SyntheticHold()
+        holds.withLock { $0["resume"] = hold }
+        return hold
+    }
+
     /// The records the server holds for one space, whoever sent them.
     func rows(in space: String) -> [Row] { state.withLock { $0.rows.filter { $0.set == "space" && $0.space == space } } }
 
@@ -337,7 +346,11 @@ extension SyntheticAccountServer: SessionTransport {
     }
 
     package func resume(_ saved: SessionCredentials) async throws -> SessionCredentials {
-        try mutate("resume") { current in
+        if let hold = holds.withLock({ $0.removeValue(forKey: "resume") }) {
+            hold.arrived.open()
+            await hold.release.wait()
+        }
+        return try mutate("resume") { current in
             try requireOnline(current)
             guard current.refresh.removeValue(forKey: saved.refresh) == saved.account else { throw SessionError.unauthorized }
             current.access = current.access.filter { $0.value != saved.account || $0.key != saved.access }

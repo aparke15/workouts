@@ -77,6 +77,9 @@ package struct URLSessionExchange: HTTPExchange {
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.urlCredentialStorage = nil
+        // The whole answer, as web's ANSWER_LIMIT_MS. The request's own limit
+        // only counts silence, so a trickling network could hold a sync open.
+        configuration.timeoutIntervalForResource = 30
         session = URLSession(configuration: configuration)
     }
 
@@ -156,7 +159,10 @@ package struct SupabaseSessionTransport: SessionTransport {
         catch let error as URLError {
             switch error.code {
             case .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost,
-                 .cannotConnectToHost, .dataNotAllowed, .internationalRoamingOff:
+                 .cannotConnectToHost, .dataNotAllowed, .internationalRoamingOff, .dnsLookupFailed,
+                 // Wi-Fi with a login page answers in the server's place.
+                 .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasUnknownRoot,
+                 .serverCertificateHasBadDate, .serverCertificateNotYetValid:
                 throw SessionError.offline
             case .cancelled: throw CancellationError()
             default: throw SessionError.unavailable
@@ -168,6 +174,11 @@ package struct SupabaseSessionTransport: SessionTransport {
         if !data.isEmpty { value = try? RecordValue(json: data) }
         guard (200..<300).contains(response.statusCode) else {
             if let known = refusal(value ?? .null) { return (known, Data()) }
+            // Only the service may end a session, and it always says why in
+            // JSON. A login page or proxy between here and there does not.
+            if response.statusCode == 401 || response.statusCode == 403, value?.fields == nil {
+                throw SessionError.unavailable
+            }
             throw Self.failure(status: response.statusCode, body: value ?? .null, surface == .auth)
         }
         guard let value else { throw SessionError.unavailable }

@@ -72,10 +72,10 @@ final class MixedClientSignInTests: XCTestCase {
         }
 
         let reopened = try open()
-        let closed = await reopened.start(online: false)
-        XCTAssertEqual(closed.phase, .locked(.offline))
-        XCTAssertNil(closed.trainingScope)
-        XCTAssertNil(closed.ownerJournalScope)
+        let offlineLaunch = await reopened.start(online: false)
+        XCTAssertEqual(offlineLaunch.activity, .offline)
+        XCTAssertEqual(offlineLaunch.trainingScope?.shown, scope.shown)
+        XCTAssertEqual(offlineLaunch.pending, 2)
         let synced = await reopened.sync(online: true)
         let restored = try XCTUnwrap(synced.trainingScope)
         XCTAssertEqual(restored.shown, scope.shown)

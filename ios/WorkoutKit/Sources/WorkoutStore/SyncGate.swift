@@ -80,8 +80,9 @@ package final class SyncBinding: Sendable {
     let valid: @Sendable () -> Bool
     private let role = OSAllocatedUnfairLock(initialState: (client: false, trainsClient: false))
 
-    /// From the latest membership list read under this binding. A signed-in
-    /// store never opens before one, so false means the account may edit.
+    /// From the latest membership list read under this binding, or the one
+    /// saved for this space when it opened without a connection. A signed-in
+    /// store never opens before either, so false means the account may edit.
     package var isClient: Bool { role.withLock { $0.client } }
     /// A client's space seen by their trainer. The notes there are the client's.
     package var trainsClient: Bool { role.withLock { $0.trainsClient } }

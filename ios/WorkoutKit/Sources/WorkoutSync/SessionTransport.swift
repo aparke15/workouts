@@ -122,6 +122,14 @@ final class SessionPermit: Sendable {
         self.now = now
     }
 
+    /// For a session read from this device. Its access token counts as
+    /// expired whatever the clock says, so the server must confirm the
+    /// session with a renewal before any request.
+    init(reopened now: @escaping @Sendable () -> Int64) {
+        state = OSAllocatedUnfairLock(initialState: State(phase: .promoted, expiresAt: 0, expired: true))
+        self.now = now
+    }
+
     /// Not revoked. Enough for local reads and edits.
     func valid() -> Bool { state.withLock { $0.phase != .revoked } }
 
