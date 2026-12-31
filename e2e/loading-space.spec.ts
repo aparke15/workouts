@@ -201,6 +201,8 @@ test('another tab of the app shows the space loading too, while this one switche
   await other.getByRole('button', { name: 'workout', exact: true }).click();
   await expect(loading).toHaveCount(0);
   await expect(other.getByRole('list', { name: 'inactive' }).getByRole('button', { name: /^eli block/ })).toBeVisible();
+  // And whose it is: what's made there now is eli's.
+  await expect(other.getByRole('button', { name: /^showing eli \(client\)/ })).toBeVisible();
 });
 
 test('a new phone signing in to an account that has programs shows them loading, never as none', async ({ browser }) => {
