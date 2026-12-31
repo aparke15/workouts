@@ -9,6 +9,8 @@ import { asUser as runAs, startServer } from '../src/sync/testServer.ts';
 
 const PORT = Number(process.env['FAKE_SUPABASE_PORT'] ?? 54321);
 const CODE = '123456';
+// Addresses starting with demo- are accounts that were given this password (App Review's, scripts/app-store).
+const PASSWORD = 'demo-password';
 // The Google client ID the e2e build uses (playwright.config.ts).
 const GOOGLE_CLIENT_ID = 'fake-client-id.apps.googleusercontent.com';
 
@@ -183,6 +185,16 @@ async function auth(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (!claims.email) return send(res, 400, { error_code: 'bad_jwt', msg: 'no email' });
     await pg.query('insert into auth.users (id, email) values ($1, $2) on conflict (email) do nothing', [randomUUID(), claims.email.toLowerCase()]);
     const u = (await pg.query<{ id: string; email: string }>('select id, email from auth.users where email = $1', [claims.email.toLowerCase()])).rows[0]!;
+    return send(res, 200, session(u));
+  }
+  if (path === 'token' && url.searchParams.get('grant_type') === 'password') {
+    const { email, password } = (await body(req)) as { email: string; password: string };
+    const address = email.toLowerCase();
+    if (!address.startsWith('demo-') || password !== PASSWORD) {
+      return send(res, 400, { code: 'invalid_credentials', error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
+    }
+    await pg.query('insert into auth.users (id, email) values ($1, $2) on conflict (email) do nothing', [randomUUID(), address]);
+    const u = (await pg.query<{ id: string; email: string }>('select id, email from auth.users where email = $1', [address])).rows[0]!;
     return send(res, 200, session(u));
   }
   if (path === 'token' && url.searchParams.get('grant_type') === 'pkce') {

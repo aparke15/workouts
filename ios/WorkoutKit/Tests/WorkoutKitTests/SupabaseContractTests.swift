@@ -413,7 +413,8 @@ final class SupabaseContractTests: XCTestCase {
         let auth: [(Int, String, SessionError)] = [
             (400, "captcha_failed", .captchaRequired), (403, "otp_expired", .invalidCode),
             (400, "email_address_invalid", .invalidEmail), (400, "flow_state_expired", .staleAttempt),
-            (400, "bad_code_verifier", .staleAttempt), (400, "refresh_token_already_used", .unauthorized),
+            (400, "bad_code_verifier", .staleAttempt), (400, "invalid_credentials", .invalidPassword),
+            (400, "email_not_confirmed", .invalidPassword), (400, "refresh_token_already_used", .unauthorized),
             (429, "anything", .refused), (400, "over_email_send_rate_limit", .refused),
             (403, "user_banned", .blocked), (400, "user_banned", .blocked),
             (401, "unknown", .unauthorized), (422, "unknown", .refused), (503, "unknown", .unavailable),
@@ -439,6 +440,7 @@ final class SupabaseContractTests: XCTestCase {
         }
         let saved = SessionCredentials(account: "u", access: "a", refresh: "r", expiresAt: 0)
         await refused(403, .blocked) { _ = try await adapter.verify(email: "a@example.invalid", code: "123456", captcha: nil) }
+        await refused(400, .blocked) { _ = try await adapter.signIn(email: "a@example.invalid", password: "p", captcha: nil) }
         await refused(400, .blocked) { _ = try await adapter.exchangeGoogle(code: "code-1", verifier: "verifier-1") }
         await refused(400, .unauthorized) { _ = try await adapter.resume(saved) }
         // Signing out finishes: the server already refuses the session.
@@ -497,6 +499,15 @@ final class SupabaseContractTests: XCTestCase {
             XCTAssertEqual(body["code_verifier"].text, "verifier-1")
         }
         _ = try await adapter.exchangeGoogle(code: "code-1", verifier: "verifier-1")
+        // Only iPhone signs in with a password.
+        script.expect(200, session) { sent in
+            XCTAssertEqual(sent.httpMethod, "POST")
+            XCTAssertEqual(sent.url?.path(), "/auth/v1/token")
+            XCTAssertEqual(sent.url?.query(), "grant_type=password")
+            let body = try RecordValue(json: XCTUnwrap(sent.httpBody))
+            XCTAssertEqual(body, ["email": "a@example.invalid", "password": " p ", "gotrue_meta_security": ["captcha_token": "t3"]])
+        }
+        _ = try await adapter.signIn(email: "a@example.invalid", password: " p ", captcha: "t3")
         let authorize = try XCTUnwrap(adapter.authorizeURL(challenge: "challenge-1", scheme: "workoutguy-synthetic"))
         let items = URLComponents(url: authorize, resolvingAgainstBaseURL: false)?.queryItems ?? []
         XCTAssertEqual(authorize.path(), "/auth/v1/authorize")

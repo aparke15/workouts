@@ -5,7 +5,7 @@ import os
 /// The synthetic adapter owns provider-specific validation. Never forward a
 /// provider's error text, a callback URL or credentials to the UI or logs.
 package enum SessionError: Error, Equatable {
-    case invalidEmail, invalidCode, captchaRequired, staleAttempt, busy
+    case invalidEmail, invalidCode, invalidPassword, captchaRequired, staleAttempt, busy
     case offline, unauthorized, expired, unavailable, storage, locked, pendingSignOut, scopeChanged
     /// A rate limit or provider refusal the person can retry later.
     case refused
@@ -41,6 +41,8 @@ package struct SessionCredentials: Codable, Sendable, CustomStringConvertible, C
 package protocol SessionTransport: Sendable {
     func sendCode(email: String, captcha: String?) async throws
     func verify(email: String, code: String, captcha: String?) async throws -> SessionCredentials
+    /// Only for accounts that were given a password, such as App Review's.
+    func signIn(email: String, password: String, captcha: String?) async throws -> SessionCredentials
     func exchangeGoogle(code: String, verifier: String) async throws -> SessionCredentials
     func resume(_ saved: SessionCredentials) async throws -> SessionCredentials
     func signOut(_ saved: SessionCredentials, instance: UUID) async throws

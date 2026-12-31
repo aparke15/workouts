@@ -4,7 +4,7 @@ Answers for version 1 with accounts, sync and coaching on. Apple's pages were re
 
 ## App Privacy
 
-Apple's [definitions](https://developer.apple.com/app-store/app-privacy-details/) and [form](https://developer.apple.com/help/app-store-connect/reference/app-information/app-privacy/). These match the policy, the privacy manifest and the table in [#267](https://github.com/aparke15/workouts/pull/267), read at commit `6a0d117`. #267 is also getting Emails or Text Messages. **Compare them again before submitting**, since sign-in, account and library work is still being merged.
+Apple's [definitions](https://developer.apple.com/app-store/app-privacy-details/) and [form](https://developer.apple.com/help/app-store-connect/reference/app-information/app-privacy/). These match the policy, the privacy manifest and the table in [#267](https://github.com/aparke15/workouts/pull/267), read at commit `c335850`. **Compare them again before submitting**, since sign-in, account and library work is still being merged.
 
 - Do you or your partners collect data from this app? **Yes**
 - Every type below: linked to the person **yes**, used for tracking **no**, purpose **App Functionality** only
@@ -37,7 +37,7 @@ If Sign in with Apple is added, the name and email it gives fall under the same 
 | Messaging and Chat | **Yes** | Clients and trainers write to each other in workout notes |
 | User-Generated Content | **Yes** | Apple means broad distribution, and an approved shared exercise reaches everyone who is signed in |
 | Social Media | No | No feed, likes or sharing to many people |
-| Unrestricted Web Access | No | The demo search opens the browser, outside the app |
+| Unrestricted Web Access | No | The demo search opens the browser or the YouTube app, outside this app |
 | Medical or Treatment Information | None | |
 | Parental Controls, Age Assurance | No | |
 | Advertising, Shared Location, Dating | No | |

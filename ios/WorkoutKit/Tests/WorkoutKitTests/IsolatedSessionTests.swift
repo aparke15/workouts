@@ -139,6 +139,53 @@ extension IsolatedSupabaseTests {
         try await driver.step("captcha-done")
     }
 
+    // MARK: App Review's password
+
+    /// The demo accounts were set up with the owner's steps (docs/app-store/review.md).
+    func testPasswordOpensOnlyADemoAccount() async throws {
+        struct Demo: Decodable { let email, password: String }
+        let driver = try Driver()
+        func demo(_ step: String, _ data: Data = Data()) async throws -> Demo {
+            try await JSONDecoder().decode(Demo.self, from: Data(driver.step(step, data).utf8))
+        }
+        let given = try await demo("password-setup")
+        let phone = try makePhone(driver, captcha: true)
+        let account = try phone.open()
+        _ = await account.start(online: true)
+        func signIn(_ email: String, _ password: String) async throws -> AccountSnapshot {
+            try await account.signIn(email: email, password: password, captcha: "XXXX.DUMMY.TOKEN.XXXX." + UUID().uuidString)
+        }
+        // An ordinary account, no account and a wrong password get the same answer.
+        for (email, password) in [(driver.owner, given.password), (UUID().uuidString + "@example.invalid", given.password),
+                                  (given.email, "wrong")] {
+            await fails(.invalidPassword) { _ = try await signIn(email, password) }
+        }
+        try await driver.step("password-refuse")
+        await fails(.captchaRequired) { _ = try await signIn(given.email, given.password) }
+        XCTAssertTrue(try phone.vault.load() == nil)
+        try await driver.step("password-allow")
+
+        let ready = try await signIn(given.email, given.password)
+        XCTAssertEqual(ready.phase, .ready)
+        let landed = await account.sync(online: true)
+        let scope = try XCTUnwrap(landed.context?.scope)
+        _ = try await account.openPersonalSpace(from: scope, online: true)
+        let synced = await settled(account)
+        XCTAssertEqual(synced.context?.role, .personal)
+        XCTAssertEqual(synced.context?.spaces.count, 5)
+        let shown = try XCTUnwrap(synced.trainingScope)
+        let filled = try await account.perform(in: shown) { try $0.record(.programs, id: "demo-own-upper-lower") != nil }
+        XCTAssertTrue(filled)
+        let left = try await account.signOut(discardUnsent: false, online: true)
+        XCTAssertEqual(left.phase, .signedOut)
+
+        let next = try await demo("password-rotate", Data(given.password.utf8))
+        await fails(.invalidPassword) { _ = try await signIn(given.email, given.password) }
+        let again = try await signIn(next.email, next.password)
+        XCTAssertEqual(again.phase, .ready)
+        _ = try await account.signOut(discardUnsent: false, online: true)
+    }
+
     // MARK: sessions
 
     /// Matches accessSeconds and reuseSeconds of the driver.
