@@ -5,7 +5,7 @@ import Foundation
 // `pnpm ios:library` writes that file and the cases ExerciseLibraryTests checks these rules
 // against. An exercise in a program is still any text. The library only suggests names.
 
-/// One exercise from the built-in catalog.
+/// One exercise from the built-in catalog or the shared library.
 public struct LibraryEntry: Decodable, Equatable, Identifiable, Sendable {
     public let name: String
     /// Other names for the same exercise.
@@ -25,12 +25,14 @@ public struct LibraryEntry: Decodable, Equatable, Identifiable, Sendable {
     public let cues: [String]
     /// Where the name falls among all names in alphabetical order.
     public let rank: Int
+    /// Set for an entry from the shared library, nil for a built-in one.
+    public let shared: SharedOrigin?
 
     public var id: String { name }
 
     public init(name: String, aliases: [String] = [], related: [String] = [], metric: String = "weight_reps",
                 muscles: [String] = [], stretch: Bool = false, mains: Int = 1, equipment: [String] = [], curated: Bool = false,
-                cues: [String] = [], rank: Int = 0) {
+                cues: [String] = [], rank: Int = 0, shared: SharedOrigin? = nil) {
         self.name = name
         self.aliases = aliases
         self.related = related
@@ -42,6 +44,7 @@ public struct LibraryEntry: Decodable, Equatable, Identifiable, Sendable {
         self.curated = curated
         self.cues = cues
         self.rank = rank
+        self.shared = shared
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -63,6 +66,9 @@ public struct LibraryEntry: Decodable, Equatable, Identifiable, Sendable {
             cues: c.decodeIfPresent([String].self, forKey: .cues) ?? [],
             rank: c.decode(Int.self, forKey: .rank))
     }
+
+    /// Suggested by this account and not approved yet.
+    public var pending: Bool { shared?.pending == true }
 
     public var mainMuscles: [String] { Array(muscles.prefix(max(mains, 0))) }
 
@@ -91,6 +97,13 @@ public struct LibraryMatch: Equatable, Sendable {
     /// The proper name was typed, not an alias. Nothing else is suggested then.
     public let exact: Bool
     public let suggestions: [LibraryEntry]
+
+    /// Without suggestions already offered as names done before.
+    public func without(_ names: [String]) -> LibraryMatch {
+        let done = Set(names.map(ExerciseLibrary.key))
+        return LibraryMatch(entry: entry, exact: exact,
+                            suggestions: suggestions.filter { !done.contains(ExerciseLibrary.key($0.name)) })
+    }
 }
 
 /// What to show for an exercise while logging it.
@@ -143,6 +156,27 @@ public struct ExerciseLibrary: Sendable {
         self.byAlias = byAlias
     }
 
+    /// This library with shared entries after its own, one per name (web `mergeLibrary`). A name or
+    /// alias here wins over a shared entry, and an approved shared entry over a pending one.
+    public func merging(_ shared: [LibraryEntry]) -> ExerciseLibrary {
+        shared.isEmpty ? self : ExerciseLibrary(self, adding: shared.filter { !$0.pending } + shared.filter(\.pending))
+    }
+
+    private init(_ base: ExerciseLibrary, adding shared: [LibraryEntry]) {
+        var entries = base.entries, names = base.names, byName = base.byName
+        for x in shared {
+            let name = Name(x.name)
+            guard byName[name.key] == nil, base.byAlias[name.key] == nil else { continue }
+            byName[name.key] = entries.count
+            entries.append(x)
+            names.append([name])
+        }
+        self.entries = entries
+        self.names = names
+        self.byName = byName
+        byAlias = base.byAlias
+    }
+
     public init(json data: Data) throws {
         struct File: Decodable {
             let format: String
@@ -173,6 +207,16 @@ public struct ExerciseLibrary: Sendable {
     public func find(_ name: String) -> LibraryEntry? {
         index(of: name).map { entries[$0] }
     }
+
+    // The ranks are English alphabetical order, so names they don't cover are compared the same way.
+    private func alphabetical(_ a: Int, _ b: Int) -> Bool {
+        let x = entries[a], y = entries[b]
+        if x.shared == nil, y.shared == nil { return x.rank < y.rank }
+        let order = x.name.compare(y.name, locale: Self.english)
+        return order == .orderedSame ? a < b : order == .orderedAscending
+    }
+
+    private static let english = Locale(identifier: "en_US")
 
     /// Entries matching what's typed, best first: exact name or alias, then whole words ("row" finds
     /// "barbell row"), then names starting with it, then a word starting with it, then anywhere.
@@ -208,7 +252,7 @@ public struct ExerciseLibrary: Sendable {
             if a.score != b.score { return a.score < b.score }
             if x.curated != y.curated { return x.curated }
             if x.name.utf16.count != y.name.utf16.count { return x.name.utf16.count < y.name.utf16.count }
-            return x.rank < y.rank
+            return alphabetical(a.index, b.index)
         }.prefix(limit).map { entries[$0.index] }
     }
 
@@ -251,7 +295,7 @@ public struct ExerciseLibrary: Sendable {
         return scored.sorted { a, b in
             if a.share != b.share { return a.share > b.share }
             if a.overlap != b.overlap { return a.overlap > b.overlap }
-            return entries[a.index].rank < entries[b.index].rank
+            return alphabetical(a.index, b.index)
         }.prefix(max(limit, 0)).map { entries[$0.index] }
     }
 

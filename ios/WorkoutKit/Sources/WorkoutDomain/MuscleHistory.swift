@@ -61,11 +61,11 @@ public struct MuscleHistory: Sendable {
         let unknown: Bool
         let credits: [(String, Double)]
 
-        init?(_ exercise: RecordValue) {
+        init?(_ exercise: RecordValue, _ library: ExerciseLibrary) {
             guard let raw = exercise["name"].text else { return nil }
             name = raw.unicodeScalars.split { isWebWhitespace($0.value) }.map(String.init).joined(separator: " ")
             key = RepsHistory.key(name, metric: exercise["metric"].text ?? "")
-            let entry = ExerciseLibrary.builtIn.find(name)
+            let entry = library.find(name)
             stretch = entry?.stretch == true
             unknown = entry?.muscles.isEmpty ?? true
             let main = ExerciseLibrary.groups(entry?.mainMuscles ?? [])
@@ -77,7 +77,8 @@ public struct MuscleHistory: Sendable {
 
     /// Input is in primary-key order. Resolve winners before filtering by date,
     /// set type or exercise. An archived exercise can still name a live set.
-    package init(dates: LocalDates, exercises: [RecordValue], completed: [RecordValue]) {
+    package init(dates: LocalDates, exercises: [RecordValue], completed: [RecordValue],
+                 library: ExerciseLibrary = .builtIn) {
         var local = dates.calendar
         local.firstWeekday = 1
         calendar = local
@@ -87,7 +88,7 @@ public struct MuscleHistory: Sendable {
         var seen = [Date: Set<RecordKey>]()
         for log in completed where log["type"] != "warmup" {
             guard let id = log["exerciseId"].key, let ms = log["date"].number, abs(ms) <= 8.64e15 else { continue }
-            if cache[id] == nil, let ex = byID[id] { cache[id] = Classification(ex) }
+            if cache[id] == nil, let ex = byID[id] { cache[id] = Classification(ex, library) }
             guard let info = cache[id] else { continue }
             let date = Date(timeIntervalSince1970: ms.rounded(.towardZero) / 1000)
             let key = start(at: date)

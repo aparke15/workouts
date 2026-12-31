@@ -85,6 +85,18 @@ enum HistoryText {
         return nil
     }
 
+    /// "Last · 40 kg × 8 · Dec 3 · Best 45 kg × 6": one line for a name done
+    /// before (web `noteText`).
+    static func note(_ history: RepsHistory, zone: TimeZone = .current) -> String? {
+        guard let last = history.sessions.first else { return nil }
+        var text = latest(last, unit: history.unit) + " · " + date(last.date, zone: zone, year: false)
+        if history.metric == "weight_reps", let best = history.record(.top),
+           best.value != last.top?.weight || best.extra != last.top?.reps {
+            text += " · Best \(value(best, unit: history.unit))"
+        }
+        return text
+    }
+
     static func latest(_ session: RepsHistory.Session, unit: String) -> String {
         if session.workCount == 0 { return "Warm-ups only" }
         let side = session.perSide ? " per side" : ""

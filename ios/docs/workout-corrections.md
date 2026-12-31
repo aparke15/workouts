@@ -44,7 +44,8 @@ The phone can correct training offline. The reference behavior comes from
 
 Writing the workout note shows **Last note · Week N** (with the program when
 it came from another one). Adding an exercise lists **Done before** names
-matching what is typed. The swap card and the permanent replacement offer
+matching what is typed, however they were logged. Picking one also selects
+its metric, and the form shows when you last did it. The swap card and the permanent replacement offer
 **Use Last/Best · weight** from history when the per-side convention matches.
 Otherwise the value is labeled “logged differently” and is never filled.
 The suggestions appear only when a matching session exists.

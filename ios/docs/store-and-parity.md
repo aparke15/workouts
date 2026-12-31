@@ -263,6 +263,12 @@ test forces a table creation failure, inspects the version 11 recovery
 copy, retries and verifies the pending timer survives. Forgetting an
 account clears its private run along with the account cache.
 
+Version 13 adds `shared_library`, one row per account with the saved
+[shared exercises](training.md#shared-exercise-library), the suggestions
+waiting to be sent and when the list was read. It starts empty and changes
+no existing row. `testSharedLibraryUpgradeFromTwelveKeepsRowsAndRetries`
+forces a failed upgrade, then retries it.
+
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.
 A row is pending or refused, never both. The web keeps an edited refused record

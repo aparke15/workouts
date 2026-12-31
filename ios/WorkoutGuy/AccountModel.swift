@@ -110,6 +110,7 @@ final class AccountModel {
             let server = SyntheticAccountServer(options: options, file: directory.appending(path: "server.json"),
                                                 now: { TrainingModel.now })
             if arguments.contains("-syntheticServerOffline") { server.setOnline(false) }
+            if arguments.contains("-syntheticLibrary") { server.seedLibrary() }
             if arguments.contains("-syntheticRevoke") { server.revokeSessions() }
             if arguments.contains("-syntheticPeerRename") {
                 server.peerRename(space: "space-a", program: "program-a", name: "Winter training", at: TrainingModel.now)
@@ -445,6 +446,21 @@ final class AccountModel {
         }
         snapshot = next
         await settleTraining(reload: synced)
+        if synced, next.lastSyncedAt != nil { refreshLibrary() }
+    }
+
+    /// The last step of a sync (web refreshLibrary). It has its own task, so a
+    /// slow answer never holds up training, a switch or a sign-out.
+    private func refreshLibrary() {
+        guard let service, let scope = snapshot.context?.scope else { return }
+        let online = online
+        Task { [weak self] in
+            let changed = await service.refreshLibrary(in: scope, online: online)
+            guard let self else { return }
+            if changed, let training = self.training, training.accountScope == scope { await training.loadLibrary() }
+            // A session the server no longer accepts closed during the refresh.
+            if await !service.isCurrent(scope) { self.run { service, _ in await service.snapshot() } }
+        }
     }
 
     /// Only a removal changes the space of a signed-in account by itself.

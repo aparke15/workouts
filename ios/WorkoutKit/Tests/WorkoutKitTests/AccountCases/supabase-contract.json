@@ -1738,6 +1738,284 @@
         "operation": "coaching.bodyShares",
         "body": {}
       }
+    },
+    {
+      "step": "library: empty",
+      "user": "a",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/library_list",
+        "body": {}
+      },
+      "status": 200,
+      "response": [],
+      "scoped": {
+        "operation": "library.list",
+        "body": {}
+      }
+    },
+    {
+      "step": "library: suggest",
+      "user": "a",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/library_submit",
+        "body": {
+          "p_name": "Synthetic corner twist",
+          "p_metric": "weight_reps",
+          "p_muscles": [
+            "obliques",
+            "abs"
+          ],
+          "p_equipment": [
+            "barbell"
+          ],
+          "p_mains": 2,
+          "p_howto": {
+            "setup": [
+              "Wedge the bar in a corner."
+            ],
+            "steps": [
+              "Turn to one hip."
+            ],
+            "cues": [],
+            "mistakes": []
+          }
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "name": "Synthetic corner twist",
+          "metric": "weight_reps",
+          "muscles": [
+            "obliques",
+            "abs"
+          ],
+          "equipment": [
+            "barbell"
+          ],
+          "status": "pending",
+          "mine": true,
+          "mains": 2,
+          "howto": {
+            "cues": [],
+            "setup": [
+              "Wedge the bar in a corner."
+            ],
+            "steps": [
+              "Turn to one hip."
+            ],
+            "mistakes": []
+          }
+        }
+      ],
+      "scoped": {
+        "operation": "library.submit",
+        "body": {
+          "name": "Synthetic corner twist",
+          "metric": "weight_reps",
+          "muscles": [
+            "obliques",
+            "abs"
+          ],
+          "mains": 2,
+          "equipment": [
+            "barbell"
+          ],
+          "howto": {
+            "setup": [
+              "Wedge the bar in a corner."
+            ],
+            "steps": [
+              "Turn to one hip."
+            ],
+            "cues": [],
+            "mistakes": []
+          }
+        }
+      }
+    },
+    {
+      "step": "library: suggest without extras",
+      "user": "a",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/library_submit",
+        "body": {
+          "p_name": "Synthetic hold",
+          "p_metric": "time",
+          "p_muscles": [],
+          "p_equipment": [],
+          "p_mains": 1,
+          "p_howto": null
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "name": "Synthetic hold",
+          "metric": "time",
+          "muscles": [],
+          "equipment": [],
+          "status": "pending",
+          "mine": true,
+          "mains": 1,
+          "howto": null
+        }
+      ],
+      "scoped": {
+        "operation": "library.submit",
+        "body": {
+          "name": "Synthetic hold",
+          "metric": "time",
+          "muscles": [],
+          "mains": 1,
+          "equipment": []
+        }
+      }
+    },
+    {
+      "step": "library: own suggestions",
+      "user": "a",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/library_list",
+        "body": {}
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "name": "Synthetic corner twist",
+          "metric": "weight_reps",
+          "muscles": [
+            "obliques",
+            "abs"
+          ],
+          "equipment": [
+            "barbell"
+          ],
+          "status": "pending",
+          "mine": true,
+          "mains": 2,
+          "howto": {
+            "cues": [],
+            "setup": [
+              "Wedge the bar in a corner."
+            ],
+            "steps": [
+              "Turn to one hip."
+            ],
+            "mistakes": []
+          }
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "name": "Synthetic hold",
+          "metric": "time",
+          "muscles": [],
+          "equipment": [],
+          "status": "pending",
+          "mine": true,
+          "mains": 1,
+          "howto": null
+        }
+      ],
+      "scoped": {
+        "operation": "library.list",
+        "body": {}
+      }
+    },
+    {
+      "step": "library: nobody else sees them before review",
+      "user": "b",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/library_list",
+        "body": {}
+      },
+      "status": 200,
+      "response": [],
+      "scoped": {
+        "operation": "library.list",
+        "body": {}
+      }
+    },
+    {
+      "step": "library: approved for everyone",
+      "user": "b",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/library_list",
+        "body": {}
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "name": "Synthetic corner twist",
+          "metric": "weight_reps",
+          "muscles": [
+            "obliques",
+            "abs"
+          ],
+          "equipment": [
+            "barbell"
+          ],
+          "status": "approved",
+          "mine": false,
+          "mains": 2,
+          "howto": {
+            "cues": [],
+            "setup": [
+              "Wedge the bar in a corner."
+            ],
+            "steps": [
+              "Turn to one hip."
+            ],
+            "mistakes": []
+          }
+        }
+      ],
+      "scoped": {
+        "operation": "library.list",
+        "body": {}
+      }
+    },
+    {
+      "step": "library: over the daily limit",
+      "user": "b",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/library_submit",
+        "body": {
+          "p_name": "Synthetic late",
+          "p_metric": "time",
+          "p_muscles": [],
+          "p_equipment": [],
+          "p_mains": 1,
+          "p_howto": null
+        }
+      },
+      "status": 400,
+      "response": {
+        "code": "54000",
+        "message": "that's a lot of new exercises today. try again tomorrow"
+      },
+      "scoped": {
+        "operation": "library.submit",
+        "body": {
+          "name": "Synthetic late",
+          "metric": "time",
+          "muscles": [],
+          "mains": 1,
+          "equipment": []
+        }
+      },
+      "refusal": "drop"
     }
   ]
 }

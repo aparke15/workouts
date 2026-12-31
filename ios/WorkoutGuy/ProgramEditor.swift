@@ -68,7 +68,13 @@ struct ProgramEditor: View {
     @State private var showCues = false
     @State private var pastNames: [RepsHistory] = []
     @State private var earlier: EarlierNote?
-    private let library = ExerciseLibrary.builtIn
+    @State private var choice = ShareChoice()
+    private var library: ExerciseLibrary { model.library }
+
+    /// Web `useCanShare`: signed in, and a name the library doesn't have.
+    private var canShare: Bool {
+        model.accountScope != nil && metric != .interval && SharedLibrary.isValidName(name) && library.find(name) == nil
+    }
 
     private func seedUnit() {
         guard !seededUnit else { return }
@@ -179,7 +185,8 @@ struct ProgramEditor: View {
                     .listRowInsets(EdgeInsets())
                     .listRowSeparator(.hidden)
             case .exercise, .workoutExercise:
-                let match = library.match(name, metric: metric.rawValue)
+                let done = DoneBefore.names(pastNames, typed: name, metric: metric.rawValue)
+                let match = library.match(name, metric: metric.rawValue).without(done.map(\.name))
                 Picker("Metric", selection: $metric) {
                     Text("Weight and reps").tag(PhoneMetric.weighted)
                     Text("Reps only").tag(PhoneMetric.repsOnly)
@@ -195,7 +202,10 @@ struct ProgramEditor: View {
                 }
                 TextField("Exercise name", text: $name).autocorrectionDisabled()
                     .loadingHistories($pastNames)
-                DoneBeforeNames(name: name, metric: metric.rawValue, histories: pastNames) { name = $0 }
+                DoneBeforeNames(name: name, metric: metric.rawValue, histories: pastNames) { history in
+                    name = history.name
+                    if let logged = PhoneMetric(rawValue: history.metric), logged != .interval { metric = logged }
+                }
                 if metric == .interval {
                     IntervalEditor(draft: $interval)
                 } else {
@@ -265,6 +275,7 @@ struct ProgramEditor: View {
                     }
                     .accessibilityHint("Fills the notes with cues for \(entry.name)")
                 }
+                if canShare { ShareToLibrary(choice: $choice) }
                 Button("Save exercise") { saveExercise() }.disabled(!canSaveExercise)
             case .goal(_, let exercise, let plans, let weekPlans):
                 let planned = SetRules.plannedType(exercise, plan: plans[index], plans: weekPlans)
@@ -415,11 +426,12 @@ struct ProgramEditor: View {
                                          lastSet: lastSet, notes: note.trimmed,
                                          timer: metric == .interval ? interval.value : nil, bar: bar)
         let id = program
+        let shared = canShare ? choice.suggestion(name: name, metric: metric) : nil
         switch editor {
         case .exercise(_, let day):
-            model.save { tx, stamp in try tx.addExercise(program: id, day: day, input: input, stamp) }
+            model.save(sharing: shared) { tx, stamp in try tx.addExercise(program: id, day: day, input: input, stamp) }
         case .workoutExercise(let target):
-            model.save { tx, stamp in try tx.addWorkoutExercise(target, input: input, stamp) }
+            model.save(sharing: shared) { tx, stamp in try tx.addWorkoutExercise(target, input: input, stamp) }
         default: break
         }
     }
@@ -439,7 +451,7 @@ private struct SwapCard: View {
     @FocusState private var focus: String?
 
     var body: some View {
-        let library = ExerciseLibrary.builtIn
+        let library = model.library
         let metric = exercise["metric"].text ?? "weight_reps"
         let original = exercise["name"].text ?? ""
         let suggestions = name.trimmed.isEmpty ? library.swaps(for: original, metric: metric) : []

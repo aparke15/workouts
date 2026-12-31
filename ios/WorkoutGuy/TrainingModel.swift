@@ -60,6 +60,21 @@ final class TrainingModel {
     func committed(to store: TrainingStore) {
         if self.store === store, !store.isLocal { onAccountEdit?() }
     }
+    /// The built-in catalog, plus the shared exercises saved for this account.
+    private(set) var library = ExerciseLibrary.builtIn
+
+    /// After entering an account, sharing an exercise or a refresh from the server.
+    func loadLibrary() async {
+        guard let store, !store.isLocal, let space,
+              let shared = try? await store.command(in: space, { try $0.sharedEntries() }),
+              self.store === store else { return }
+        let merged = ExerciseLibrary.builtIn.merging(shared)
+        guard merged.entries != library.entries else { return }
+        library = merged
+        // Muscles are worked out when history loads.
+        historyRevision += 1
+    }
+
     /// False while a client's space is shown: only their trainer makes programs.
     var canEditPrograms = true
     var snapshot: TrainingSnapshot? {
@@ -220,6 +235,7 @@ extension TrainingModel {
             space = scope.shown
             store = route
             alerts.update(snapshot?.session?.rest, pausedAt: snapshot?.session?.pausedAt)
+            await loadLibrary()
         } catch {
             guard account?.scope == scope else { return }
             openFailed = true
@@ -239,6 +255,7 @@ extension TrainingModel {
         draftProblem = nil
         createdInactive = nil
         openCues = []
+        library = .builtIn
         invalidateShownSpace()
         openFailed = false
         historyRevision += 1
@@ -312,7 +329,7 @@ extension TrainingModel {
 
     /// An expiry may commit by itself or alongside the next user action.
     func save(logging: Bool = false, change: PauseChange? = nil, edit: Edit? = nil, draft: DraftRoute? = nil,
-              _ mutation: Mutation? = nil) {
+              sharing: LibrarySuggestion? = nil, _ mutation: Mutation? = nil) {
         guard let store, let space, !saving, mutation != nil || draft != nil || alerts.observed != nil else { return }
         if !canEditPrograms, draft?.makesProgram == true {
             draftProblem = Self.trainerOnly
@@ -350,6 +367,7 @@ extension TrainingModel {
                 case nil: break
                 }
                 try mutation?(tx, stamp)
+                if let sharing { try tx.queueSuggestion(sharing) }
                 #if DEBUG
                 try fault.check()
                 #endif
@@ -361,6 +379,7 @@ extension TrainingModel {
             do {
                 let committed = try await pending.value
                 self.committed(to: store)
+                if sharing != nil { Task { await loadLibrary() } }
                 // The grant or shown space changed while this was saving:
                 // leaveScope already cleared the screen and the flag.
                 guard self.store === store else { return }
@@ -467,7 +486,8 @@ extension TrainingModel {
                 correction = request
             } catch {
                 saving = false
-                retry = { [weak self] in self?.save(logging: logging, change: change, edit: edit, draft: draft, mutation) }
+                retry = { [weak self] in self?.save(logging: logging, change: change, edit: edit, draft: draft,
+                                             sharing: sharing, mutation) }
                 showFailure = true
             }
         }

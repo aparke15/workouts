@@ -18,8 +18,8 @@ last trained across all dates. Day changes, returning to the foreground
 and significant time changes refresh dates. A week change clears the pick.
 The simulator advances a synthetic day in a Debug test store without changing
 the system clock. Check real midnight and VoiceOver on a phone separately.
-See [weekly Progress](weekly-progress.md) for chart coverage. Shared catalog entries and sign-in are outside
-this offline slice.
+See [weekly Progress](weekly-progress.md) for chart coverage. Signed in, exercises from the
+[shared library](training.md#shared-exercise-library) count too, also while offline.
 
 ## Focused checks
 
