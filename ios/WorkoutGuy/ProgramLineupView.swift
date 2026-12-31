@@ -225,7 +225,7 @@ struct ProgramLineupView: View {
         let name = ProgramCopyName(copyName)
         return Section {
             TextField(template ? "Template name" : "Program name", text: $copyName)
-                .submitLabel(.done)
+                .submitLabel(.done).editsOnTap()
             if let name, name.trimmed.utf16.count > Limits.name {
                 if let title = name.stored.string {
                     Text("Saved name: \(title)").foregroundStyle(.themeDim)

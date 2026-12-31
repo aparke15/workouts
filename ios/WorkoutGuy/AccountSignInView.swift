@@ -144,7 +144,7 @@ struct AccountSignInView: View {
                 .submitLabel(usingPassword ? .next : .send)
                 .onSubmit { if usingPassword { focus = .password } else { send() } }
                 .accessibilityIdentifier("signIn.email")
-        }
+        }.editsOnTap(reach: 0)
         if !account.captchaAvailable {
             Text("Email verification isn’t available on iPhone in this build.")
                 .font(.footnote).foregroundStyle(theme.dim)
@@ -177,7 +177,7 @@ struct AccountSignInView: View {
                     .focused($focus, equals: .code)
                     .onChange(of: code) { code = String(code.filter(\.isNumber).prefix(10)) }
                     .accessibilityIdentifier("signIn.code")
-            }
+            }.editsOnTap(reach: 0)
             Button("Sign in") {
                 focus = nil
                 verifyIfNeeded()
@@ -198,15 +198,17 @@ struct AccountSignInView: View {
 
     @ViewBuilder private var passwordSteps: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Password").font(.subheadline.bold())
-            SecureField("Password", text: $password)
-                .textContentType(.password)
-                .textFieldStyle(.roundedBorder).workoutSystemSurface()
-                .frame(minHeight: 44)
-                .focused($focus, equals: .password)
-                .submitLabel(.go)
-                .onSubmit(sendPassword)
-                .accessibilityIdentifier("signIn.password")
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Password").font(.subheadline.bold())
+                SecureField("Password", text: $password)
+                    .textContentType(.password)
+                    .textFieldStyle(.roundedBorder).workoutSystemSurface()
+                    .frame(minHeight: 44)
+                    .focused($focus, equals: .password)
+                    .submitLabel(.go)
+                    .onSubmit(sendPassword)
+                    .accessibilityIdentifier("signIn.password")
+            }.editsOnTap(reach: 0)
             Text("Only for accounts that were given a password. Everyone else signs in with a code.")
                 .font(.footnote).foregroundStyle(theme.dim)
                 .fixedSize(horizontal: false, vertical: true)

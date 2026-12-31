@@ -47,7 +47,7 @@ struct TimedInput: View {
                         .keyboardType(.decimalPad).focused($focused)
                         .accessibilityLabel(perSide ? "Actual seconds per side" : "Actual seconds")
                         .accessibilityIdentifier("actual.seconds")
-                }
+                }.editsOnTap(reach: 0)
                 step(up: true)
             }
             if value == nil {
