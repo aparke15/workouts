@@ -140,6 +140,12 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.parts) }}
+    # Full runs, of any branch, take turns on four of the account's five Macs. The fifth stays free for
+    # runs of a few tests. It is also quicker: a job that GitHub creates while all five are busy isn't
+    # looked at again for five minutes.
+    concurrency:
+      group: ios-tests-mac-${{ matrix.mac }}
+      queue: max
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:

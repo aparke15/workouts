@@ -12,7 +12,9 @@ import verify
 # shuts down partway through a run (https://github.com/actions/runner-images/issues/15374).
 MACHINES = {"27": {"runner": "xcode-27", "xcode": "/Applications/Xcode_27.3.app"},
             "26": {"runner": "macos-26", "xcode": "/Applications/Xcode_26.6.app"}}
-PARTS = 5  # GitHub runs at most five Macs at once for one account.
+# GitHub runs at most five Macs at once for one account. All full runs share four of them (the concurrency groups
+# of the part jobs), so a run of a few tests never has to wait for hours.
+PARTS = 4
 
 
 def plan(tests, ios):
@@ -25,8 +27,8 @@ def plan(tests, ios):
         # Swift tests run on the Mac itself, so without a simulator test one job is enough.
         focused = [{**leg, "name": f"focused-ios{leg['ios']}"} for leg in (legs if only else legs[:1])]
         return {"focused": focused, "swift": [], "builds": [], "parts": [], "reports": [job["name"] for job in focused]}
-    parts = [{**leg, "part": f"{part}/{PARTS}", "name": f"ios{leg['ios']}-{part}of{PARTS}"}
-             for part in range(1, PARTS + 1) for leg in legs]
+    parts = [{**leg, "mac": part, "part": f"{part}/{PARTS}", "name": f"ios{leg['ios']}-{part}of{PARTS}"}
+             for leg in legs for part in range(1, PARTS + 1)]
     return {"focused": [], "swift": legs[:1], "builds": legs, "parts": parts,
             "reports": ["swift", *(part["name"] for part in parts)]}
 
