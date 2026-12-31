@@ -24,7 +24,8 @@ final class WorkoutWeekTests: XCTestCase {
         fixture.tap("Finish workout")
         let week = app.buttons["workout.week"]
         XCTAssertTrue(week.waitForExistence(timeout: 8))
-        XCTAssertTrue(week.wait(for: \.value, toEqual: "1 workout, Friday", timeout: 6), "\(week.value ?? "")")
+        let counted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1 workout, Friday"), object: week)
+        XCTAssertEqual(XCTWaiter.wait(for: [counted], timeout: 6), .completed, "\(week.value ?? "")")
 
         // The calendar keeps the day picked there, but the week always opens on today.
         fixture.tap("tab.calendar")
