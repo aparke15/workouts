@@ -135,7 +135,6 @@ def landmine(rig, t):
     return f
 
 
-add("bent-over barbell row", barbell, az=137, el=25)
 add("bent-over ez-bar row", barbell, ez=True, az=135, el=24)
 add("reverse grip bent over row", barbell, reverse=True, az=125, el=23)
 add("ez bar reverse grip row", barbell, reverse=True, ez=True, az=125, el=23)
@@ -151,4 +150,3 @@ add("dumbbell face pull", dumbbells, face=True, az=114, el=31, variant="bent ove
 add("t-bar row", landmine, az=124, el=26)
 
 
-add("single-arm dumbbell row", dumbbells, brace=True, side=1, az=111, el=24)

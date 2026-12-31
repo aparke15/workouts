@@ -29,6 +29,7 @@ it('replays native Progress against real web winners and muscle credits', () => 
   sets('treadmill', 1);
   sets('90/90 hold', 1);
   sets('jump rope', 1);
+  sets('depth jump', 3);
   sets('my custom move', 2);
   sets('deadlift', 1, { type: 'warmup' });
   sets('deadlift', 1, { date: date - 7 * 86400000 });

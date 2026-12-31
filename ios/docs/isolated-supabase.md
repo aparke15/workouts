@@ -117,17 +117,9 @@ cover: the second account is deleted from the phone, the reply is lost, and
 a reopened app confirms it and clears itself. Another browser still signed
 in to that account must then find nothing.
 
-### Earlier runs
-
-The unhosted simulator test at `3b34055` failed on iOS 26.3.1 and 27.3
-at the initial Keychain read with
+The simulator test needs its own app host. Without one, the first Keychain
+read fails with
 [`errSecMissingEntitlement` (−34018)](https://developer.apple.com/forums/thread/114456).
-The macOS run passed in 39.49 seconds. This is why the simulator test
-uses its own app host and requires a successful protected Keychain read.
-
-The expanded macOS test at `a8422a0` passed twice in 38.75 and 38.46
-seconds. The earlier test at `5bb85fd` passed twice before the finished
-workout and second sign-in were added.
 
 ## Scope
 
@@ -139,7 +131,6 @@ simulator selection and cleanup after boot or test failure.
 [The other loopback test](auth-sync.md#local-web-and-iphone-sign-in-rehearsal)
 uses a simulated provider. The local Supabase test runs real Auth with
 CAPTCHA disabled and email captured locally. It calls the account
-service directly. The app's verification sheet, Google callback,
-external delivery and signed-device checks in
-[the live gate](auth-sync.md#the-live-gate) still need a separate test
-environment.
+service directly. The app's verification sheet, Google callback, external
+delivery and signed-device Keychain are outside it. See
+[what is still open](auth-sync.md#before-live-sync-is-turned-on).

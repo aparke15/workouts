@@ -63,10 +63,10 @@ public enum Equipment {
         let library = dumbbells && !name.matches(#"\bkettlebell|\bbarbell|\bcable|\bmachine"#)
         let pair = name.matches(#"\bdumbbells?\b|\bdbs?\b|\bdouble kettlebells?\b|\bkettlebells\b"#)
         let single = name.matches(
-            #"\b(single|one)[- ]?(arm|hand)\b|\bgoblet\b|\bpullovers?\b|\bswings?\b|\bwindmills?\b|\bturkish\b|\bsingle (dumbbell|kettlebell)\b|\bconcentration curl|\bsingle[- ]leg (romanian )?deadlifts?\b|\bhalos?\b|\bsit-?ups?\b|\bcrunch(es)?\b|\bside bends?\b|\bsvend\b|\bhip thrusts?\b|\bjefferson\b|\bsumo squats?\b|\bside[- ]lying\b|\bpistol\b"#
+            #"\b(single|one)[- ]?(arm|hand)\b|\bgoblet\b|\bpullovers?\b|\bswings?\b|\bwindmills?\b|\bturkish\b|\bsingle (dumbbell|kettlebell)\b|\bconcentration curl|\bsingle[- ]leg (romanian )?deadlifts?\b|\bhalos?\b|\bsit-?ups?\b|\bcrunch(es)?\b|\bside bends?\b|\bsvend\b|\bhip thrusts?\b|\bjefferson\b|\bsumo squats?\b|\bside[- ]lying\b|\bpistol\b|^\s*dumbbell rows?\s*$"#
         )
         let unilateral = name.matches(
-            #"\b(single|one)[- ]?(arm|leg|hand|side)(ed)?\b|\bunilateral\b|\blunges?\b|\bsplit squats?\b|\bstep[- ]?ups?\b|\bside[- ]?planks?\b|\bpistol\b|\bbulgarian\b|\bcossack\b|\bcopenhagen\b|\bconcentration curl|\bside[- ]lying\b"#
+            #"\b(single|one)[- ]?(arm|leg|hand|side)(ed)?\b|\bunilateral\b|\blunges?\b|\bsplit squats?\b|\bstep[- ]?ups?\b|\bside[- ]?planks?\b|\bpistol\b|\bbulgarian\b|\bcossack\b|\bcopenhagen\b|\bconcentration curl|\bside[- ]lying\b|^\s*dumbbell rows?\s*$"#
         )
         var out = RecordValue.Fields()
         if metric == "weight_reps" && (pair || library) && !single { out["weight"] = true }

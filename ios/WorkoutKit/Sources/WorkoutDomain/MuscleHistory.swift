@@ -69,8 +69,10 @@ public struct MuscleHistory: Sendable {
             stretch = entry?.stretch == true
             unknown = entry?.muscles.isEmpty ?? true
             let main = ExerciseLibrary.groups(entry?.mainMuscles ?? [])
+            // A jump or throw is half a set for every muscle it works.
+            let jump = entry?.plyometric != nil
             credits = ExerciseLibrary.groups(entry?.muscles ?? []).filter { $0 != "cardio" }.map {
-                ($0, main.contains($0) ? 1 : 0.5)
+                ($0, main.contains($0) && !jump ? 1 : 0.5)
             }
         }
     }

@@ -17,9 +17,9 @@ while keeping the phase 27 text how-tos instant and 100% offline from first inst
 can orbit the 3D mannequin through 360° to see the app's own muscle contours
 (`src/ui/bodyPaths.ts`). Tapping "play demo" loads the movement and caches it on the device
 for repeat offline playback.
-Holds play the setup once and settle into the final pose. All 742 built-in exercises have
-written guides, interactive demos and silent MP4 fallbacks. The catalog has 559 loops. The other
-183 demos play once. Most are setups into holds. The rest are mainly Olympic lifts, jumps,
+Holds play the setup once and settle into the final pose. All 807 built-in exercises have
+written guides, interactive demos and silent MP4 fallbacks. The catalog has 628 loops. The other
+222 demos play once. Most are setups into holds. The rest are mainly Olympic lifts, jumps,
 carries and sled work. See [the rollout](#suggested-slices) for current asset sizes and
 [the authoring guide](../../tools/exercise-animation/README.md) for the export and review workflow.
 
@@ -347,7 +347,7 @@ pose until replay. Omitting `loop` retains the usual repeating playback.
   "saved offline" hint is only shown when this build's renderer is present.
 - Quota/private-mode failures fall back to online playback without the offline promise, and never
   touch workout data or shell caches.
-- **Size discipline:** the active rig, props and 742 tracks total 4.08 MB before HTTP
+- **Size discipline:** the active rig, props and 807 tracks total 4.50 MB before HTTP
   compression. Each further track averages 5 kB. The 40-clip / 12 MB LRU ceiling stays on `exercise-clips-v1`
   (MP4). For `exercise-3d-v1`, obsolete hashes (old mannequin, props, tracks, viewer builds) are
   removed after a new service worker activates, retaining the previous release's files during the
@@ -523,3 +523,15 @@ e2e (playwright, production build) + physical devices:
    The videos for the 559 loops and 183 one-shot demos total 58,191,012 B. They contain
    55,919 frames, or 46 minutes and 35.95 seconds at 20 fps.
    Trainer review and the physical-device checks remain separate from automated coverage.
+10. **Plyometrics.** 108 more exercises bring the catalog to 850. A cone, a hurdle, a tire and a
+   sledgehammer make 40 props, which total 235,344 B (under 90,000 B gzip). The 850 tracks total
+   4,236,736 B, and the active 3D assets 4,693,144 B. The videos total 67,245,775 B and 51 minutes
+   40 seconds. The coverage test still holds the 3D catalog to the 12 MiB an on-device clip cache
+   may use, with every demo counted at the size of the largest track. 850 demos leave 14,266 B a
+   track, so `rope climb` and `inchworm` lost five samples each and `sled push`, at 14,154 B, is now
+   the largest. More exercises will need smaller tracks again.
+11. **Duplicates.** 43 entries that repeated another one were merged into it, which leaves 807. The
+   old names are aliases, so they open the kept exercise's demo. `treadmill` and `elliptical`
+   took over the highlighted muscles, camera and video of the entries merged into them. The 807
+   tracks total 4,040,110 B, the active 3D assets 4,496,518 B and the videos 64,099,464 B
+   (49 minutes 5 seconds). The removed files stay on disk for tabs that haven't reloaded.

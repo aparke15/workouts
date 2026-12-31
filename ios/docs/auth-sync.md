@@ -305,43 +305,49 @@ listed in [trainer-client.md](trainer-client.md#through-the-signed-in-session).
 Those name a client's or trainer's space in the payload, and the server
 decides whether the account may use it.
 
-Work needed before opening the gate:
+### Before live sync is turned on
 
-1. **The production schema.** Run the current `supabase/schema.sql` first.
-   Without `account_deleted`, a deletion that loses its reply can only
-   finish by sending it again or signing in again.
-2. **Goals that review can't settle.** The iPhone can read existing device
-   copies. It still needs a way to keep both programs from a blocked
-   review (#223). A goal regenerated outside a first load can still
-   replace one set by hand on another device (#109, #111).
-3. **Leaving and deleting.** Coaching runs through the session, but a
-   signed-in person can't leave a trainer or delete a client's space on
-   iPhone until the server contract in
-   [trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)
-   exists.
+First, run the current `supabase/schema.sql` on the production database.
+Without `account_deleted`, a deletion that loses its reply can only finish
+by sending it again or signing in again.
 
-The [local Supabase runs](isolated-supabase.md#recorded-results) cover
-email codes delivered to Mailpit, refresh rotation, global sign-out after
-a lost reply, a second account on the same installation, revocation and
-comparison of browser and Swift data against PostgREST.
+Features still to build:
 
-Evidence still needed before opening the gate:
+1. **Goals that review can't settle.** The iPhone needs a way to keep both
+   programs from a blocked review (#223). A goal regenerated outside a
+   first load can still replace one set by hand on another device
+   (#109, #111).
+2. **Leaving and deleting a space** (#122). A signed-in person can't leave
+   a trainer or delete a client's space on iPhone until the server contract
+   in [trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)
+   exists and supports exact replay after a lost reply.
+3. **Sign in with Apple**, next to Google.
+4. **Opening offline while signed in.** A relaunch without a connection
+   stays closed today.
+5. **Backups and program files while signed in** (#119).
 
-1. Verify external email delivery, expiry and reuse with disposable
-   inboxes, plus single use of each Turnstile response from the iPhone
-   sheet against an isolated hosted project.
-2. Google redirect validation for the app's callback scheme, and PKCE
-   exchange on a device.
-3. Verify refresh-token reuse detection under the hosted project's
-   rotation settings and repeat the lost global logout reply there.
-4. Protected Keychain on a signed physical device. The
+Checks still to do on an isolated hosted project unless noted:
+
+1. Expired and reused email codes, and single use of each Turnstile
+   response from the iPhone sheet.
+2. A revoked session, refresh-token reuse under the hosted rotation
+   settings, and a lost global sign-out reply.
+3. Two-identity revocation, `remove_client` while the phone is offline,
+   and web and iPhone convergence.
+4. The protected Keychain on a signed physical iPhone. The
    [S5 Keychain results](account-recovery.md#storage-and-verification-limits)
-   distinguish the app-hosted simulator passes from the unsigned
-   access-denial checks.
-5. Repeat two-identity revocation, `remove_client` while the phone is
-   offline, and web/iPhone convergence on the isolated hosted service.
-6. A server contract for exact replay of leave and delete before
-   departures are enabled.
+   cover simulators only.
+
+Done:
+
+- **Manual check, 2026-12-30.** Signing in with an emailed code and with
+  both Google sign-in options worked. This check didn't cover expired or
+  reused codes, or a revoked session.
+- The [local Supabase runs](isolated-supabase.md#recorded-results) cover
+  codes delivered to Mailpit, including wrong, spent and expired ones,
+  refresh rotation, sign-out after a lost reply, a second account on the
+  same installation, revocation, and comparison of browser and Swift data
+  against PostgREST.
 
 ## Email verification page
 
@@ -375,7 +381,7 @@ Run the local browser test with
 The browser test substitutes a script for Cloudflare. The simulator loads
 an in-memory HTML fixture in WebKit. Both use synthetic answers. Neither
 proves the disposable host's widget, domain registration or server-side
-validation. Check those with the live gate evidence above.
+validation. The [open checks](#before-live-sync-is-turned-on) list what is left.
 
 ## Local web and iPhone sign-in rehearsal
 
@@ -410,15 +416,6 @@ HTTP response. It never opens a browser or contacts Google.
 This Swift test uses an in-memory vault and compiles only for the opt-in
 macOS run. No email is delivered. The separate local Supabase run below
 adds the real Auth server, captured mail and membership revocation.
-
-### Recovery and sign-in checks for #120
-
-| Revision | Synthetic evidence |
-| --- | --- |
-| `8dcc536` → `218430c` | Four regressions failed on the original implementation and passed after the repairs. Run the host command under [Verification](#verification) to check interrupted first load, cleanup after relaunch, sign-out and removal after migration. |
-| `0ed6957` | The macOS command above passed one Vitest case and both Swift cases with Node 26.15.0, Xcode 27.3 and Swift 6.4.4. Use the test server, schema and synthetic rows from the same revision. |
-| `f8e44ac` | The WebKit cancellation, expiry and retry journey passed on iOS 26.3.1 and 27.3. Unfiltered accessibility audits passed on the ready and failure screens at default text size and Accessibility 1. |
-| `b83233e` | Use the commands above for the stricter check of single-use answers and email codes. The desktop run checks the web client. Only the macOS run checks reuse between web and Swift in both directions. |
 
 ## Repeating the checks on an isolated service
 

@@ -7,7 +7,7 @@ from .conditioning import SIDES, cycle, fixed, opposite, pump, step, stride, str
 NAME = "treadmill"
 VARIANT = "running"
 FRAMES = 16
-ACTIVE = set()
+ACTIVE = {"calves"}
 DECK = 0.14
 TRAVEL = 1.44  # metres of belt per stride
 

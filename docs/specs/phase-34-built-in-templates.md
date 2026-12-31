@@ -15,6 +15,11 @@ Slices 1 to 3 are built, with these differences from the rest of this document:
   mobility program the app says "mobility" (`dayTypeLabel`) and hides the day's type picker.
 - upper/lower b gains 2 sets of chest fly (chest was at 7 sets a week); push/pull/legs has its
   barbell row on pull b, not the day with deadlifts before squats.
+- **plyometrics** (added 2026-12-28): programs `first-jumps-2`, `jump-up-and-out-2` and
+  `jump-and-lift-3`, and workouts `jump-basics`, `box-jumps`, `side-to-side`, `throw-and-push` and
+  `light-hops` (14 programs and 22 workouts in all). They're strength for now. The doses are in
+  `docs/plyometrics/README.md`, and `src/db/plyometricTemplates.test.ts` counts the foot contacts.
+  Jumps don't progress by themselves; a throw (`toss`) keeps its ball weight.
 - filters: "dumbbells" and "no equipment"; no "full gym" chip, since it would do nothing.
 - start weights: history counts only when it's loaded the same way (a barbell's total never fills in
   a per-hand dumbbell weight, or the other way round), and a lift last done heavier than the rep
@@ -103,7 +108,7 @@ weights are blank in every template (personal; the test at `templates.test.ts:18
 All names below were checked with `findInLibrary(name, BUILT_IN)` and match the catalog's metric.
 Most are hand-written entries (`library.ts:85`); the mobility holds and a few dumbbell lifts come
 from `src/data/exercises/exercises.json` ("dumbbell floor press", "bent-over dumbbell row",
-"single-arm dumbbell row", "dumbbell hip thrust", "single leg romanian deadlift", "arnold press",
+"dumbbell hip thrust", "single leg romanian deadlift", "arnold press",
 "seated calf raise", "reverse lunge" and every stretch).
 
 Why double progression everywhere: it's the one progression that only adds weight when the work
@@ -273,7 +278,7 @@ heavier, slow the lowering down to 3 seconds before adding reps."
 | | dead bug | 3 × 8-12 | none | 45 | |
 | home b | reverse lunge | 3 × 8-12 | dp +5 | 90 | |
 | | push-up | 3 × 8-15 | none | 60 | |
-| | single-arm dumbbell row | 3 × 8-12 | dp +5 | 90 | |
+| | dumbbell row | 3 × 8-12 | dp +5 | 90 | |
 | | dumbbell hip thrust | 3 × 10-15 | dp +5 | 90 | note "shoulders on a couch or step." |
 | | lateral raise | 3 × 12-20 | dp +5 | 60 | |
 | | side plank | 2 × 20s-45s | none | 45 | |

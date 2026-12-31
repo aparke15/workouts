@@ -155,6 +155,20 @@ final class LibraryTests: XCTestCase {
         see("Elbows in")
     }
 
+    func testPickingAJumpFillsLowRepsAndLongerRest() {
+        createPullDay()
+        tap("Add exercise to Pull")
+        tap("Reps only")
+        enter("Exercise name", "Depth jum")
+        tap("depth jump")
+        XCTAssertEqual(value("Exercise name"), "depth jump")
+        tap("Done")
+        XCTAssertEqual(value("Rep range"), "2-3")
+        XCTAssertEqual(value("exercise.rest"), "180")
+        tap("Save exercise")
+        see("depth jump")
+    }
+
     func testSwapSuggestionsCancelCustomNameAndOfflineCues() {
         createPullDay()
         tap("Add exercise to Pull")

@@ -11,8 +11,8 @@ private func writeAt(_ at: Int64 = 100) -> TrainingWrite { TrainingWrite(at: at,
 extension WorkoutStoreTests {
     func testBuiltinTemplateCatalogAndFilters() throws {
         let programs = BuiltinTemplate.programs, workouts = BuiltinTemplate.workouts
-        XCTAssertEqual(programs.count, 11)
-        XCTAssertEqual(workouts.count, 17)
+        XCTAssertEqual(programs.count, 14)
+        XCTAssertEqual(workouts.count, 22)
         for list in [programs, workouts] {
             XCTAssertEqual(Set(list.map(\.id)).count, list.count)
             XCTAssertEqual(Set(list.map(\.type)), Set(ProgramType.allCases))
@@ -20,13 +20,24 @@ extension WorkoutStoreTests {
         let strength = programs.filter { $0.type == .strength }
         XCTAssertEqual(strength.filter { $0.matches(dayCount: 4) }.map(\.id), ["upper-lower-4"])
         XCTAssertFalse(programs.contains { $0.matches(dayCount: 4, gear: .dumbbells) })
-        XCTAssertEqual(strength.filter { $0.matches(gear: .dumbbells) }.count, 2)
+        XCTAssertEqual(strength.filter { $0.matches(gear: .dumbbells) }.count, 3)
         XCTAssertEqual(strength.filter { $0.matches(dayCount: 3, gear: BuiltinTemplate.Gear.none) }.map(\.id), ["bodyweight-3"])
         XCTAssertFalse(workouts.contains { $0.matches(gear: BuiltinTemplate.Gear.none) && $0.id == "lower-body" })
         let hotel = try XCTUnwrap(workouts.first { $0.id == "hotel-room" })
         XCTAssertTrue(hotel.matches(gear: BuiltinTemplate.Gear.none))
         XCTAssertEqual(hotel.days.first?.groups.map(\.count), [2, 2, 2])
         XCTAssertFalse(hotel.matches(level: "advanced"))
+        // Jumps have no weights to start from, and a throw keeps its ball in either unit.
+        let jumps = try XCTUnwrap(programs.first { $0.id == "first-jumps-2" })
+        XCTAssertTrue(jumps.lifts.isEmpty)
+        XCTAssertTrue(jumps.matches(dayCount: 2, level: "beginner", gear: BuiltinTemplate.Gear.none))
+        let throwing = try XCTUnwrap(workouts.first { $0.id == "throw-and-push" })
+        XCTAssertFalse(throwing.matches(gear: BuiltinTemplate.Gear.none))
+        XCTAssertEqual(throwing.equipment, ["bodyweight", "medicine ball"])
+        XCTAssertFalse((programs + workouts).contains { $0.equipment.contains("other") })
+        let slam = try XCTUnwrap(throwing.days.first?.moves.first { $0["name"] == "medicine ball cross slam" })
+        XCTAssertEqual(BuiltinTemplate.progression(slam, unit: "kg")["increment"].number, 0)
+        XCTAssertEqual(slam["perSide"]["amount"], true)
         XCTAssertFalse(workouts.allSatisfy { $0.matches(short: true) })
         XCTAssertTrue(workouts.contains { $0.matches(short: true) })
         XCTAssertEqual(BuiltinTemplate.progression(["progression": ["unit": "lb", "type": "fixed_increment", "increment": 1]],
