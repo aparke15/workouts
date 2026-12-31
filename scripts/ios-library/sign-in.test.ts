@@ -55,9 +55,9 @@ it(native ? 'web and Swift sync over loopback and exercise Google sign-in' : 'th
     // Require a fresh response on both sides of the email exchange. The
     // Swift client also tries a response already consumed by this browser.
     const sent = 'synthetic-captcha-web-send';
-    await expect(sb.sendCode(email)).rejects.toThrow('Fresh verification required');
+    await expect(sb.sendCode(email)).rejects.toThrow(sb.CHECK_REFUSED);
     await sb.sendCode(email, sent);
-    await expect(sb.verifyCode(email, '123456', sent)).rejects.toThrow('Fresh verification required');
+    await expect(sb.verifyCode(email, '123456', sent)).rejects.toThrow(sb.CHECK_REFUSED);
     await sb.verifyCode(email, '123456', 'synthetic-captcha-web-verify');
     await sb.setAccountType('individual');
     const space = await sb.createSpace('my programs', true);
@@ -92,7 +92,7 @@ it(native ? 'web and Swift sync over loopback and exercise Google sign-in' : 'th
     if (native) {
       // A wrong email code also consumes its accompanying verification.
       await expect(sb.sendCode('other@example.invalid', 'synthetic-captcha-phone-wrong'))
-        .rejects.toThrow('Fresh verification required');
+        .rejects.toThrow(sb.CHECK_REFUSED);
     }
     await sb.sendCode('other@example.invalid', 'synthetic-captcha-other-send');
     await sb.verifyCode('other@example.invalid', '123456', 'synthetic-captcha-other-verify');

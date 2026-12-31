@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
+import { edgeCases, webReuse } from './edges.ts';
 import { check, compare, signIn, withPeers } from './browser.ts';
+import { strangerPasswords } from './passwords.ts';
 import { runPhone } from './phone.ts';
 import { expirySeconds, inbox, TestFailure, withStack } from './stack.ts';
 
@@ -14,12 +16,12 @@ async function run() {
     'Expected a temporary simulator identifier from the verification runner');
   check(process.platform === 'darwin' && process.arch === 'arm64',
     'Run the native Supabase and Swift test on an Apple silicon Mac');
-  await withStack(async (stack, scratch) => {
+  await withStack(async (stack, scratch, control) => {
     const read = inbox(stack.mail);
     const owner = synthetic();
     const other = synthetic();
     const expired = synthetic();
-    await withPeers(stack, async (web, trainer) => {
+    await withPeers(stack, async (web, trainer, spare, guest) => {
       console.log('Testing isolated browser sign-in, wrong answers and single-use codes');
       // Age a third code during the Swift build. Never change the host clock.
       await trainer.evaluate(address => window.workoutPeer.send(address), expired);
@@ -33,6 +35,10 @@ async function run() {
       await signIn(trainer, other, read);
       const client = await trainer.evaluate(id => window.workoutPeer.newTrainer(id), personal);
       console.log('Trainer isolation passed. Starting Swift against the same local database');
+      // These run beside the first phone test, because they mostly wait.
+      const reuse = webReuse(spare, synthetic(), read);
+      const passwords = strangerPasswords(guest, stack, read, control);
+      for (const started of [reuse, passwords]) started.catch(() => {}); // Reported where it's awaited.
       let last = initial;
       let second = '';
       const logs = () => web.evaluate(id => window.workoutPeer.logRevisions(id), personal);
@@ -86,12 +92,22 @@ async function run() {
           check(await count() === 0, 'Body entries still shared');
           console.log('Joined as client. Direct and role-restricted writes refused. Sharing off, on and off passed');
         },
+        shared: async () => {
+          const logs = await trainer.evaluate(id => window.workoutPeer.serverLogs(id), client.id);
+          check(logs.length === 1 && logs[0]?.id === 'client-set', "The trainer did not get the client's set");
+        },
         revoke: async () => {
           await trainer.evaluate(id => window.workoutPeer.revoke(id), client.id);
           const visible = await web.evaluate(id => window.workoutPeer.programs(id), client.id);
           const assigned = await trainer.evaluate(id => window.workoutPeer.programs(id), client.id);
           check(!visible.length && assigned.length === 1 && assigned[0] === 'assigned', 'Unexpected revoked space contents');
           check(await trainer.evaluate(id => window.workoutPeer.shared(id), client.id) === 0, 'Revoked membership still shares');
+        },
+        removed: async () => {
+          const theirs = await trainer.evaluate(id => window.workoutPeer.serverLogs(id), client.id);
+          const own = await web.evaluate(id => window.workoutPeer.serverLogs(id), personal);
+          check(![...theirs, ...own].some(row => row.id === 'late-set'), 'A set logged after removal reached the server');
+          check(!own.some(row => row.id === 'client-set'), 'A client set moved into the personal space');
         },
         complete: async () => {
           await web.evaluate(() => window.workoutPeer.checkLogout());
@@ -108,7 +124,12 @@ async function run() {
         deleted: async () => {
           await trainer.evaluate(([own, shared]) => window.workoutPeer.checkDeleted(own, shared), [second, client.id] as const);
           console.log('The phone deleted its account through a lost reply. Another signed-in browser found nothing left');
+          await trainer.evaluate(() => window.workoutPeer.signOut());
+          await passwords;
+          await reuse;
+          console.log('A browser killed before saving a renewed session came back. One two renewals behind had to sign in, and sent its edit');
         },
+        ...edgeCases({ web, trainer, read, control, owner, other, personal }),
       });
       await trainer.evaluate(() => window.workoutPeer.signOut());
       await delay(Math.max(0, expires - Date.now()));
