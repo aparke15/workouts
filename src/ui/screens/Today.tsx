@@ -18,6 +18,7 @@ import { SyncBadge } from '../components/SyncBadge';
 import { Accordion, BottomSheet, Button, Empty, Field, Header, Segmented, inputCls } from '../components/ui';
 import { WorkoutBar, fmtDuration, useWorkoutSession } from '../components/WorkoutBar';
 import { cx, fmtGoal } from '../format';
+import { useCoaching } from '../notes';
 import { run, useAccountSettings, useActivePrograms, useFullPrograms, usePrograms, useSaysLoading } from '../hooks';
 import { SpaceLoadingNote } from '../components/SpaceLoading';
 import { stopRest, unlockAudio } from '../restTimer';
@@ -399,6 +400,7 @@ function Preview({ full, dayId, week }: { full: FullProgram; dayId: string; week
 
 /** A workout in progress. It stays open until it's ended, so sets and exercises can be added after the plan is done. */
 function WorkoutView({ full, session }: { full: FullProgram; session: WorkoutSession }) {
+  const coaching = useCoaching();
   const [adding, setAdding] = useState(false);
   const day = full.days.find((d) => d.id === session.dayId);
   const logs = new Map(full.logs.map((l) => [l.setPlanId, l]));
@@ -438,7 +440,7 @@ function WorkoutView({ full, session }: { full: FullProgram; session: WorkoutSes
           variant="ghost"
           onClick={() =>
             run(
-              withUndo('workout discarded', () => discardWorkout()).then(stopRest),
+              withUndo('workout discarded', () => discardWorkout(undefined, { keepNotes: coaching })).then(stopRest),
             )
           }
         >

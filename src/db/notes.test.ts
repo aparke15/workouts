@@ -7,7 +7,7 @@ import { createFromTemplate } from './templates';
 import { TEST_TEMPLATE } from './testFixtures';
 import { earlierNote, exerciseNote, noteReply, setExerciseNote, setNoteReply } from './notes';
 import { undoable } from './undo';
-import { discardWorkout, startWorkout } from './workout';
+import { currentSession, discardWorkout, startWorkout } from './workout';
 import { exportProgram, importProgram, parseExport } from './io';
 
 let pid = '';
@@ -100,6 +100,17 @@ describe('workout notes', () => {
     expect((await exerciseNote(press.id, 1))?.text).toBe('edited during');
   });
 
+  it("stay when a trainer discards a workout in a client's space: they're the client's", async () => {
+    const day = full.days.find((d) => d.name === 'strength a')!;
+    const squat = exNamed(full, 'dumbbell back squat');
+    await startWorkout(pid, day.id, 1, 1_000);
+    await setExerciseNote(squat.id, 1, 'from the client', 2_000);
+    const before = await db.exerciseNotes.toArray();
+    await discardWorkout(3_000, { keepNotes: true });
+    expect(await db.exerciseNotes.toArray()).toEqual(before);
+    expect(await currentSession()).toBeUndefined();
+  });
+
   it('travel with an exported program', async () => {
     const squat = exNamed(full, 'dumbbell back squat');
     await setExerciseNote(squat.id, 3, 'pause at the bottom', 1_000);
@@ -152,5 +163,18 @@ describe("the trainer's replies to workout notes", () => {
     expect(() => parseExport(JSON.parse(JSON.stringify(old)))).not.toThrow();
     // A malformed one is refused.
     expect(() => parseExport({ ...JSON.parse(JSON.stringify(file)), noteReplies: [{ id: 'x' }] })).toThrow(/note reply/);
+  });
+
+  it("stay out, notes and all, when a trainer imports the program into a client's space", async () => {
+    const squat = exNamed(full, 'dumbbell back squat');
+    await setExerciseNote(squat.id, 2, 'knee hurt', 1_000);
+    await setNoteReply(squat.id, 2, 'go lighter', 2_000);
+    const file = parseExport(JSON.parse(JSON.stringify(await exportProgram(pid))));
+    const id = await importProgram(file, { leaveNotes: true });
+    expect((await loadProgram(id))!.days).toHaveLength(full.days.length);
+    expect(await db.exerciseNotes.where('programId').equals(id).count()).toBe(0);
+    expect(await db.noteReplies.where('programId').equals(id).count()).toBe(0);
+    // The program they came from keeps its own.
+    expect((await exerciseNote(squat.id, 2))?.text).toBe('knee hurt');
   });
 });

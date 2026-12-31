@@ -112,6 +112,11 @@ starts from an empty database. All program names and results are synthetic.
 | Lost global sign-out response | The phone stayed closed while sign-out was pending. Reopening completed cleanup. The browser could no longer renew its session. |
 | Second account on the same installation | The old anonymous generation was rejected. With local training already present, a partial download left that program editable while incoming programs stayed hidden. After reopening, the second owner had three programs and one day in their personal space, no previous-owner logs or settings and no local program in the trainer space. |
 
+The scenario has since gained a last step, which these results don't
+cover: the second account is deleted from the phone, the reply is lost, and
+a reopened app confirms it and clears itself. Another browser still signed
+in to that account must then find nothing.
+
 The simulator test needs its own app host. Without one, the first Keychain
 read fails with
 [`errSecMissingEntitlement` (−34018)](https://developer.apple.com/forums/thread/114456).

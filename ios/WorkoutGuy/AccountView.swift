@@ -54,7 +54,7 @@ struct AccountView: View {
                     Label("On this iPhone", systemImage: "iphone").font(.title3.bold())
                         .accessibilityAddTraits(.isHeader)
                     Text(model.store?.isLocal == false
-                         ? "Signed in. Backups, program files and CSV export cover workouts made while signed out."
+                         ? "Signed in. A backup covers your whole account. Program files and CSV export cover the space you’re in."
                          : account.snapshot.phase == .unavailable
                             ? "Your workouts are stored locally. Sync is off."
                             : "Your workouts are stored locally until you sign in.")
@@ -82,6 +82,7 @@ struct AccountView: View {
             preferencesCard.padding(.horizontal)
             exportCard.padding()
             CoachingAccountCard().padding([.horizontal, .bottom])
+            AccountDeletionSection().padding([.horizontal, .bottom])
         }
         .task(id: model.historyRevision) { await load() }
         .alert(item: $notice) { notice in
@@ -371,8 +372,6 @@ struct AccountView: View {
             "Another change is still saving. Try again in a moment."
         case PreferenceError.invalid:
             "Choose one of the listed options or a single emoji."
-        case PhoneBackupError.unsupportedDestination, StoreError.wrongSpace:
-            "Exports are available only for the personal space on this iPhone while signed out."
         default: BackupFiles.message(error)
         }
         notice = Notice(title: title, message: message, retry: retry)

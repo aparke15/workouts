@@ -145,6 +145,7 @@ extension StoreCommand {
 
     public func setWorkoutNote(_ target: WorkoutTarget, exercise: RecordKey, text: String,
                                _ stamp: TrainingWrite) throws {
+        try checkMayWriteNotes()
         var session = try checkedSession(target)
         let full = try workoutProgram(session)
         guard let ex = full.day(RecordKey(session.dayId), week: session.week).exercises.first(where: {
@@ -268,7 +269,8 @@ extension StoreCommand {
                 try tombstone(.days, row, stamp)
             }
         }
-        for kind in [RecordKind.setLogs, .exerciseNotes] {
+        // A client can write a note while their trainer logs for them. It stays theirs.
+        for kind in trainsClient ? [RecordKind.setLogs] : [.setLogs, .exerciseNotes] {
             for item in try liveRows(kind, program: id)
             where item["week"].int == session.week && ids.contains(item["exerciseId"].key ?? "") && added(item) {
                 try tombstone(kind, item, stamp)

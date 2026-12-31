@@ -234,7 +234,7 @@ final class FilesSettingsTests: XCTestCase {
         XCTAssertEqual(SheetProgram.programName(fileName: "Winter block.XLSX"), "Winter block")
         XCTAssertEqual(SheetProgram.programName(fileName: "a.xlsx.json"), "a.xlsx.json")
         XCTAssertEqual(SheetProgram.programName(fileName: ".xlsx"), "")
-        XCTAssertEqual(WorkoutStore.sheetProgramName(String(repeating: "é", count: 300) + ".xlsx").utf16.count, 200)
+        XCTAssertEqual(SheetFile.programName(String(repeating: "é", count: 300) + ".xlsx").utf16.count, 200)
         let strings: [(Double, String)] = [
             (1e21, "1e+21"), (1e20, "100000000000000000000"), (0.000001, "0.000001"), (1e-7, "1e-7"),
             (123456789012, "123456789012"), (1.5, "1.5"), (-0.0, "0"), (100, "100"), (0.1 + 0.2, "0.30000000000000004"),
@@ -419,12 +419,18 @@ extension FilesSettingsTests {
         } catch {
             XCTAssertEqual(error as? SheetImportError, .notSpreadsheet)
         }
-        let shared = try await store.switchShownSpace(owner: .account("sam"), id: "personal")
+        // An account that shows no space yet has nowhere to put a program.
+        let at: Int64 = 1_750_000_000_000
+        let empty = try await store.switchShownSpace(owner: .account("sam"), id: ShownSpace.local.id)
         do {
-            _ = try await store.previewSheetImport(trainingSheet(), fileName: "a.xlsx", in: shared, at: 1)
-            XCTFail("Only the signed-out personal space imports files")
+            _ = try await store.previewSheetImport(trainingSheet(), fileName: "a.xlsx", in: empty, at: at)
+            XCTFail("Imported without a space")
         } catch {
             XCTAssertEqual(error as? PhoneBackupError, .unsupportedDestination)
         }
+        // A signed-in space takes one, and only there.
+        let shared = try await store.switchShownSpace(owner: .account("sam"), id: "personal")
+        let preview = try await store.previewSheetImport(trainingSheet(), fileName: "a.xlsx", in: shared, at: at)
+        XCTAssertEqual(preview.program.destination, shared)
     }
 }

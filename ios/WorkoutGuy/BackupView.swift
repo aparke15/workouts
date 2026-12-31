@@ -5,12 +5,12 @@ import WorkoutStore
 struct BackupView: View {
     @Environment(\.dynamicTypeSize) private var size
     @Environment(TrainingModel.self) private var model
+    @Environment(AccountModel.self) private var account
     @Environment(\.dismiss) private var dismiss
     @State private var status: (pending: Int, refused: Int)?
     @State private var programs = false
     @State private var importing = false
     @State private var exporting = false
-    @State private var document: BackupExport?
     @State private var review: Review?
     @State private var conflict: GoalConflict?
     @State private var ownerConfirmed = false
@@ -24,6 +24,8 @@ struct BackupView: View {
         // Keep the explicit choice even if a clock change temporarily
         // leaves no eligible account rows. The plan owns the effective choice.
         let accountChoice: Bool?
+        /// Nil until the person picks another section than the first offered.
+        let section: Int?
         let preview: PhoneRestorePreview
         var needsChoice: Bool { preview.availableAccountRows > 0 && accountChoice == nil }
     }
@@ -108,43 +110,46 @@ struct BackupView: View {
                     try await read(url)
                 }
             } onCancellation: { importing = false }
-            .fileExporter(isPresented: $exporting, item: document, contentTypes: [.json],
-                          defaultFilename: document?.filename) { result in
-                document = nil
-                switch result {
-                case .success: saved()
-                case .failure(let error): report(error, title: "Couldn’t save backup")
-                }
-            } onCancellation: { document = nil }
             .sheet(isPresented: $programs, onDismiss: { Task { await loadStatus() } }) {
                 ProgramFilesView()
             }
             .task { await loadStatus() }
         }
-        .interactiveDismissDisabled(operation != nil)
+        .interactiveDismissDisabled(operation != nil || exporting)
         .onDisappear { operation?.cancel() }
     }
 
     @ViewBuilder private var backupSections: some View {
         WorkoutCard {
             VStack(alignment: .leading, spacing: 12) {
-                Label("Personal space on this iPhone", systemImage: "iphone")
+                Label(signedIn ? account.restoreDestination : "Personal space on this iPhone", systemImage: "iphone")
                 if let status {
                     LabeledContent("Pending records", value: status.pending.formatted())
                     LabeledContent("Refused records", value: status.refused.formatted())
                 } else {
                     Button("Check availability") { Task { await loadStatus() } }
                 }
-                Text("Sync is off. A backup includes your programs, training history and account records. The live stopwatch stays on this iPhone.")
+                Text(signedIn
+                     ? "A backup includes every space in your account, with changes that haven’t synced yet, and your account records. In a trainer’s space it includes only your own training. The live stopwatch stays on this iPhone."
+                     : "Sync is off. A backup includes your programs, training history and account records. The live stopwatch stays on this iPhone.")
                     .font(.footnote).foregroundStyle(.themeDim)
             }
         }
         VStack(spacing: 12) {
-            Button("Export to Files", systemImage: "square.and.arrow.up", action: export)
-            Button("Restore from Files", systemImage: "square.and.arrow.down", action: chooseFile)
+            BackupExportButton(busy: $exporting)
+            if model.canRestoreBackups {
+                Button("Restore from Files", systemImage: "square.and.arrow.down", action: chooseFile)
+                    .disabled(exporting)
+            }
         }
         .buttonStyle(WorkoutButtonStyle(variant: .secondary))
         .disabled(status == nil)
+        if !model.canRestoreBackups {
+            Text("Restoring while signed in isn’t available yet. You can restore the backups you save now once it is.")
+                .font(.footnote).foregroundStyle(.themeDim)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("backup.restoreUnavailable")
+        }
         Text("Backups contain personal data. Save a copy somewhere private before restoring. Choose On My iPhone for offline access.")
             .font(.footnote).foregroundStyle(.themeDim)
         Button("Program files", systemImage: "doc", action: { programs = true })
@@ -156,7 +161,7 @@ struct BackupView: View {
         WorkoutCard {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Accepted backups").font(.headline).accessibilityAddTraits(.isHeader)
-                Text("Personal phone backups in JSON format, version 1. Maximum file size 64 MiB.")
+                Text("Backups from this app or the web app in JSON format, version 1. Maximum file size 64 MiB.")
                 limits
             }
         }
@@ -177,13 +182,14 @@ struct BackupView: View {
             }
         } else {
             ThemedSection("File details") {
-                LabeledContent("Source", value: "Personal phone backup")
+                LabeledContent("Source", value: preview.source == "server" ? "Account backup" : "Personal phone backup")
                 LabeledContent("Exported", value: BackupFiles.formattedDate(preview.exportedAt))
-                LabeledContent("Destination", value: "This iPhone · signed out")
+                LabeledContent("Destination", value: account.restoreDestination)
                 ForEach(preview.summary.indices, id: \.self) { i in
                     Text(verbatim: preview.summary[i])
                 }
             }
+            if preview.sections.count > 1 || preview.section == nil { sectionChoice(review) }
             if preview.availableAccountRows > 0 {
                 Section {
                     accountOption(false, review: review)
@@ -196,8 +202,10 @@ struct BackupView: View {
             }
         }
         ThemedSection(restored == nil ? "Proposed changes" : "Merge results") {
-            Text("Programs and training").font(.headline)
-            Text(BackupRules.describeCounts(preview.spaceCounts)).accessibilityIdentifier("backup.space")
+            if preview.section != nil {
+                Text("Programs and training").font(.headline)
+                Text(BackupRules.describeCounts(preview.spaceCounts)).accessibilityIdentifier("backup.space")
+            }
             if preview.includeAccount {
                 Text("Account records").font(.headline)
                 Text(BackupRules.describeCounts(preview.accountCounts)).accessibilityIdentifier("backup.account")
@@ -225,12 +233,44 @@ struct BackupView: View {
         }
     }
 
+    /// Which space of the file to restore, and why another can't go here (web RestoreSheet).
+    private func sectionChoice(_ review: Review) -> some View {
+        ThemedSection("Which programs") {
+            ForEach(Array(review.preview.sections.enumerated()), id: \.offset) { index, section in
+                let selected = review.preview.section == index
+                Button {
+                    guard !selected else { return }
+                    start("Couldn’t update preview") {
+                        try await prepare(review.data, account: review.accountChoice, section: index)
+                    }
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: section.label.prefix(1).uppercased() + section.label.dropFirst())
+                            if let refusal = section.refusal {
+                                Text(verbatim: refusal.prefix(1).uppercased() + refusal.dropFirst())
+                                    .font(.footnote).foregroundStyle(.themeDim)
+                            }
+                        }
+                        Spacer()
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle").accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .disabled(section.refusal != nil)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("backup.section.\(index)")
+            }
+            if review.preview.section == nil { Text("Only account records can be restored here.") }
+        }
+    }
+
     private func accountOption(_ include: Bool, review: Review) -> some View {
         let selected = review.accountChoice == include
         return Button {
             guard !selected else { return }
             ownerConfirmed = false
-            start("Couldn’t update preview") { try await prepare(review.data, account: include) }
+            start("Couldn’t update preview") { try await prepare(review.data, account: include, section: review.section) }
         } label: {
             HStack {
                 Text(include ? "Include account records" : "Skip account records")
@@ -257,6 +297,8 @@ struct BackupView: View {
                 Text("Merge \(preview.changes) \(preview.changes == 1 ? "record" : "records"), including any deletions. \(preview.includeAccount ? "Account records included." : "Account records excluded.") This can’t be undone.")
             }
     }
+
+    private var signedIn: Bool { model.store?.isLocal == false }
 
     private func start(_ failure: String, restoring: Bool = false, resolution: GoalResolution? = nil,
                        work: @escaping @MainActor () async throws -> Void) {
@@ -293,35 +335,11 @@ struct BackupView: View {
     private func loadStatus() async {
         do {
             let (store, space) = try model.backupDestination()
-            status = try await store.phoneBackupStatus(in: space)
+            status = try await store.command(in: space) { try $0.backupStatus() }
         } catch {
             status = nil
             report(error, title: "Backups unavailable")
         }
-    }
-
-    private func export() {
-        start("Couldn’t save backup") {
-            let (store, space) = try model.backupDestination()
-            let at = TrainingModel.now
-            let data = try await store.exportPhoneBackup(in: space, at: at)
-            try Task.checkCancellation()
-            #if DEBUG
-            if let dir = BackupTestFiles.directory {
-                try data.write(to: dir.appending(path: "export.json"), options: .atomic)
-                saved()
-                return
-            }
-            #endif
-            let name = LocalDates(calendar: Calendar(identifier: .gregorian)).backupFileName(at: at)
-            document = BackupExport(data: data, filename: name)
-            exporting = true
-        }
-    }
-
-    private func saved() {
-        Task { await model.backupSaved() }
-        notice = Notice(title: "Backup saved", message: "Check the file before removing the original data.")
     }
 
     private func chooseFile() {
@@ -339,13 +357,16 @@ struct BackupView: View {
         try await prepare(bytes, account: nil)
     }
 
-    private func prepare(_ bytes: Data, account: Bool?) async throws {
+    private func prepare(_ bytes: Data, account choice: Bool?, section: Int? = nil) async throws {
         let (store, space) = try model.backupDestination()
-        let preview = try await store.previewPhoneRestore(
-            bytes, in: space, includeAccount: account == true, now: model.backupNow)
+        let shown = store.isLocal ? nil : account.snapshot.context?.shownSpace?.backupInfo
+        let file = try await BackupFiles.backup(bytes, now: model.backupNow)
+        let preview = try await store.command(in: space) {
+            try $0.previewRestore(file, section: section, includeAccount: choice == true, shown: shown)
+        }
         try Task.checkCancellation()
         ownerConfirmed = false
-        review = Review(data: bytes, accountChoice: account, preview: preview)
+        review = Review(data: bytes, accountChoice: choice, section: section, preview: preview)
     }
 
     private func clearReview() {
@@ -377,7 +398,7 @@ struct BackupView: View {
         clearReview()
         try await model.refreshBackupDestination()
         await loadStatus()
-        try await prepare(current.data, account: current.accountChoice)
+        try await prepare(current.data, account: current.accountChoice, section: current.section)
         notice = Notice(title: "Preview updated", message: "Records on this iPhone changed. Check the new counts and confirm ownership again.")
     }
 }
