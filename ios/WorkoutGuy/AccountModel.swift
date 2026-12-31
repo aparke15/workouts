@@ -458,7 +458,10 @@ final class AccountModel {
     /// the account opens again.
     private func lostSpace(_ next: AccountSnapshot) -> AccountSpace? {
         switch next.phase {
-        case .locked: return nil
+        case .locked:
+            // A switch the person asked for, cut off halfway, is not a loss.
+            if working { lastShown = nil }
+            return nil
         case .unavailable, .signedOut, .signingOut:
             lastShown = nil
             return nil
