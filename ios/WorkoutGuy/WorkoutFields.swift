@@ -11,14 +11,34 @@ struct WorkoutField: View {
     var keyboard: UIKeyboardType = .default
     var wrapsName = false
     @State private var selection: TextSelection?
+    /// The text that `selection` belongs to.
+    @State private var selectedText: String?
     @State private var fieldWidth: CGFloat = 0
     @ScaledMetric(relativeTo: .title2) private var digitSize: CGFloat = 22
     @Environment(\.workoutTheme) private var theme
 
+    private var typedText: Binding<String> {
+        Binding(get: { text }, set: {
+            text = $0
+            selectedText = text
+        })
+    }
+
+    /// When a button changes the text, the cursor goes to its end, as in a browser. The old
+    /// selection could cover part of the new number, and iOS 18 crashes if it's past the end.
+    private var cursor: Binding<TextSelection?> {
+        Binding(get: { selectedText == nil || selectedText == text ? selection : cursorAtEnd },
+                set: { selection = $0 })
+    }
+
+    private var cursorAtEnd: TextSelection? {
+        focus.wrappedValue == id ? TextSelection(insertionPoint: text.endIndex) : nil
+    }
+
     var body: some View {
         let numeric = keyboard == .decimalPad || keyboard == .numberPad
         let shape = RoundedRectangle(cornerRadius: 12)
-        TextField(label, text: $text, selection: $selection,
+        TextField(label, text: typedText, selection: cursor,
                   prompt: Text(prompt).foregroundColor(theme.dim), axis: wrapsName ? .vertical : nil)
             .textFieldStyle(.plain)
             .keyboardType(keyboard)
@@ -51,6 +71,11 @@ struct WorkoutField: View {
                 let parts = new.split(whereSeparator: \.isNewline)
                 text = parts.joined() == old ? old : parts.joined(separator: " ")
                 focus.wrappedValue = nil
+            }
+            .onChange(of: text, initial: true) {
+                guard selectedText != text else { return }
+                selection = cursorAtEnd
+                selectedText = text
             }
             .onChange(of: focus.wrappedValue) { _, current in
                 guard current == id, !text.isEmpty else { return }
