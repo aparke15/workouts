@@ -52,11 +52,13 @@ class VerificationTests(unittest.TestCase):
         test = {"nodeType": "Test Case", "result": "Failed", "durationInSeconds": 2.5,
                 "nodeIdentifierURL": "test://com.apple.xcode/WorkoutGuy/WorkoutGuyUITests/TrainingTests/testRest",
                 "children": [{"nodeType": "Test Case Run", "name": "iPhone 17", "children": [
-                    {"nodeType": "Failure Message", "name": "TrainingTests.swift:9: XCTAssertTrue failed"}]}]}
+                    {"nodeType": "Failure Message", "name": "TrainingTests.swift:9: XCTAssertTrue failed"},
+                    {"nodeType": "Failure Message", "name": "XCTAssertEqual failed", "sourceLocation": {
+                        "filePath": "/Users/runner/ios/WorkoutGuyUITests/UITestCase.swift", "lineNumber": 41}}]}]}
         tree = {"nodeType": "Test Plan", "children": [{"nodeType": "UI test bundle", "children": [test]}]}
         self.assertEqual(list(verify.test_cases(tree)), [
             {"id": "WorkoutGuyUITests/TrainingTests/testRest", "result": "Failed", "seconds": 2.5,
-             "messages": ["TrainingTests.swift:9: XCTAssertTrue failed"]}])
+             "messages": ["TrainingTests.swift:9: XCTAssertTrue failed", "UITestCase.swift:41: XCTAssertEqual failed"]}])
 
     def test_parts_cover_every_test_once(self):
         tests = {f"WorkoutGuyUITests/A/test{n}" for n in range(17)} | {"WorkoutKitTests/B/testUnit"}
