@@ -2,6 +2,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
 import { queueContribution, readShared } from '../../db/library';
 import { emptyHowToDraft, parseHowToDraft, type HowToDraft } from '../../domain/howto';
+import { canReport } from '../../domain/report';
+import { ReportProblem } from '../Report';
 import { HowToFields, HowToSheet, howToEntry } from '../howto';
 import {
   EQUIPMENT,
@@ -105,6 +107,8 @@ export function NameField({
           )}
         </div>
       )}
+      {/* With a how-to, the link is under it. */}
+      {exact && !matchHasHowTo && canReport(match) && <ReportProblem about={match} />}
       {matchHasHowTo && !onHowTo && <HowToSheet open={showHowTo} onClose={() => setShowHowTo(false)} name={match.name} />}
       {value.trim() && doneNow.length > 0 && (
         <ul aria-label="done before" className="divide-y divide-line overflow-hidden rounded-xl border border-line">

@@ -18,6 +18,7 @@ import {
   type MusclePick,
   type SharedEntry,
 } from '../../src/domain/library';
+import { canReport, reportUrl } from '../../src/domain/report';
 import { buildHistories, muscleWeek, weekStart, type StatsInput } from '../../src/domain/stats';
 import type { Metric } from '../../src/domain/types';
 
@@ -33,6 +34,13 @@ const row = (name: string, more: object = {}) => ({
 });
 const howto = { setup: ['Wedge the bar in a corner.'], steps: ['Turn to one hip.', 'Come back over your head.'], cues: ['long arms'], mistakes: ['Rounding your back.'] };
 const long = (n: number) => 'x'.repeat(n);
+
+const uuid = '00000000-0000-4000-8000-0000000000aa';
+/** Which shared exercises offer a report, and what the email says. */
+const REPORTED = [
+  row('Synthetic corner twist', { id: uuid }), row("Dog's (left/right) & 1.5, +5-up", { id: uuid }), row('Приседания 2', { id: uuid }),
+  row('odd id', { id: 'x&cc=a@example.invalid' }), row('yours', { id: uuid, mine: true }), row('waiting', { id: uuid, mine: true, status: 'pending' }),
+];
 
 /** What a server could send, good and bad. */
 const ROWS: unknown[] = [
@@ -145,6 +153,11 @@ export function sharedCases() {
       return { draft, howto: howto ?? null, error: error ?? null, total };
     }),
     picks,
+    // The email link on an exercise someone else suggested, and the one without an exercise.
+    reports: [null, ...REPORTED].map((raw) => {
+      const e = raw ? parseSharedEntry(raw) : undefined;
+      return { raw, url: raw === null ? reportUrl() : canReport(e) ? reportUrl(e) : null };
+    }),
     list: LIST,
     merged: library.slice(BUILT_IN.length).map((e) => ({ name: e.name, id: (e as SharedEntry).id })),
     find: TYPED.map((t) => [t, findInLibrary(t, library)?.name ?? null]),

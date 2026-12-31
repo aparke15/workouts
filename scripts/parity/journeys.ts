@@ -47,6 +47,7 @@ export const JOURNEYS: Journey[] = [
   { id: 'keep-both-copies', source: 'e2e/keep-both-copies.spec.ts', deferred: 'Blocked goal recovery needs two replicas and an interrupted first load. See src/sync/keep-both-copies.test.ts and the S3/S4 iPhone checks in #120.' },
   { id: 'large-text', source: 'e2e/large-text.spec.ts', deferred: `text at 200%: ${ui}` },
   { id: 'library', source: 'e2e/library.spec.ts', deferred: `exercise library search: ${ui}` },
+  { id: 'library-reports', source: 'e2e/library-reports.spec.ts', deferred: `reporting and withdrawing a shared exercise: ${ui} (withdrawing is web only)` },
   { id: 'loading-space', source: 'e2e/loading-space.spec.ts', deferred: `first load: ${sync} (S3)` },
   { id: 'log-workout', source: 'e2e/log-workout.spec.ts' },
   { id: 'new-program', source: 'e2e/new-program.spec.ts' },

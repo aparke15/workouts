@@ -140,6 +140,43 @@ final class SharedLibraryTests: XCTestCase {
         tap("Cancel")
     }
 
+    func testReportingIsOfferedOnlyOnWhatOthersShared() {
+        launch(["-syntheticAccount", "-syntheticLibrary"])
+        signIn()
+        let report = any("library.report")
+
+        // With a how-to, the link is at its end.
+        addToProgramA()
+        type("Synthetic corner", into: "Exercise name")
+        see(app.buttons["Synthetic corner twist"], timeout: 12)
+        tap("Synthetic corner twist")
+        tap("Done")
+        tap("guide.library")
+        see(app.staticTexts["guide.name"])
+        reveal(report)
+        capture("report-guide")
+        tap("guide.done")
+        tap("Cancel")
+
+        // Without one, it is where the exercise is described.
+        addToProgramA()
+        type("Synthetic sled row", into: "Exercise name")
+        see(report)
+        capture("report-form")
+        tap("Cancel")
+
+        // A built-in exercise was written by us.
+        addToProgramA()
+        type("Bench press", into: "Exercise name")
+        tap("Done")
+        tap("guide.library")
+        see(app.staticTexts["guide.name"])
+        reveal(app.staticTexts["guide.notice"])
+        XCTAssertFalse(report.exists)
+        tap("guide.done")
+        tap("Cancel")
+    }
+
     private func checkWaiting() {
         addToProgramA()
         type("Synthetic hip loop", into: "Exercise name")

@@ -398,7 +398,12 @@ always wins over a shared one with the same name.
   or has a link says so and is left out. Timers are never shared.
 - **Review.** Suggestions are approved, corrected or rejected on the web only, by a
   library admin. The phone has no review screen. Until one is
-  approved, only its author can see it.
+  approved, only its author can see it. An admin can also withdraw an approved
+  one on the web. It leaves the phone's library after a sync, at most an hour
+  later. Programs and logged sets stay.
+- **Reporting.** An exercise someone else suggested has **Report a problem**, at
+  the end of its guide or, without a how-to, under its name in the form. See
+  [removing an exercise and blocking a sender](../../docs/shared-library-moderation.md).
 - **Offline.** The suggestion is saved in the same transaction as the
   exercise and waits on the phone, up to 50 of them. It is
   sent with a later sync, only for the account that made it. The last list

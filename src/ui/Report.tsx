@@ -1,13 +1,10 @@
-/** Where reports go. */
-const SUPPORT_EMAIL = 'support@integratedsoftware.dev';
+import type { SharedEntry } from '../domain/library';
+import { reportUrl } from '../domain/report';
 
-/** Starts an email to us. It carries nothing from the app: no note, name or address. */
-export function ReportProblem() {
+/** Starts an email to us. About a shared exercise, it names it; otherwise it carries nothing from the app. */
+export function ReportProblem({ about }: { about?: SharedEntry }) {
   return (
-    <a
-      className="self-start py-1 text-sm text-dim underline underline-offset-2"
-      href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('workout guy: report a problem')}&body=${encodeURIComponent('what happened:\n\n')}`}
-    >
+    <a className="self-start py-1 text-sm text-dim underline underline-offset-2" href={reportUrl(about)}>
       report a problem
     </a>
   );
