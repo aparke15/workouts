@@ -32,7 +32,7 @@ env:
 
 jobs:
   # Checks the inputs and picks the jobs (ios/scripts/ci.py). Every job on a Mac waits in the queue of
-  # one of the account's five Macs, whichever branch it is from. GitHub would drop it after 15 minutes.
+  # one of the account's five Macs, whichever branch it is from.
   plan:
     name: plan
     runs-on: ubuntu-latest

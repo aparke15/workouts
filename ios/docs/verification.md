@@ -27,19 +27,21 @@ simulator. The log of the `swift` job has the messages of Swift tests. Each
 simulator job with a failure also uploads its result bundle, with
 screenshots, for two weeks: `gh run download RUN_ID -p 'xcresult-*'`.
 
-When GitHub loses a machine, or a test fails that your change can't affect,
-repeat only the failed jobs within three days: `gh run rerun RUN_ID --failed`.
+When GitHub drops a job, or a test fails that your change can't affect,
+repeat only those jobs within three days: `gh run rerun RUN_ID --failed`.
 The report then joins the new results with the ones that passed before.
 A repeat runs the workflow of the same commit. If that commit doesn't have
 the queues below yet, merge `main` into the branch and start a new run.
-Otherwise GitHub can drop its jobs again.
 
-The account gets five Macs at once, shared by all runs of all branches.
-GitHub drops a job that has waited 15 minutes for a machine and shows it as
-cancelled. So each Mac has a queue where jobs can wait for hours, and `plan`
-puts every job into the one that will be free first. The parts of a full run
-only use Macs 1 to 3, so two Macs are always left for shorter jobs. This
-shows the queues:
+A dropped job is one that GitHub found no machine for in 15 minutes. It is
+shown as cancelled, has no log, and `report` lists it as a job without
+results. Others start 10 to 30 minutes late. On December 31, 2026 one or the
+other happened to 4 of 14 iOS 27 jobs and to none of 8 iOS 26 jobs.
+
+The account gets five Macs at once, shared by all runs of all branches. Each
+Mac has a queue where jobs can wait for hours, and `plan` puts every job into
+the one that will be free first. The parts of a full run only use Macs 1 to 3,
+so two Macs are always left for shorter jobs. This shows the queues:
 
 ```sh
 for mac in 1 2 3 4 5; do gh api "repos/{owner}/{repo}/actions/concurrency_groups/ios-tests-mac-$mac" \

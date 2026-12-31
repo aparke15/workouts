@@ -14,8 +14,8 @@ import verify
 MACHINES = {"27": {"runner": "xcode-27", "xcode": "/Applications/Xcode_27.3.app"},
             "26": {"runner": "macos-26", "xcode": "/Applications/Xcode_26.6.app"}}
 PARTS = 3
-# GitHub runs at most five Macs at once for one account, and drops a job that waited 15 minutes for one. A job in a
-# concurrency group can wait for hours. So each Mac has a group as its queue, and every job goes into one of them.
+# GitHub runs at most five Macs at once for one account. Each has a concurrency group as its queue, and every job goes
+# into one of them. So jobs start in the order they came, and full runs can leave some Macs to short jobs.
 MACS = 5
 # About how long the jobs take.
 MINUTES = {"part": 50, "focused": 15, "build": 5, "swift": 5}
