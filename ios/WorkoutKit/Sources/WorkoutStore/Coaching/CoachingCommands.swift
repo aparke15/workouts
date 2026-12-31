@@ -139,13 +139,20 @@ extension StoreCommand {
 
     // MARK: Departure
 
-    /// Edits on this phone the server has not accepted: pending or refused,
-    /// in the shown space and the account. A departure would drop them.
+    /// Edits in the shown space that still have to go up. Leaving waits for
+    /// them. The account's own records stay on this phone, so they don't count.
     public func coachingUnsentCount() throws -> Int {
         try requireAccount()
+        return Int(try db.integer("SELECT count(*) FROM records WHERE owner = ? AND space = ? AND pending IS NOT NULL",
+                                  [.text(space.owner.namespace), .text(space.id)]))
+    }
+
+    /// Edits in the shown space the server refused. They exist only on this
+    /// phone and can't be sent as they are, so leaving deletes them.
+    public func coachingRefusedCount() throws -> Int {
+        try requireAccount()
         return Int(try db.integer("""
-            SELECT count(*) FROM records WHERE owner = ?
-                AND (space = ? OR record_set = 'account') AND (pending IS NOT NULL OR refused IS NOT NULL)
+            SELECT count(*) FROM records WHERE owner = ? AND space = ? AND refused IS NOT NULL AND pending IS NULL
             """, [.text(space.owner.namespace), .text(space.id)]))
     }
 }

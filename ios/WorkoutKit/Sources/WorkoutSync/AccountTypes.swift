@@ -25,25 +25,29 @@ public struct AccountSpace: Sendable, Equatable, Identifiable {
     public let name: String
     public let trainerEmail: String?
     public let members: Int
+    /// This stay in the space, for leaving or deleting it. See CoachingSpace.
+    public let membership: UUID?
 
-    public init(id: String, role: AccountRole, name: String = "", trainerEmail: String? = nil, members: Int = 1) {
+    public init(id: String, role: AccountRole, name: String = "", trainerEmail: String? = nil, members: Int = 1,
+                membership: UUID? = nil) {
         self.id = id
         self.role = role
         self.name = name
         self.trainerEmail = trainerEmail
         self.members = members
+        self.membership = membership
     }
 
     init(_ membership: Membership) {
         self.init(id: membership.id, role: AccountRole(membership.role), name: membership.name,
-                  trainerEmail: membership.trainerEmail, members: membership.members)
+                  trainerEmail: membership.trainerEmail, members: membership.members, membership: membership.membership)
     }
 
     /// The same space for the coaching rules. It has no invite code: only
     /// coaching's own list reads one.
     public var coaching: CoachingSpace {
         CoachingSpace(id: id, name: name, role: role == .client ? .client : .trainer, personal: role == .personal,
-                      trainerEmail: trainerEmail, members: members)
+                      trainerEmail: trainerEmail, members: members, membership: membership)
     }
 
     /// Web spaceLabel, in the app's sentence case.
@@ -166,11 +170,14 @@ public struct AccountSnapshot: Sendable, Equatable {
     public let localTraining: LocalTraining
     public let captchaRequired: Bool
     public let googleAvailable: Bool
+    /// The latest leave or delete on this iPhone since the app opened, or one
+    /// from before that still waits for its answer.
+    public let departure: SpaceDeparture?
 
     public static let initial = AccountSnapshot(
         revision: 0, phase: .unavailable, context: nil, activity: .idle, pending: 0, refused: 0,
         lastSyncedAt: nil, goalReview: nil, attempt: nil, localTraining: .empty,
-        captchaRequired: false, googleAvailable: false)
+        captchaRequired: false, googleAvailable: false, departure: nil)
 
     /// The owner may never get back in: a refused session, unreadable
     /// credentials, or a sign-out that can't finish. Offer to remove the
@@ -192,6 +199,21 @@ public struct AccountSnapshot: Sendable, Equatable {
         guard context?.role == .personal || context?.role == .client else { return nil }
         return trainingScope
     }
+}
+
+/// A confirmed leave or delete, for the screens that show how it went.
+public struct SpaceDeparture: Sendable, Equatable {
+    public enum Answer: Sendable, Equatable {
+        /// Sent, but no answer arrived. The space stays closed until one does.
+        case waiting
+        case accepted
+        /// The server did nothing. The space is still here.
+        case refused
+    }
+    /// The operation, so one answer is announced once.
+    public let id: UUID
+    public let action: CoachingDeparture
+    public let answer: Answer
 }
 
 /// What "Remove account data" would lose for good, for its confirmation.
@@ -231,8 +253,8 @@ public struct ScopedRequest: Sendable, Equatable {
     }
 }
 
-/// Session-level requests a feature may make. Departures (leave, delete)
-/// stay gated until a server contract supports exact replay.
+/// Session-level requests a feature may make. Leaving and deleting go
+/// through AccountService.depart.
 public enum SessionTransition: Sendable, Equatable {
     case refresh
     case switchSpace(String)
@@ -245,6 +267,8 @@ public enum AccountError: Error, Equatable, Sendable {
     case busy, offline, signInAgain, expired, unavailable, storage, refused
     case locked, pendingSignOut, scopeChanged, otherAccount
     case unsentChanges, activeWorkout, pendingDecision, denied, loading
+    /// Not the stay in this space that the person reviewed. Nothing was sent.
+    case departureChanged
     /// The account is closed for good here, but cleanup has to run again.
     case removalUnfinished
 
@@ -277,6 +301,7 @@ public enum AccountError: Error, Equatable, Sendable {
             case .unsentChanges: AccountError.unsentChanges
             case .activeWorkout: AccountError.activeWorkout
             case .denied: AccountError.denied
+            case .changed: AccountError.departureChanged
             case .incompatibleRestore: AccountError.unavailable
             }
         }

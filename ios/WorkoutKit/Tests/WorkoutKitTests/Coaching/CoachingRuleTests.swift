@@ -273,7 +273,7 @@ final class CoachingRuleTests: XCTestCase {
         let all: [CoachingError] = [.locked, .stale, .offline, .denied, .notAllowed, .notFound, .invalidName, .invalidCode,
                                     .expiredCode, .usedCode, .tooManyCodes, .refused(.checkIns), .unsentChanges(2),
                                     .needsConfirmation, .unavailable, .longName, .tooManyClients, .activeWorkout, .busy,
-                                    .departuresUnavailable]
+                                    .departuresUnavailable, .departureRefused, .departureUnconfirmed]
         XCTAssertTrue(all.allSatisfy { !$0.message.contains("@") && !$0.message.contains("Felt strong") })
         struct Provider: Error { let text = "relation \"records\" violates row-level security for sam@client.test" }
         XCTAssertEqual(CoachingError.from(Provider()) as? CoachingError, .unavailable)

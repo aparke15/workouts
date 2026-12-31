@@ -46,6 +46,9 @@ final class AccountModel {
     private(set) var verificationPage: SignInVerification?
     private(set) var configured = false
     @ObservationIgnored private var coach: CoachingCoordinator?
+    /// The coaching screen is leaving or deleting, and says how it went.
+    @ObservationIgnored private var coachingDeparts = false
+    @ObservationIgnored private var announced: UUID?
     #if DEBUG
     @ObservationIgnored private(set) var synthetic: SyntheticAccountServer?
     @ObservationIgnored private var staleGoalReview = false
@@ -107,9 +110,15 @@ final class AccountModel {
             options.google = !arguments.contains("-syntheticNoGoogle")
             if arguments.contains("-syntheticShortSession") { options.sessionLifetime = 8_000 }
             options.refuseSettings = arguments.contains("-syntheticRefuseSettings")
+            options.departures = !arguments.contains("-syntheticOldServer")
             let server = SyntheticAccountServer(options: options, file: directory.appending(path: "server.json"),
                                                 now: { TrainingModel.now })
             if arguments.contains("-syntheticServerOffline") { server.setOnline(false) }
+            if arguments.contains("-syntheticServerOnline") { server.setOnline(true) }
+            if let at = arguments.firstIndex(of: "-syntheticDeparture"), arguments.indices.contains(at + 1),
+               let how = SyntheticAccountServer.Disruption(rawValue: arguments[at + 1]) {
+                server.disruptNextDeparture(how)
+            }
             if arguments.contains("-syntheticRevoke") { server.revokeSessions() }
             if arguments.contains("-syntheticPeerRename") {
                 server.peerRename(space: "space-a", program: "program-a", name: "Winter training", at: TrainingModel.now)
@@ -444,7 +453,36 @@ final class AccountModel {
                                           message: "You no longer have access to “\(lost.title)”. Its workouts were removed from this iPhone.")
         }
         snapshot = next
+        announce()
         await settleTraining(reload: synced)
+    }
+
+    /// A leave or delete can be answered long after it was asked for: at a
+    /// launch, a sign-in or a sync. Say so once, wherever the person is.
+    private func announce() {
+        guard !coachingDeparts, let departure = snapshot.departure, departure.answer != .waiting,
+              departure.id != announced else { return }
+        announced = departure.id
+        spaceProblem = Self.outcome(departure)
+    }
+
+    /// The coaching screen reports its own departures, unless it closed
+    /// because no space is left to show.
+    func departing(_ on: Bool) {
+        coachingDeparts = on
+        guard !on, let departure = snapshot.departure, departure.answer != .waiting else { return }
+        if snapshot.trainingScope == nil { announce() } else { announced = departure.id }
+    }
+
+    static func outcome(_ departure: SpaceDeparture) -> AccountProblem {
+        switch (departure.answer, departure.action) {
+        case (.accepted, .leave):
+            AccountProblem(title: "You left your trainer", message: "Their program is off this iPhone. They keep it, with the sets you logged.")
+        case (.accepted, .deleteSpace):
+            AccountProblem(title: "Space deleted", message: "Its programs and logged sets were deleted for both of you.")
+        default:
+            AccountProblem(title: "Nothing was changed", message: "That space changed before this iPhone could finish. Check it and try again.")
+        }
     }
 
     /// Only a removal changes the space of a signed-in account by itself.

@@ -57,7 +57,28 @@ struct AccountGateView: View {
         }
     }
 
+    /// The space stays closed until the server says what became of the request.
+    private func waiting(_ departure: SpaceDeparture) -> some View {
+        let leaving = departure.action == .leave
+        return status(leaving ? "Leaving isn’t confirmed yet" : "Deleting isn’t confirmed yet",
+                      systemImage: "clock.arrow.circlepath",
+                      message: "This iPhone asked to \(leaving ? "leave your trainer" : "delete a client’s space") but didn’t get an answer. It asks again when you’re connected, and your workouts open after that.",
+                      id: "gate.departure", progress: account.working)
+    }
+
     @ViewBuilder private func locked(_ lock: AccountSnapshot.Lock) -> some View {
+        if let departure = account.snapshot.departure, departure.answer == .waiting {
+            waiting(departure)
+            switch lock {
+            case .signInAgain, .storage: closed(lock)
+            case .checking, .offline, .unavailable: retry
+            }
+        } else {
+            closed(lock)
+        }
+    }
+
+    @ViewBuilder private func closed(_ lock: AccountSnapshot.Lock) -> some View {
         switch lock {
         case .checking:
             status("Checking your account", systemImage: "person.badge.clock",

@@ -3,7 +3,8 @@
 with expected_tables(name, readable) as (
   values ('profiles', false), ('spaces', false), ('space_members', false),
          ('records', true), ('join_attempts', false), ('account_records', true),
-         ('body_shares', false), ('library_exercises', false), ('library_admins', false)
+         ('body_shares', false), ('library_exercises', false), ('library_admins', false),
+         ('departures', false)
 ), tables as (
   select e.name, e.readable, c.oid, c.relrowsecurity
   from expected_tables e
@@ -14,7 +15,8 @@ with expected_tables(name, readable) as (
          ('create_space(text,boolean)'), ('join_space(text)'), ('new_invite_code(uuid)'),
          ('remove_client(uuid)'), ('push_records(uuid,jsonb)'), ('push_account_records(jsonb)'),
          ('my_body_shares()'), ('my_check_in_shares()'), ('set_body_share(uuid,boolean)'),
-         ('set_check_in_share(uuid,boolean)'), ('shared_body_entries(uuid)'), ('shared_check_ins(text)')
+         ('set_check_in_share(uuid,boolean)'), ('shared_body_entries(uuid)'), ('shared_check_ins(text)'),
+         ('depart_space(uuid,text,uuid,uuid)')
 ), api as (
   select pg_catalog.to_regprocedure('public.' || signature) as oid from expected_api
 )

@@ -283,9 +283,30 @@ package struct SupabaseSessionTransport: SessionTransport {
             return .membership(try Self.memberships(reply))
         case .records(let set, let data):
             return .records(try await records(set, data, space: space, access: access))
-        case .depart:
-            throw SessionError.unavailable
+        case .depart(let departure):
+            return .decision(departure, accepted: try await depart(departure, space: space, access: access))
         }
+    }
+
+    /// The space comes from the binding. Only an answer that names this exact
+    /// operation counts: anything else leaves the departure waiting.
+    private func depart(_ departure: PendingDeparture, space: ShownSpace, access: String) async throws -> Bool {
+        guard departure.action != .deleteAccount, let membership = departure.membership,
+              space.id != ShownSpace.local.id else { throw SessionError.unavailable }
+        let reply = try await exchange(self.request("POST", url("rest/v1/rpc/depart_space"), body: [
+            "p_operation": .string(departure.request.uuidString.lowercased()), "p_action": .string(departure.action.rawValue),
+            "p_space": .string(space.id), "p_membership": .string(membership.uuidString.lowercased()),
+        ], bearer: access), .rest)
+        guard let rows = reply.elements, rows.count == 1, rows[0]["operation"].text.flatMap(UUID.init) == departure.request,
+              case .bool(let accepted) = rows[0]["accepted"] else { throw SessionError.unavailable }
+        return accepted
+    }
+
+    /// Absent from a server without depart_space. Anything unreadable is malformed.
+    static func membership(_ row: RecordValue) throws -> UUID? {
+        if row["membership"] == .null { return nil }
+        guard let id = row["membership"].text.flatMap(UUID.init) else { throw SessionError.unavailable }
+        return id
     }
 
     static func memberships(_ reply: RecordValue) throws -> [Membership] {
@@ -300,7 +321,7 @@ package struct SupabaseSessionTransport: SessionTransport {
             default: throw SessionError.unavailable
             }
             return Membership(id, role, name: row["name"].text ?? "", trainerEmail: row["trainer_email"].text,
-                              members: row["members"].int ?? 1)
+                              members: row["members"].int ?? 1, membership: try membership(row))
         }
     }
 
@@ -445,7 +466,7 @@ package struct SupabaseSessionTransport: SessionTransport {
                                                         bearer: access), .rest)
             let row = reply.elements?.first ?? reply
             guard row["personal"] == true, let id = row["id"].text, !id.isEmpty else { throw SessionError.unavailable }
-            return .space(Membership(id, .personal))
+            return .space(Membership(id, .personal, membership: try Self.membership(row)))
         }
     }
 }

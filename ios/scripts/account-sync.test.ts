@@ -267,6 +267,27 @@ it('exercises the native adapter calls against the real schema as two identities
   expect(await body('coaching: body weight after removal', 'trainer')).toEqual([]);
   expect(await ids('coaching: shares after removal', 'client', 'bodyShares', 'my_body_shares')).toEqual([]);
 
+  // ---------- leaving and deleting (LiveSync.swift) ----------
+  const depart = (step: string, user: string, operation: string, action: string, stay: unknown) =>
+    call(`depart: ${step}`, user,
+      { method: 'POST', path: 'rest/v1/rpc/depart_space', body: { p_operation: operation, p_action: action, p_space: client, p_membership: stay } },
+      'select * from public.depart_space($1, $2, $3, $4)', [operation, action, client, stay]);
+  const answer = (operation: string, accepted: boolean) => [{ operation, accepted }];
+  const joinAgain = async (inviteCode: unknown) =>
+    (await asUser(server.pg, users.get('client'), (tx) => tx.query<{ membership: string }>('select * from public.join_space($1)', [inviteCode]))).rows[0]!.membership;
+  const [left, late, gone] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+  const stay = await joinAgain(removed.invite_code);
+  expect(await depart('leave', 'client', left, 'leave', stay)).toEqual(answer(left, true));
+  expect(await depart('the same operation again', 'client', left, 'leave', stay)).toEqual(answer(left, true));
+  const reopened = (await asUser(server.pg, users.get('trainer'), (tx) => tx.query<{ id: string; invite_code: string; membership: string }>('select * from public.my_spaces()'))).rows.find((s) => s.id === client)!;
+  const next = await joinAgain(reopened.invite_code);
+  expect(next).not.toBe(stay);
+  expect(await depart('the same operation after joining again', 'client', left, 'leave', stay)).toEqual(answer(left, true));
+  expect((await spaces('still a member after the repeat', 'client'))!.map((s) => s.membership)).toEqual([next]);
+  expect(await depart('a client cannot delete', 'client', late, 'deleteSpace', next)).toEqual(answer(late, false));
+  expect(await depart('delete', 'trainer', gone, 'deleteSpace', reopened.membership)).toEqual(answer(gone, true));
+  expect(await depart('the same deletion again', 'trainer', gone, 'deleteSpace', reopened.membership)).toEqual(answer(gone, true));
+
   // Stable names for random identifiers, in order of first appearance.
   const names = new Map<string, string>();
   const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
