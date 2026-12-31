@@ -8,16 +8,21 @@ import { expect, it } from 'vitest';
  */
 const ios = (file: string) => readFileSync(new URL(`../../ios/${file}`, import.meta.url), 'utf8');
 
-/** The app target's build settings, by configuration. */
-const settings = Object.fromEntries(
-  [...ios('WorkoutGuy.xcodeproj/project.pbxproj').matchAll(/\/\* WorkoutGuy (\w+) \*\/ = \{\s*isa = XCBuildConfiguration;\s*buildSettings = \{(.*?)\n\t\t\t\};/gs)].map(([, name, body]) => [
-    name!,
-    Object.fromEntries([...body!.matchAll(/^\t+(\w+) = (.*);$/gm)].map(([, key, value]) => [key!, value!])),
-  ]),
-);
+/** Build settings by owner (the project, the app, its UI tests) and configuration, with the .xcconfig file each one includes. */
+const configurations: Record<string, Record<string, Record<string, string>>> = {};
+for (const [, owner, name, file, body] of ios('WorkoutGuy.xcodeproj/project.pbxproj').matchAll(
+  /\/\* (\w+) (\w+) \*\/ = \{\s*isa = XCBuildConfiguration;\s*(?:baseConfigurationReference = \w+ \/\* (.*?) \*\/;\s*)?buildSettings = \{(.*?)\n\t\t\t\};/gs,
+)) {
+  (configurations[owner!] ??= {})[name!] = {
+    ...(file && { baseConfigurationReference: file }),
+    ...Object.fromEntries([...body!.matchAll(/^\t+(\w+) = (.*);$/gm)].map(([, key, value]) => [key!, value!])),
+  };
+}
+const settings = configurations['WorkoutGuy']!;
 
 it('keeps the Apple entitlement and button out of builds a free team signs', () => {
-  expect(Object.keys(settings).sort()).toEqual(['AppStore', 'Debug', 'Release']);
+  expect(Object.keys(configurations).sort()).toEqual(['Project', 'WorkoutGuy', 'WorkoutGuyUITests']);
+  for (const owner of Object.values(configurations)) expect(Object.keys(owner).sort()).toEqual(['AppStore', 'Debug', 'Release']);
   for (const name of ['Debug', 'Release']) {
     expect(settings[name]).not.toHaveProperty('CODE_SIGN_ENTITLEMENTS');
     expect(settings[name]).toMatchObject({ WORKOUT_APPLE_SIGN_IN: 'NO' });
@@ -28,6 +33,8 @@ it('archives with the entitlement, and is otherwise the Release build', () => {
   const { CODE_SIGN_ENTITLEMENTS, ...rest } = settings['AppStore']!;
   expect(CODE_SIGN_ENTITLEMENTS).toBe('"WorkoutGuy-AppStore.entitlements"');
   expect(rest).toEqual({ ...settings['Release'], WORKOUT_APPLE_SIGN_IN: 'YES' });
+  // The version number comes from an .xcconfig file on the project, so the project and the UI tests count too.
+  for (const owner of ['Project', 'WorkoutGuyUITests']) expect(configurations[owner]!['AppStore']).toEqual(configurations[owner]!['Release']);
   expect(ios('WorkoutGuy-AppStore.entitlements')).toContain('<key>com.apple.developer.applesignin</key>');
   expect(ios('WorkoutGuy-Info.plist')).toMatch(/<key>WorkoutSyncApple<\/key>\s*<string>\$\(WORKOUT_APPLE_SIGN_IN\)<\/string>/);
   const scheme = ios('WorkoutGuy.xcodeproj/xcshareddata/xcschemes/WorkoutGuy.xcscheme');
