@@ -7,7 +7,7 @@ Preview: [privacy policy](https://feat-privacy-and-support.workout-guy.pages.dev
 ## What changed
 
 - **Policy**: rewritten for the web app and the iPhone app, made by Integrated Software, LLC.
-- **Support page**: new `/support.html` with contact, export and account deletion steps. The web sign-in page and account tab link to it.
+- **Support page**: new `/support.html` with contact, export and account deletion steps, and rules for suggested exercises. The web sign-in page and account tab link to it.
 - **Contact**: support@integratedsoftware.dev is written in the pages. `VITE_CONTACT_EMAIL` is gone, so the old value in the hosting settings no longer does anything.
 - **iPhone links**: policy, support, email and version in a new card on the Account tab (`SupportView.swift`). Policy and support are also on the sign-in sheet and the account gate. Offline, or with no mail app, the app shows the address and offers to copy it.
 - **Privacy manifest**: `PrivacyInfo.xcprivacy`.
@@ -50,20 +50,27 @@ These were checked against Apple's current list and the symbols in the Release b
 
 ## Sentences that later changes must update
 
-- **Account deletion**: the policy and support page say "Account tab, delete account" for both apps. That is true on the web today. The iPhone needs it before release.
 - **Leaving a trainer**: the policy says to use the web app, because the iPhone can't do it while signed in.
 - **Sign in with Apple**: add its data under "What we store", "Signing in" and "Service providers".
 - **Suggesting an exercise for the shared library**: the policy says "(web app)". The iPhone will need its own row in the manifest if it can send them.
-- **Backups while signed in**: then remove the "If an export isn't available" sentence in `support.html`.
+- **Report a problem button**: extend "To report one, email …" on the support page.
+- **Restoring while signed in on iPhone**: still off. The support page doesn't mention it. `ios/docs/privacy-and-release.md` says to restore before signing in.
 
 ## Tests
 
-- Release build for a device: the manifest, 1.0.0 (1) and the encryption key are in the built app. That build predates the `EmailsOrTextMessages` entry, so it will be checked again after #264.
+Run on `c335850`, which includes `main` up to #283:
+
+- `pnpm typecheck`: passed.
+- `e2e/google.spec.ts`, `e2e/backup.spec.ts`, `e2e/large-text.spec.ts`: 14 of 14 passed. The first covers the policy and support links, signed out and signed in.
+- `scripts/app-store`, `scripts/ios-library/sign-in.test.ts`, `src/ui/format.test.ts`: 18 of 18 passed.
+- Unsigned Release build for a device: succeeded. The built app has the manifest with all 8 data types and 3 API reasons, 1.0.0 (1), `ITSAppUsesNonExemptEncryption` false, the new bundle ID and iOS 18.0 as the minimum.
+
+Run before that merge, and not repeated since:
+
 - `SupportLinkTests` (3 new iPhone journeys): passed, outside the queue in a scratch copy of the same iPhone source.
-- `e2e/google.spec.ts`: 7 of 7 passed. It covers the links signed out and signed in.
 - In the simulator without test hooks: the policy link opened the live page in Safari, and the email link was refused because there is no mail app.
 - Bundle ID on a simulator: logged a set in a build of `main`, then installed this branch with `PRODUCT_BUNDLE_IDENTIFIER=com.aparke15.WorkoutGuy` over it. The records were identical (same checksum) and the workout reopened. The new ID installed as a separate, empty app. A guide test passed under the override. No physical phone was used.
-- The full `ios/scripts/verify.sh` hasn't run yet. It will run once, after #264 is merged into this branch.
+- The full iPhone suite hasn't run on this branch yet.
 
 ## Screenshots
 
