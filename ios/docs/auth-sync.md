@@ -100,7 +100,8 @@ server contract supports exact replay of the original operation (S4).
   stays closed, which is stricter than web.
 - **Sign-in** follows web Welcome with Google or a 6–10 digit email code.
   Sending the code and checking it each take a fresh CAPTCHA response
-  when one is required. Missing verification settings disable email
+  when one is required. The app insists on both, but Supabase Auth 2.200.0
+  only verifies the first ([what the local run showed](isolated-supabase.md#captcha)). Missing verification settings disable email
   sign-in. Google uses `WebAuthenticationSession` with
   an ephemeral browser session and S256 PKCE. A callback is accepted only
   for the pending attempt and only once. Fragment tokens are rejected.
@@ -240,6 +241,9 @@ server contract supports exact replay of the original operation (S4).
   a connection. Refresh tokens are single use, so a renewed token is kept
   even if the space changes or the Keychain refuses the write meanwhile.
   Revocation locks the store and keeps unsent edits for the same owner.
+  The server's records don't ask Auth, so a phone that is open when its
+  session ends keeps syncing until its access token runs out, an hour at most
+  with the hosted default. A relaunch locks at once.
   Another account cannot take them over (`otherAccount`).
 - **Sign-out** syncs first. Unsent or refused edits, or an active
   workout, need an explicit "Sign out and discard". If the server step
@@ -357,17 +361,41 @@ Features still to build:
 4. **Opening offline while signed in.** A relaunch without a connection
    stays closed today.
 
-Checks still to do on an isolated hosted project unless noted:
+Proven locally, by [the local Supabase test](isolated-supabase.md) on macOS
+unless noted. No hosted test project is needed for these:
 
-1. Expired and reused email codes, and single use of each Turnstile
-   response from the iPhone sheet.
-2. A revoked session, refresh-token reuse under the hosted rotation
-   settings, and a lost global sign-out reply.
-3. Two-identity revocation, `remove_client` while the phone is offline,
-   and web and iPhone convergence.
-4. The protected Keychain on a signed physical iPhone. The
+- Wrong, expired and used email codes. A refused, spent or missing CAPTCHA
+  answer sends no email and signs nobody in.
+- A phone killed before it saved a renewed session, a session the server
+  ended, a blocked account and a lost sign-out reply. Unsent workouts stay
+  closed, go up once after the same owner signs in, and never reach another
+  account. [What an open phone can still do](isolated-supabase.md#ended-sessions-and-blocked-accounts)
+  is listed there.
+- Two accounts on one phone, a client removed while the phone is offline,
+  and web, iPhone and server ending up the same.
+
+Left for the owner, by hand, with a test account and never a personal one.
+These need a signed build with live sync on, connected to the production
+project. They change nothing there except the test account's own data:
+
+1. **Real emails.** On the iPhone, ask for a code. Check that the email
+   arrives, isn't in spam and has a code that works. Ask for another, wait
+   until it expires, and check that it's refused.
+2. **The real Turnstile check.** Tap "Email me a code", cancel the check, and
+   see that the email address is still there. Tap it again and finish the
+   check. "Sign in" must open a second check and keep the typed code.
+3. **Google's new return address.** After step 1 of the settings below,
+   choose "Continue with Google". The app must come back signed in. Sign
+   out, try again and cancel. The app must stay signed out.
+4. **The Keychain on a signed iPhone.** Sign in, force-quit the app and open
+   it again. It must open without a new sign-in. Repeat after restarting the
+   iPhone. Sign out, force-quit and open it. It must be signed out. The
    [S5 Keychain results](account-recovery.md#storage-and-verification-limits)
    cover simulators only.
+
+The hosted project's own settings can differ from the local ones. The
+[read-only check](hosted-supabase.md#read-only-server-checks) reports whether
+rotation is on and the reuse interval, without a sign-in.
 
 Settings to change, in this order:
 
@@ -384,10 +412,7 @@ Done:
   `com.aparke15.workoutguy://auth-callback`. This check didn't cover
   expired or reused codes, or a revoked session.
 - The [local Supabase runs](isolated-supabase.md#recorded-results) cover
-  codes delivered to Mailpit, including wrong, spent and expired ones,
-  refresh rotation, sign-out after a lost reply, a second account on the
-  same installation, revocation, and comparison of browser and Swift data
-  against PostgREST.
+  the points under "Proven locally" above.
 
 ## Email verification page
 
@@ -420,8 +445,8 @@ Run the local browser test with
 `ios/scripts/verify.sh --filter testLiveSyncVerification -only-testing:WorkoutGuyUITests/AccountSyncTests/testEmailVerificationCancelRetryAndFreshCheckForEachStep`.
 The browser test substitutes a script for Cloudflare. The simulator loads
 an in-memory HTML fixture in WebKit. Both use synthetic answers. Neither
-proves the disposable host's widget, domain registration or server-side
-validation. The [open checks](#before-live-sync-is-turned-on) list what is left.
+proves the real widget or its domain registration. The local Supabase test
+covers the server's side with Cloudflare's test keys. The [open checks](#before-live-sync-is-turned-on) list what is left.
 
 ## Local web and iPhone sign-in rehearsal
 
@@ -465,9 +490,12 @@ same disposable PostgreSQL database with real Auth and PostgREST. It
 keeps email inside Mailpit. The host run uses an in-memory vault and
 the simulator run uses the disposable simulator's Keychain.
 
-For these hosted exercises, run the [read-only preflight](hosted-supabase.md)
-before any sign-in or test email. Use a disposable project with the
-repository's [schema](../../supabase/schema.sql),
+The local test covers this table except cancelling the check or Google's
+browser, which UI tests cover with synthetic answers, and the four
+[checks left for the owner](#before-live-sync-is-turned-on). A hosted test
+project is optional. If one becomes available, run the
+[read-only preflight](hosted-supabase.md) before any sign-in or test email.
+Use a project with the repository's [schema](../../supabase/schema.sql),
 a fresh browser profile and a separately identified test app with an empty
 store and Keychain. Check that the project, web build, verification host,
 email inboxes and Google redirect all belong to the test environment

@@ -63,7 +63,8 @@ test. The signed physical device still needs its own check.
 - [Web peers](../../scripts/ios-supabase/browser.ts) start with fresh browser
   storage. Vite builds the test entry in memory without the project config
   or an environment file. Browser traffic is limited to local Auth and
-  PostgREST. Only the driver reads Mailpit. All addresses use `example.invalid`.
+  PostgREST. Only the driver reads Mailpit,
+  and only the driver's stack control uses the service key, to block an account. All addresses use `example.invalid`.
 - [Swift test](../WorkoutKit/Tests/WorkoutKitTests/IsolatedSupabaseTests.swift)
   compiles only with `WORKOUT_ISOLATED_SUPABASE` in Debug on macOS or iOS
   Simulator. The [driver](../../scripts/ios-supabase/phone.ts) supplies local ports and a
@@ -112,10 +113,77 @@ starts from an empty database. All program names and results are synthetic.
 | Lost global sign-out response | The phone stayed closed while sign-out was pending. Reopening completed cleanup. The browser could no longer renew its session. |
 | Second account on the same installation | The old anonymous generation was rejected. With local training already present, a partial download left that program editable while incoming programs stayed hidden. After reopening, the second owner had three programs and one day in their personal space, no previous-owner logs or settings and no local program in the trainer space. |
 
-The scenario has since gained a last step, which these results don't
-cover: the second account is deleted from the phone, the reply is lost, and
-a reopened app confirms it and clears itself. Another browser still signed
-in to that account must then find nothing.
+### Later additions
+
+On 2026-12-31 the whole run passed on macOS 27.3 with the in-memory vault, at
+[`278a515`](https://github.com/aparke15/workouts/commit/278a515), in 165.8 s
+including the Swift build. The tools were the ones above. It hasn't run on a
+simulator yet, because new ones didn't finish starting on Gaius that day.
+
+The first scenario has gained two things since the table above. The second
+account is deleted from the phone, the reply is lost, and a reopened app
+confirms it and clears itself. Another browser still signed in to that
+account must then find nothing. Before the trainer removes the client, a set
+the client logged on the iPhone must reach the trainer's browser. A set
+logged offline must reach nobody once the client is removed.
+
+Two more tests then run on the same stack
+([driver](../../scripts/ios-supabase/edges.ts),
+[Swift](../WorkoutKit/Tests/WorkoutKitTests/IsolatedSessionTests.swift)).
+The driver restarts the local services to change Auth's settings. Data and
+keys stay.
+
+### CAPTCHA
+
+Auth runs with [Cloudflare's test secrets](https://developers.cloudflare.com/turnstile/troubleshooting/testing/),
+which pass, fail or answer "already spent". It sends Cloudflare the test
+secret, a dummy answer and the caller's address, here loopback
+([source](https://github.com/supabase/auth/blob/v2.200.0/internal/security/captcha.go)).
+This is the only outside address the test contacts.
+
+- **Sending a code:** a failed, spent or missing answer sends no email. The
+  phone and the browser stay signed out, keep the email and need a new
+  answer. The phone never sends the same answer twice.
+- **Checking a code:** Auth 2.200.0 doesn't verify the answer. It signs in
+  with a correct code whatever Cloudflare would say, because
+  [`/verify` has no CAPTCHA step](https://github.com/supabase/auth/blob/v2.200.0/internal/api/api.go).
+  Only the clients ask for a second answer. Guessing codes is limited by
+  their expiry and Auth's rate limits. The test expects this, so it fails if
+  a later Auth starts to verify.
+- Renewing a session needs no answer, so a problem at Cloudflare doesn't
+  sign anyone out.
+
+### A refresh token used twice
+
+The stack uses the [hosted defaults](https://supabase.com/docs/guides/auth/sessions):
+rotation on and a 10-second reuse interval. The phone renews, then is killed
+before it saves the new token.
+
+| The phone's token | Result on iPhone and web |
+| --- | --- |
+| One renewal behind, within 10 seconds (iPhone only) | Still signed in. |
+| One renewal behind, after 10 seconds | Still signed in. Auth sees that its last answer was never used and gives it again. Supabase documents this exception. |
+| Two renewals behind, after 10 seconds | The server ends that session. The app asks to sign in again and keeps the unsent changes. On iPhone, another account is refused. The owner signs in and each set goes up once. |
+
+So one kill at a bad moment never signs anyone out. Two behind takes two
+renewals that both fail to save. The account's other devices stay signed in.
+
+### Ended sessions and blocked accounts
+
+Access tokens last eight seconds here so that they can run out during the
+test. The hosted default is an hour. PostgREST checks the token, not the
+session, so it accepts it until then.
+
+| The iPhone is | Signed out everywhere from web | Blocked on the server |
+| --- | --- | --- |
+| Open, online | Reads and sends until the access token runs out, then locks | The same |
+| Open, offline | Training stays open, also past that time. Locks at the first sync after it | Not tested separately. It is the same code |
+| Closed | Nothing opens offline. With a connection it locks at once | The same. A correct email code is refused until the account is unblocked |
+
+Locked means that no workout can be read, nothing is sent, and the unsent
+changes are kept. After the owner signs in again each set goes up once, and
+another account reads none of them. Web behaves the same when blocked.
+PostgREST allows 30 seconds of clock difference, then refuses the old token.
 
 The simulator test needs its own app host. Without one, the first Keychain
 read fails with
@@ -130,7 +198,7 @@ simulator selection and cleanup after boot or test failure.
 
 [The other loopback test](auth-sync.md#local-web-and-iphone-sign-in-rehearsal)
 uses a simulated provider. The local Supabase test runs real Auth with
-CAPTCHA disabled and email captured locally. It calls the account
-service directly. The app's verification sheet, Google callback, external
+email captured locally, and with CAPTCHA only in the part that tests it. It
+calls the account service directly. The app's verification sheet, Google callback, external
 delivery and signed-device Keychain are outside it. See
 [what is still open](auth-sync.md#before-live-sync-is-turned-on).
