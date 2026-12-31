@@ -477,12 +477,6 @@ package actor SessionCoordinator {
     /// A definite refusal reopens the account and throws LifecycleError.denied.
     package func deleteAccount() async throws {
         let session = try await authorized()
-        do { try await remote.revokeSignIn(for: session.binding, access: session.access) }
-        catch {
-            let failure = session.failure(error)
-            if failure as? SessionError == .unauthorized { try await deny(session.binding) }
-            throw failure
-        }
         await settle()
         guard !busy, phase == .ready, active?.binding === session.binding else { throw SessionError.locked }
         busy = true

@@ -50,21 +50,12 @@ package protocol SessionTransport: Sendable {
     /// owns the mapping from an operation name to an existing server call
     /// and refuses any name it does not know. The default refuses all.
     func scoped(_ request: ScopedRequest, for binding: SyncBinding, access: String) async throws -> Data
-    /// The one step before an account is deleted that ends what the sign-in
-    /// provider granted, such as a Sign in with Apple token. Runs with a fresh
-    /// session, before the phone records the decision or asks the server to
-    /// delete anything. If it throws, nothing is deleted and the person stays
-    /// signed in. It can run again after an interruption, so revoking twice
-    /// must succeed. The default has nothing to revoke.
-    func revokeSignIn(for binding: SyncBinding, access: String) async throws
     /// Whether the account no longer exists. Needs no session, because a
     /// deleted account can't authenticate. An adapter that can't tell throws.
     func accountDeleted(_ account: String) async throws -> Bool
 }
 
 extension SessionTransport {
-    package func revokeSignIn(for binding: SyncBinding, access: String) async throws {}
-
     package func accountDeleted(_ account: String) async throws -> Bool { throw SessionError.unavailable }
 
     package func account(_ request: AccountRequest, for binding: SyncBinding, access: String) async throws -> AccountReply {

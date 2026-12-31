@@ -60,11 +60,9 @@ final class AccountDeletionTests: XCTestCase {
         }
     }
 
-    /// The synthetic server, plus the provider step and an older database.
+    /// The synthetic server, or one with an older database.
     private final class Wrapped: SessionTransport {
         let server: SyntheticAccountServer
-        let revocations = OSAllocatedUnfairLock(initialState: [String]())
-        let revokeFails = OSAllocatedUnfairLock(initialState: false)
         let knowsDeleted: Bool
         init(_ server: SyntheticAccountServer, knowsDeleted: Bool = true) {
             self.server = server
@@ -84,11 +82,6 @@ final class AccountDeletionTests: XCTestCase {
         }
         func account(_ request: AccountRequest, for binding: SyncBinding, access: String) async throws -> AccountReply {
             try await server.account(request, for: binding, access: access)
-        }
-        func revokeSignIn(for binding: SyncBinding, access: String) async throws {
-            XCTAssertFalse(server.events.contains("deleteAccount"), "the provider step comes first")
-            if revokeFails.withLock({ $0 }) { throw SessionError.unavailable }
-            revocations.withLock { $0.append(binding.space.owner.namespace) }
         }
         func accountDeleted(_ account: String) async throws -> Bool {
             guard knowsDeleted else { throw SessionError.unavailable }
@@ -321,25 +314,6 @@ final class AccountDeletionTests: XCTestCase {
             XCTAssertEqual(deletions(phone), 1)
             try await checkClear(phone, gone)
         }
-    }
-
-    func testAccountDeletionRunsTheProviderStepFirstAndStopsIfItFails() async throws {
-        let step = OSAllocatedUnfairLock<Wrapped?>(initialState: nil)
-        let (phone, scope) = try await signedIn(transport: { remote in
-            let wrapped = Wrapped(remote)
-            step.withLock { $0 = wrapped }
-            return wrapped
-        })
-        let wrapped = try XCTUnwrap(step.withLock { $0 })
-        wrapped.revokeFails.withLock { $0 = true }
-        await fails(.unavailable) { _ = try await phone.account.deleteAccount(from: scope, online: true) }
-        XCTAssertEqual(deletions(phone), 0)
-        let open = await phone.account.isCurrent(scope)
-        XCTAssertTrue(open, "nothing was deleted and training never closed")
-        wrapped.revokeFails.withLock { $0 = false }
-        let gone = try await phone.account.deleteAccount(from: scope, online: true)
-        XCTAssertEqual(wrapped.revocations.withLock { $0 }, ["account:synthetic-a"])
-        try await checkClear(phone, gone)
     }
 
     /// Another device deleted the account. An open app and one that was

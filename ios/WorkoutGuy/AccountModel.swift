@@ -427,6 +427,8 @@ final class AccountModel {
         deletionProblem = nil
         guard deletionReview != nil, let scope = snapshot.context?.scope else { return }
         run(user: true, finished: { [weak self] in self?.deletionStopped($0) }) { service, online in
+            // Revoke Sign in with Apple here (feat/sign-in-with-apple). It
+            // needs Apple's sheet, and the account is deleted even if it fails.
             try await service.deleteAccount(from: scope, online: online)
         }
     }

@@ -242,11 +242,13 @@ goes and what stays, names the client spaces, counts edits that never
 synced, and asks for the word "delete", like web. Opening it reads the
 server, so it needs a connection.
 
+Sign in with Apple will revoke its token in `AccountModel.deleteAccount`,
+just before the service call. It needs Apple's sheet for a new code, so it
+can't live in the transport, and the account is deleted even if it fails.
+
 `AccountService.deleteAccount` then works in this order:
 
-1. Get a fresh token, then call `revokeSignIn(for:access:)` on the
-   transport. It does nothing yet. Sign in with Apple revokes its token
-   there. If it throws, nothing has been deleted or recorded.
+1. Get a fresh token. If that fails, nothing has been deleted or recorded.
 2. Record the deletion in `lifecycle_pending`. From here no workout can be
    read or logged, also after a relaunch.
 3. Call `delete_account()`. It's safe to send again.
