@@ -116,7 +116,7 @@ starts from an empty database. All program names and results are synthetic.
 ### Later additions
 
 On 2026-12-31 the whole run passed on macOS 27.3 with the in-memory vault, at
-[`278a515`](https://github.com/aparke15/workouts/commit/278a515), in 165.8 s
+[`6462851`](https://github.com/aparke15/workouts/commit/6462851), in 153 s
 including the Swift build. The tools were the ones above. It hasn't run on a
 simulator yet, because new ones didn't finish starting on Gaius that day.
 
