@@ -393,8 +393,9 @@ pending and refused edits.
 The web SQL tests run against disposable PGlite. The separate
 [local Supabase check](isolated-supabase.md) exercises Auth with
 captured mail, refresh rotation, remote sign-out, account recovery,
-two-identity authorization and sharing revocation. Hosted convergence,
-external email delivery, CAPTCHA, Google redirect validation and the
+two-identity authorization and sharing revocation. Email codes, CAPTCHA
+and Google sign-in worked in a manual check on 2026-12-30. Expired and
+reused codes, revocation and convergence on a hosted service, and the
 protected Keychain on a signed device remain open.
 No live provider or cross-process coordination ships in this slice. The
 account UI runs only against the Debug synthetic provider until the

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_TEMPLATES } from '../db/templates';
-import { BUILT_IN, EQUIPMENT, MUSCLES, findInLibrary, isValidLibraryName, libraryKey, mainMuscles, mergeLibrary, parseSharedEntry, parseSuggestion, pickMains, pickMuscles, searchLibrary, similarTo, type Muscle, type MusclePick, type SharedEntry } from './library';
+import { BUILT_IN, EQUIPMENT, MUSCLES, findInLibrary, isValidLibraryName, libraryKey, mainMuscles, mergeLibrary, parseSharedEntry, parseSuggestion, pickMains, pickMuscles, restart, searchLibrary, similarTo, type Muscle, type MusclePick, type SharedEntry } from './library';
+import type { Metric, ProgressionType } from './types';
 
 const shared = (name: string, extra: Partial<SharedEntry> = {}): SharedEntry => ({
   id: name,
@@ -163,7 +164,36 @@ describe('picking muscles', () => {
   });
 });
 
+describe('restart', () => {
+  const blank = { name: '', metric: 'weight_reps' as Metric, repRange: '8-12', restSeconds: 90, progression: { type: 'double_progression' as ProgressionType, increment: 5, unit: 'lb' as const } };
+  const start = (x: typeof blank) => [x.metric, x.repRange, x.restSeconds, x.progression.type];
+
+  it('gives a jump few reps, a long rest and no progression, and takes them back for a lift', () => {
+    const depth = restart(blank, { name: 'Depth  Jump', metric: 'reps_only' }, BUILT_IN);
+    expect(start(depth)).toEqual(['reps_only', '2-3', 180, 'none']);
+    const box = restart(depth, { name: 'box jump' }, BUILT_IN);
+    expect(start(box)).toEqual(['reps_only', '4-6', 120, 'none']);
+    expect(start(restart(box, { name: 'pogo jump' }, BUILT_IN))).toEqual(['reps_only', '10-15', 60, 'none']);
+    expect(start(restart(depth, { name: 'back squat', metric: 'weight_reps' }, BUILT_IN))).toEqual(['weight_reps', '8-12', 90, 'double_progression']);
+    // A timed drill keeps the time range; a timer keeps its own.
+    expect(start(restart(blank, { name: 'skaters', metric: 'time' }, BUILT_IN))).toEqual(['time', '30s-45s', 60, 'none']);
+    expect(start(restart(depth, { metric: 'interval' }, BUILT_IN))).toEqual(['interval', '1', 90, 'double_progression']);
+  });
+
+  it("keeps what was changed by hand, and an ordinary exercise's start is as it was", () => {
+    const mine = { ...blank, repRange: '5', restSeconds: 45 };
+    expect(start(restart(mine, { name: 'trap bar jump' }, BUILT_IN))).toEqual(['weight_reps', '5', 45, 'none']);
+    expect(restart(blank, { name: 'back squat' }, BUILT_IN)).toEqual({ ...blank, name: 'back squat' });
+  });
+});
+
 describe('similarTo', () => {
+  it('suggests jumps only for jumps, and never for anything else', () => {
+    for (const x of BUILT_IN) for (const s of similarTo(x.name, BUILT_IN)) expect(!s.plyometric, `${x.name} → ${s.name}`).toBe(!x.plyometric);
+    for (const n of ['depth jump', 'trap bar jump', 'hack squat', 'pistol squat']) expect(similarTo(n, BUILT_IN), n).toHaveLength(5);
+  });
+
+
   it('suggests swaps logged the same way that work the same main muscle', () => {
     const names = similarTo('bench press', BUILT_IN).map((e) => e.name);
     expect(names[0]).toBe('dumbbell bench press');

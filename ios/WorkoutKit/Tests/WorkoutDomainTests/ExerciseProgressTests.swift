@@ -140,6 +140,21 @@ final class ExerciseProgressTests: XCTestCase {
         XCTAssertEqual(history.achievements(for: ["done": true, "actualReps": 5], exercise: interval), [.reps])
     }
 
+    func testMoreRepsOfAJumpIsNotARecord() throws {
+        func records(_ history: String, _ exercise: Int, as name: String, _ log: RecordValue) throws -> [ExerciseMeasure] {
+            var fields = try XCTUnwrap(exercises[exercise].fields)
+            fields["name"] = .string(name)
+            return try XCTUnwrap(histories.first { $0.id.string == history }).achievements(for: log, exercise: .object(fields))
+        }
+        let reps: RecordValue = ["done": true, "actualReps": 50]
+        XCTAssertEqual(try records("press", 3, as: "press", reps), [.reps])
+        XCTAssertEqual(try records("press", 3, as: "Box jump", reps), [])
+        // More weight still is.
+        let load: RecordValue = ["done": true, "actualWeight": 900, "actualReps": 5]
+        XCTAssertEqual(try records("back squat", 1, as: "back squat", load), [.top, .estimatedMax])
+        XCTAssertEqual(try records("back squat", 1, as: "trap bar jump", load), [.top])
+    }
+
     func testExerciseScaleUsesRoundTicksAndHandlesFlatAndTinySeries() {
         XCTAssertEqual(ExerciseScale(low: 95, high: 114).ticks, [90, 100, 110, 120])
         XCTAssertEqual(ExerciseScale(low: 100, high: 100).ticks, [90, 100, 110])

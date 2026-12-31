@@ -9,7 +9,7 @@
       ],
       "kinds": {},
       "name": "registry-kinds-and-slot-ids",
-      "sha256": "b5b6031b1eef661373256f8fa07b13a28affa58f8490a83aa8f8f44857af1a48",
+      "sha256": "ccb91aeb95323d047ac25be753e671da7274f1398e3da78d868a59738ab38ef9",
       "steps": 15,
       "title": "The record-kind registry (src/domain/kinds.ts), program export kinds and deterministic slot ids",
       "zone": "UTC"
@@ -40,7 +40,7 @@
         "workouts": 1
       },
       "name": "every-kind-written-by-the-app",
-      "sha256": "8b107ee65e257ed8cf6ad222f9440fab63c371a1f29c22c25c26b2c5587e687c",
+      "sha256": "bce687d351838b9cda85cc094fe10cf194ee9f14a438e6f78b01845501edf8fc",
       "steps": 14,
       "title": "One case that writes every record kind through the app’s own functions; every stored row passes the validator",
       "zone": "Pacific/Auckland"
@@ -55,7 +55,7 @@
       ],
       "kinds": {},
       "name": "malformed-records",
-      "sha256": "ab0f544f7ba72214cc53b7ce252a8f3bc18d2629813d399d910228dd663203cb",
+      "sha256": "08b8608e5b137740b5050d6e543efc3c2ebdda846bb08dde4c7a493f70aebf67",
       "steps": 280,
       "title": "The validator every synced, restored or imported row goes through (src/domain/validate.ts): common and per-kind malformed rows",
       "zone": "UTC"
@@ -85,7 +85,7 @@
         "workouts": 1
       },
       "name": "tombstones-and-deletions",
-      "sha256": "f13cb9412771f02b820a9102ae5127165f36488ba729edd9d8267c0a95cd8c4c",
+      "sha256": "763f36bd29e8814da7df0b978e0102e6ca48036a7af4fafeee0e00662734546a",
       "steps": 30,
       "title": "Deleting is a deletion marker (deletedAt), never an erase: programs, days, exercises, logs, notes, workouts and account records; undoing a create leaves a marker",
       "zone": "Europe/Madrid"
@@ -106,8 +106,8 @@
         "setPlans": 7
       },
       "name": "per-side-sets",
-      "sha256": "fc2097354df33bab9264265916f1b243961a78138c4ee98a0954aa48e4034d19",
-      "steps": 30,
+      "sha256": "84fa6503db63dbfcc8d334d6a8fa03c27182c77b418d606f1ef14e3f42c36784",
+      "steps": 31,
       "title": "Per-side exercises: guessed from the name or chosen; weights logged per hand and reps per side; whether plates show",
       "zone": "UTC"
     },
@@ -127,7 +127,7 @@
         "setPlans": 12
       },
       "name": "set-types",
-      "sha256": "0ad2fcba287b72482f5a9c42b5997f4b2ed24db40c41f23dbe5e255ef1bfb35b",
+      "sha256": "c00460ea754f876a08d5990f63ff48a22c50518890d130ac59b5c7ee1c5600e1",
       "steps": 31,
       "title": "Set types: planned last sets (amrap, drop), warm-ups and drops left out of goals, records and the calendar; a logged amrap set changed back to normal",
       "zone": "Europe/Paris"
@@ -151,7 +151,7 @@
         "workouts": 1
       },
       "name": "w1-superset-round-undo-retry",
-      "sha256": "cfdfb25722268a87c381bc82d4aa83a8d7e9dc93450af1f76079cb64b4c0ac8a",
+      "sha256": "384a5b04a9da63034164686faf29615c9d59243f48fe25a25a240a5bb0ca3abc",
       "steps": 28,
       "title": "W1: two-day program with a superset and a manual goal; log a round, undo the last set and record it again; a failed write changes nothing and the retry lands",
       "zone": "America/Chicago"
@@ -174,7 +174,7 @@
         "setPlans": 95
       },
       "name": "program-regeneration",
-      "sha256": "a777510d86ca8d584c1ecd826ec1d8bd023440c1f664ecd4e826d55321cfdd9f",
+      "sha256": "d62638b5f210f9c2d1863d40ca006861961d6a803b306f8db3237007734f446a",
       "steps": 27,
       "title": "ADR 0002: every write that moves goals regenerates set plans; slot ids are reused unless a slot still holds a log",
       "zone": "Europe/Berlin"
@@ -195,7 +195,7 @@
         "setPlans": 78
       },
       "name": "program-states",
-      "sha256": "47d9695b8cbf0d1c2e3d440ac917f055e9eed02aebc09369bf3423da96230bb6",
+      "sha256": "0f721bb5b878a44423c7b45a03cc031928835a090068eebaab1a88ef2fcbb39a",
       "steps": 19,
       "title": "Program states: active per type, up next, ended, reopened, inactive, type change, drafts",
       "zone": "America/Los_Angeles"
@@ -218,7 +218,7 @@
         "setPlans": 117
       },
       "name": "recommendations-next-goals",
-      "sha256": "d5156c409736994bd760e7003557dd6ef5d4a3e1c76fd651012ef6ba62043890",
+      "sha256": "e69b2bb06fc136e11a275a1e5ba2f347cd6e5ab752d94a276fe3102d9f4f0b23",
       "steps": 23,
       "title": "Next goals after logging (double progression, fixed increment, amrap last set), records from earlier days, and start-weight recommendations for the next program",
       "zone": "Australia/Sydney"
@@ -242,7 +242,7 @@
         "workouts": 2
       },
       "name": "w2-workout-timing-pause-resume",
-      "sha256": "881cb37ce3398bacdca3393726824df52146a51c3fe4d63cda47ce2952203dc9",
+      "sha256": "00fbd4562641ab54af4a4fce6929442dd4b188c824ca3490fe64bdac4e6bdd13",
       "steps": 22,
       "title": "W2: start 10:00, pause 10:03, resume 10:05, finish 10:10 is eight active minutes; a session shows only in the space it started in; finishing while paused ends at the pause",
       "zone": "America/New_York"
@@ -267,7 +267,7 @@
         "workouts": 1
       },
       "name": "w3-quick-swap-give-back-discard",
-      "sha256": "6a027b9ff7b3609621dca5bbef0446114aed51eaef7543a3e988537a6026be95",
+      "sha256": "cfdb9f410c819a2fd0128f9b60e1d933abd147fbaeadf36eacfe8d2d40e57162",
       "steps": 34,
       "title": "W3: quick swap midway, give it back, swap again and log on the replacement; permanent swap; discard a separate session and a one-off",
       "zone": "Europe/London"
@@ -291,7 +291,7 @@
         "workouts": 1
       },
       "name": "w4-finish-early-twice-midnight-edit-delete",
-      "sha256": "af91a07cbf37bf4f37977c94759d62ce6793996ca1681668ac2b3f8761e98d04",
+      "sha256": "1e0d59106e9261e3993139df2259880ed19cb291bc6dee3ded8670b2aea1f1a4",
       "steps": 17,
       "title": "W4: end a workout early twice (one workout, open sets skipped) after midnight, edit its times back across midnight, refuse bad times, delete it and keep its sets",
       "zone": "America/New_York"
@@ -315,7 +315,7 @@
         "workouts": 2
       },
       "name": "w4-clocks-dst-and-midnight",
-      "sha256": "0dedcb4d5a000c67bd5cddf59f3d4881f59eb98483c6721e6f1bc6029fa19fd7",
+      "sha256": "0af68ed00771df2882c89a74ee2d34d0087d851e9c2bd424a5c6a65b641cab8e",
       "steps": 25,
       "title": "Workout clocks across daylight-saving changes (spring forward, fall back) and midnight: active time is real elapsed time, calendar days and inputs are local",
       "zone": "America/New_York"
@@ -338,7 +338,7 @@
         "workouts": 2
       },
       "name": "one-off-days",
-      "sha256": "0dfc733b04bc97a0ac00335a761e503f4957b50a764b0c3b6fce80d800e02ee5",
+      "sha256": "6b64be947b686d029107effb9eb15fcc6bb876cd2948baf59b904ebb6e8ee2a4",
       "steps": 16,
       "title": "One-off workouts: a blank one with a superset, finished; another started from it (heaviest weights, new superset id), ended early",
       "zone": "Asia/Kolkata"
@@ -363,7 +363,7 @@
         "workouts": 1
       },
       "name": "backup-phone-v1",
-      "sha256": "ae0672a2a6d0615dfb5cc5dda186a7a2bf1399c31d7d159a8ac707a545d01d24",
+      "sha256": "dce3e6f764ddaf473e75528a9135287c20dd43e175b7cf9e59cb7012768cf077",
       "steps": 29,
       "title": "B1: a liftlog-backup v1 file from this phone alone, with deletion markers and account rows, no sync bookkeeping; read back, summarized, nudge and storage line",
       "zone": "America/Denver"
@@ -387,7 +387,7 @@
         "setPlans": 39
       },
       "name": "backup-server-v1",
-      "sha256": "da017640b41b0a3c1a4c9c21b2c78273e98680006aad06b2e69be97f4599deaf",
+      "sha256": "4d497332adada4923d364db77533d03d4cc78e88d1070a4c92b7516f3f36d463",
       "steps": 13,
       "title": "B1/B3: a liftlog-backup v1 file from the server: every space (personal first), a client’s section holding only their training, this phone’s pending and refused rows laid over the shown space and the account",
       "zone": "Europe/Dublin"
@@ -411,7 +411,7 @@
         "setPlans": 39
       },
       "name": "backup-merge-restore",
-      "sha256": "a55a8aea407ed8695aa095ea1e953624f42c2696a05013c566635d1de5b67e8b",
+      "sha256": "a9f5066fc441f432ecf6f00a8616d835f9cd58e96a5e7aff9025953b05f67334",
       "steps": 42,
       "title": "B1/B3: restoring a backup merges record by record: newer local wins, ties stay local, a newer incoming deletion applies, rows only in the file are added; a repeat restore adds nothing; restore targets and a client’s restore",
       "zone": "America/Toronto"
@@ -436,7 +436,7 @@
         "workouts": 3
       },
       "name": "program-export-import",
-      "sha256": "a51e24652f8e0ec4fcef91d340b590e2b84339451ed19edebc08d4010a4c60a8",
+      "sha256": "f3f930e75393041f6911b64be8ec94aa868d475c471bd735d6b9e39c900848e6",
       "steps": 27,
       "title": "B4: a liftlog v1 program export holds the program with its history; importing it twice makes two independent copies with every id remapped and slot ids rebuilt",
       "zone": "Asia/Tokyo"
@@ -450,7 +450,7 @@
       ],
       "kinds": {},
       "name": "malformed-backup-files",
-      "sha256": "3a202735d9be6addfda3fef82f32ad0ad9288faaa377d1c9bf45980ead30f626",
+      "sha256": "2a24796ea23a1a39d641b44ee3e13e1052bef4af14ae3505dc943909078c224e",
       "steps": 16,
       "title": "B2: backup files refused outright (wrong format or version, damaged) and rows left out with counts (unknown kind, invalid, too large, dated ahead)",
       "zone": "UTC"
@@ -1463,7 +1463,7 @@
       "op": "perSide.guessPerSide",
       "ref": "src/domain/perSide.ts guessPerSide",
       "result": "PerSide",
-      "steps": 12,
+      "steps": 13,
       "type": "check"
     },
     {
@@ -2259,8 +2259,8 @@
     "version": "sha256:8c34b6706e4cf9c8"
   },
   "source": {
-    "commit": "5ff026743c443e224a9d69437cfc23f143596a30",
-    "tree": "94e27e92782dd505593302376511f71398c94e93"
+    "commit": "585fe834acb123cdb30a91815112128135ce4078",
+    "tree": "a55d463fdb6a3ade6b260f8018a92b1b70e28c76"
   },
   "tickMs": 1000
 }

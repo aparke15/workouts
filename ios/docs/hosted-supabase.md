@@ -44,75 +44,16 @@ Do not change the service configuration, apply SQL migrations, seed
 workouts, disturb existing accounts or run the failure scenarios below
 against this project.
 
-### Read-only results on 2026-12-28
+### Current settings
 
-The deployed app matched the expected Supabase URL, publishable key,
-Google client ID and public Turnstile key. Auth settings returned
-HTTP 200 with both providers enabled, signup open and email confirmation
-required. With `main` at `1479d28`, the production site returned HTTP 404 for
-`/iphone-verification/` and both supporting files. The public command
-correctly exited with code 2.
-
-The `ios/120-sign-in-recovery` preview served all three files from
-`eea3b4d` with matching contents and the expected Turnstile script and
-frame permissions. Its public client settings matched production.
-
-On Gaius, fresh iPhone 17 simulators running iOS 26.3.1 and 27.3 both
-read the public Auth settings over HTTPS and reached the ready state
-in the nonpersistent `VerificationSheet` using the preview. On iOS 26
-the test invoked the native Cancel handler programmatically. On iOS 27
-the widget responded before cancellation and the test discarded the
-response immediately. No sign-in requests were sent or accounts opened.
-Both simulators and their temporary builds were removed.
-
-A project-scoped Management API check at `8004a7c` confirmed healthy
-Auth, PostgreSQL and PostgREST services. All six catalog checks passed
-and the API exposed both record reads and all 15 expected RPC routes.
-The configured email templates included codes for both signup and
-returning users. Their length fits both clients. The Google web client,
-web destination, Turnstile provider and refresh rotation checks passed.
-
-No iPhone callback scheme was supplied to the command. A separate
-read-only check of the redirect list confirmed it contained no native
-`<scheme>://auth-callback` entry. The read-only checks changed no
-settings or app records.
-
-For the subsequent hands-on check, a disposable iOS 27.3 simulator
-launched a temporary Debug email tester based on `8004a7c`. It uses
-the verified preview page for both email steps and attempts to close
-only the test session after a successful exchange. The tester is outside
-the shipped app. The tester reported a successful email sign-in. The
-outcome marker confirmed that the test session closed. The disposable
-simulator and scratch build were removed.
-
-### Native callback registration on 2026-12-28
-
-The existing project's redirect list now includes
-`com.aparke15.workoutguy://auth-callback`. The update changed only the
-redirect list. A fresh read confirmed one exact entry and all existing
-redirects, the web Site URL and the previous provider settings intact.
-The iPhone target declares the same scheme in Debug and Release. This
-registration does not enable sync or prove a live Google exchange.
-
-Gaius checked `31a7892` with Xcode 27.3. The Debug and unsigned Release
-plists each contained the single registered scheme and kept the generated
-app keys. Neither build included live service configuration. All 19
-focused Swift tests passed on macOS. On each of iOS 26.3.1 and 27.3,
-19 unit and five UI checks passed. Opening the cancellation callback
-returned to Workout Guy without signing anyone in. The synthetic
-browser and Swift rehearsal passed. A real Google login remains untested.
-
-### Production page on 2026-12-28
-
-[PR #254](https://github.com/aparke15/workouts/pull/254) shipped the
-verification page in `cf4f520`. After rollout, the public command exited
-with code 0. The three production resources returned HTTP 200 and matched
-the reviewed files byte for byte. The deployed headers allowed the
-Turnstile script and frame. The service worker kept the page and its
-assets out of the offline install. The iOS 27.3 simulator reached the
-ready state in the nonpersistent verification sheet on the production
-host without sending an email. The web revision's Swift parity replay
-covered 20 fixtures and 439 steps with no exceptions.
+As of 2026-12-28 the public and Management API checks passed against
+production: services healthy, schema and RPC routes present, email and
+Google enabled, codes in both email templates, and the
+[verification page](https://github.com/aparke15/workouts/pull/254) served
+with the Turnstile script and frame allowed. The redirect list contains
+`com.aparke15.workoutguy://auth-callback`, the scheme the app declares in
+Debug and Release. The [sign-in checks](auth-sync.md#before-live-sync-is-turned-on)
+list what has been tried by hand and what is still open.
 
 Set `WorkoutSyncVerificationHost` to `workout-guy.pages.dev` when testing
 the release host. Keep the matching public site key in the build settings.

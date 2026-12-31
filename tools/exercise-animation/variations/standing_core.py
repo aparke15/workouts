@@ -90,7 +90,6 @@ def roll_down(rig, t, *, weight=True):
 
 
 add("dumbbell side bend", bend, loaded=True, side=-1, az=19, el=7, frames=80)
-add("standing oblique crunch", bend, loaded=True, high=True, side=-1, az=26, el=11, frames=77)
 add("standing side bend", bend, loop=False, side=-1, az=18, el=10, frames=69)
 add("standing side bend flow", bend, flow=True, az=12, el=8, frames=111)
 add("torso twists", twists, az=17, el=18, frames=95)

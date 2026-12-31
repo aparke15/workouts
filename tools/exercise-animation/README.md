@@ -1,8 +1,8 @@
 # Exercise animation authoring
 
-All 742 built-in exercises have a written guide, an interactive demo on
+All 807 built-in exercises have a written guide, an interactive demo on
 the [shared WebGL rig](#shared-webgl-rig) and a silent MP4 fallback. The
-559 loops wrap continuously. The other 183 play once and stop. Most are
+588 loops wrap continuously. The other 219 play once and stop. Most are
 setups into holds. The rest are mainly Olympic lifts, jumps, carries and
 sled work. The normal app build and tests need neither Blender nor Python.
 
@@ -151,7 +151,7 @@ use the same UV tile.
 
 ### Authoring a movement
 
-The 662 additions in `variations/` share movement families. Each sampler
+The 770 additions in `variations/` share movement families. Each sampler
 returns a `Frame` for a normalized phase, including the pose, active hand
 shapes, attached props and any equipment built from primitives. Register
 the canonical guide name with `add()` and import the family in
@@ -171,6 +171,23 @@ alone needs no new video, but register a clip to update the second manifest.
 between samples. See
 `variations/dogs.py` for a transition with planted palms and
 `variations/presses.py` for shared equipment and grips.
+
+Jumps, hops, bounds and throws are scripts in seconds rather than phases.
+`variations/flight.py` has the `Act` engine: plant and lift each foot, sink to
+a hip height, `jump` for a given time in the air. The hips follow gravity and
+take-off and landing heights come from the planted legs, so shoes meet the
+floor, box or step when the script says. `plyo_jumps.py`, `plyo_bounds.py`
+and `plyo_boxes.py` use it directly. `plyo_throws.py` adds a ball that leaves
+and returns to the hands, `plyo_partner.py` a plain grey partner and
+`plyo_push.py` hands that leave their surface. Their props are in
+`plyo_props.py`.
+
+`Frame.open_hands` lists the sides with straight fingers. It can differ from
+one sample to the next, as in the plyo and clap pull-ups and the rope climb.
+The players swap the hand between two samples without blending, so open it at
+the first sample where the palm is clear of the bar and close it at the sample
+where it grips. A flat hand needs about 5 cm. Palms on a medicine ball stay
+open throughout. Check stills of both hands around each change.
 
 Each module in `exercises/` sets `NAME` (the library key), optional
 `VARIANT`, `FRAMES`, `ACTIVE` muscles and optional `LOOP = False` or
@@ -242,7 +259,7 @@ facing +Z. Joint rest axes match the model axes.
 
 | Field | JSON type | Meaning |
 | --- | --- | --- |
-| `version` | integer | `2` for skeletal tracks with fixed attachments, `3` for articulated fixtures or swivelling props. The viewer also reads `1`. |
+| `version` | integer | `2` for skeletal tracks with fixed attachments, `3` for articulated fixtures or swivelling props, `4` when a hand opens or closes during the movement. The viewer also reads `1`. |
 | `durationMs` | positive integer | Samples are 50 ms apart: `N * 50` for looping tracks, `(N - 1) * 50` when `loop` is `false`. If an MP4 exists for the same key, its duration must match. |
 | `loop` | boolean (optional) | Defaults to `true`. `false` plays once and holds the last sample (e.g. `plank`). |
 | `view` | 4-number array | `[x, y, z, half]`: orbit centre in metres and half-size of the square orthographic frustum, computed over all sampled poses with props. |
@@ -252,7 +269,8 @@ facing +Z. Joint rest axes match the model axes.
 | `workingSide` | `-1` or `1` (optional) | Sign of the working side in model X. Highlights and side camera follow it. Omit for bilateral and alternating work. |
 | `bilateral` | array of strings (optional) | Subset of muscles to light on both sides of a single-side movement. |
 | `focus` | string (optional) | A more specific surface within a catalog region, currently `tibialis anterior` for toe raises. |
-| `openHands` | array of sides (optional) | Apply the shared GLB's open finger shape once when loading the demo. |
+| `openHands` | array of sides (optional) | Hands that are open for the whole demo. Apply the shared GLB's open finger shape once when loading it. |
+| `openSpans` | array of `[side, from, to]` (optional) | Version 4, instead of `openHands`. The hand on `side` is open from sample `from` until just before sample `to`, and closed otherwise. Each sample keeps its shape until the next, so there is no blending. Spans are sorted by side and time, and `to` is at most the sample count. |
 | `fixtures` | array of objects (optional) | Tubes, boxes, balls, domes and rings. Endpoints may be fixed, joint-local or sampled. See `variations/fixtures.py` and `src/ui/exerciseFixtures.ts`. |
 | `attachments` | array of objects | Each `{"prop": string, "joint"?: string, "offset": [x, y, z], "rotation"?: [x, y, z, w]}` places a prop from `rig.json`'s shared `props` table. With `joint`, `offset`/`rotation` are joint-local and follow the bone; without `joint`, it is a static scene prop in model space. Omit `rotation` when identity. |
 | `root` | non-empty array of integer triples | Each `[x, y, z]` is an offset from the pelvis rest position in 0.1 mm units. Multiply by 0.0001 to get metres. |

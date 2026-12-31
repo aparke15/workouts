@@ -114,7 +114,6 @@ def side_lift(rig, t):
 
 
 for key, style, bottom in [
-    ("single leg squat", "reach", 0.436),
     ("single-leg box squat", "reach", 0.531),
     ("pistol squat", "reach", 0.332),
     ("dumbbell pistol squat", "db", 0.346),

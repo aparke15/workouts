@@ -8,7 +8,7 @@ from .conditioning import SIDES, cycle, fixed, opposite, shoe
 NAME = "elliptical"
 VARIANT = "moving handles"
 FRAMES = 30
-ACTIVE = set()
+ACTIVE = {"glutes"}
 PIVOT_Y, PIVOT_Z = -0.44, 0.934
 LOWER, UPPER = 0.685, 0.546
 HEIGHT, STRIDE, RISE = 0.228, 0.235, 0.084

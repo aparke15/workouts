@@ -92,10 +92,12 @@ extension RepsHistory {
     }
 
     /// Only compare an actual with records of the same kind already earned
-    /// on earlier days. In particular, AMRAP extra reps are not a reps PR.
+    /// on earlier days. In particular, AMRAP extra reps are not a reps PR. Nor are more reps of a
+    /// jump or throw, or the 1RM estimated from them: they're done for quality.
     public func achievements(for log: RecordValue, exercise: RecordValue) -> [ExerciseMeasure] {
         guard log["done"] == true, !log.has("deletedAt"), log["type"] != "warmup" else { return [] }
         let reps = log["actualReps"].number ?? 0
+        let jump = exercise["name"].text.flatMap(ExerciseLibrary.builtIn.find)?.plyometric != nil
         func beats(_ kind: ExerciseMeasure, _ value: Double?) -> Bool {
             guard let value, let previous = record(kind) else { return false }
             return value > previous.value
@@ -106,9 +108,9 @@ extension RepsHistory {
             let load = Load(weight: Self.converted(weight, from: from, to: unit), reps: reps)
             var result = [ExerciseMeasure]()
             if beats(.top, load.weight) { result.append(.top) }
-            if beats(.estimatedMax, load.estimatedMax) { result.append(.estimatedMax) }
+            if !jump, beats(.estimatedMax, load.estimatedMax) { result.append(.estimatedMax) }
             return result
-        case .repsOnly: return beats(.reps, reps) ? [.reps] : []
+        case .repsOnly: return !jump && beats(.reps, reps) ? [.reps] : []
         case .time: return beats(.time, log["actualTime"].number) ? [.time] : []
         case .interval:
             guard let rounds = log["actualRounds"].number else { return beats(.reps, reps) ? [.reps] : [] }

@@ -195,7 +195,7 @@ enum BackupTestFiles {
             let program: RecordValue = index < 2 ? "p" : "t"
             var ex: RecordValue.Fields = [
                 "id": .string(key), "programId": program, "dayId": program, "order": .integer(Int64(index)),
-                "name": key == "row" ? "Dumbbell row" : "Press", "metric": "weight_reps", "activeFromWeek": 1,
+                "name": key == "row" ? "Bent-over dumbbell row" : "Press", "metric": "weight_reps", "activeFromWeek": 1,
                 "weekSetCounts": [:], "repRange": "8-12", "defaultSets": 1, "restSeconds": 30,
                 "progression": ["type": "double_progression", "unit": "kg", "increment": .numeric(2.5)], "updatedAt": 1,
             ]

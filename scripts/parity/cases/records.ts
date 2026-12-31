@@ -290,6 +290,7 @@ const perSide: CaseDef = {
       ['walking lunge', 'weight_reps'],
       ['goblet squat', 'weight_reps'],
       ['single-arm dumbbell row', 'weight_reps'],
+      ['dumbbell row', 'weight_reps'],
       ['bulgarian split squat', 'weight_reps'],
       ['jump lunge', 'time'],
       ['side plank', 'time'],
