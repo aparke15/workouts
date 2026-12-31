@@ -250,9 +250,11 @@ final class BackupTests: XCTestCase {
         let bar = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].firstMatch
         // The picker is a process of its own. Its first start takes over 10 seconds on GitHub's Macs.
         XCTAssertTrue(bar.waitForExistence(timeout: 30), action)
-        let cancel = app.buttons["Cancel"].firstMatch
-        if cancel.exists && cancel.isHittable { cancel.tap() }
-        else { bar.swipeDown(velocity: .fast) }
+        let cancel = bar.buttons["Cancel"].firstMatch
+        // On iOS 26 the picker for exports opens inside a folder, without a Cancel. The list one level up has it.
+        if !cancel.waitForExistence(timeout: 2) { bar.buttons["BackButton"].firstMatch.tap() }
+        XCTAssertTrue(cancel.wait(for: \.isHittable, toEqual: true, timeout: 5), action)
+        cancel.tap()
         XCTAssertTrue(app.buttons[action].wait(for: \.isHittable, toEqual: true, timeout: 5), action)
         XCTAssertFalse(app.alerts.firstMatch.exists, action)
     }
