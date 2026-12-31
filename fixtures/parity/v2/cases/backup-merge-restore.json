@@ -5363,8 +5363,8 @@
     }
   ],
   "source": {
-    "commit": "585fe834acb123cdb30a91815112128135ce4078",
-    "tree": "a55d463fdb6a3ade6b260f8018a92b1b70e28c76"
+    "commit": "cfb5cadb7eec44b51afa9035a2b24ea2524f460c",
+    "tree": "960af857c56d745de5d071302afd08d85f315582"
   },
   "title": "B1/B3: restoring a backup merges record by record: newer local wins, ties stay local, a newer incoming deletion applies, rows only in the file are added; a repeat restore adds nothing; restore targets and a client’s restore",
   "zone": "America/Toronto"
