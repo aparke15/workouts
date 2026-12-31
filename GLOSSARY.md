@@ -118,6 +118,10 @@ _Avoid_: missed workout (that's a planned day nobody logged), rest day
 One planned set of one exercise in one week of a program, with the goals (weight, reps or time) for it. A set plan with logs stays even when its exercise or set is removed, so the history keeps its goals.
 _Avoid_: planned set (fine in prose), target, slot
 
+**Goal set by hand**:
+A goal someone chose for one set plan in place of the one the app works out (`override`), just that week or from then on. It carries the time it was last set or cleared (`overrideAt`), so when two phones meet, the later choice stays whichever phone worked its goals out last. See `docs/adr/0012`.
+_Avoid_: manual goal, custom goal
+
 **Regenerate**:
 To bring every exercise's set plans back in line with its defaults and the logs so far: set plans are added, dropped or given new goals. Weeks already done (frozen weeks) and goals set by hand (overrides) stay as they are, and an ended program never regenerates. It happens after any change to a program that moves goals, whether made on this phone or pulled from another.
 _Avoid_: recalculate, rebuild, refresh
@@ -197,7 +201,7 @@ _Avoid_: revert, restore
 ### Sync
 
 **Replicator**:
-The module that keeps one record set the same on a phone and the server, last write wins per record.
+The module that keeps one record set the same on a phone and the server, last write wins per record (a set plan's goal set by hand is merged by its own time).
 _Avoid_: sync engine, syncer
 
 **Sync run**:
