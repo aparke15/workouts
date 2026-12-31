@@ -130,6 +130,8 @@ struct RestControls: View {
                     adjust("+15 sec", by: 15, label: "Add 15 seconds to the rest")
                         .accessibilityIdentifier("rest.more")
                 }
+                // Otherwise the divider starts at the first button's text.
+                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             }
             Button("Dismiss rest") {
                 let sequence = rest.sequence
