@@ -458,13 +458,16 @@ final class SupabaseContractTests: XCTestCase {
         XCTAssertEqual(script.remaining, 0)
         XCTAssertEqual(interrupted.phase, .ready)
         XCTAssertEqual(interrupted.context?.role, .personal)
-        XCTAssertEqual(interrupted.activity, .loading)
+        XCTAssertEqual(interrupted.activity, .failed(.unavailable), "say that the load stopped")
+        XCTAssertTrue(interrupted.spaceLocked)
         XCTAssertNil(interrupted.trainingScope)
         XCTAssertNil(interrupted.ownerJournalScope)
         let grant = try XCTUnwrap(interrupted.context?.scope)
         let availability = try await account.perform(in: grant) { $0.spaceAvailability }
         XCTAssertEqual(availability, .locked)
         let offline = await account.sync(online: false)
+        XCTAssertEqual(offline.activity, .offline)
+        XCTAssertTrue(offline.spaceLocked)
         XCTAssertNil(offline.trainingScope)
         XCTAssertNil(offline.ownerJournalScope)
 
@@ -473,6 +476,7 @@ final class SupabaseContractTests: XCTestCase {
         expect("/rest/v1/records", empty, after: 1) // ordinary sync round
         let settled = await account.sync(online: true)
         XCTAssertEqual(settled.activity, .idle)
+        XCTAssertFalse(settled.spaceLocked)
         XCTAssertEqual(settled.trainingScope, grant)
         XCTAssertEqual(settled.ownerJournalScope, grant)
         let kept = try await account.perform(in: grant) { try $0.record(.programs, id: "p") != nil }
@@ -482,6 +486,7 @@ final class SupabaseContractTests: XCTestCase {
         expect("/rest/v1/records", Data(), status: 500, after: 1)
         let later = await account.sync(online: true)
         XCTAssertEqual(later.activity, .failed(.unavailable))
+        XCTAssertFalse(later.spaceLocked)
         XCTAssertEqual(later.trainingScope, grant, "an already loaded space stays usable")
         XCTAssertEqual(later.ownerJournalScope, grant)
         XCTAssertEqual(script.remaining, 0)
