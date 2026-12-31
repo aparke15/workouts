@@ -21,7 +21,8 @@ struct WorkoutView: View {
     @State private var setDrafts = DraftKeeper<SetDraft>()
     @State private var intervalDrafts = DraftKeeper<IntervalResultDraft>()
     @State private var logOverflows = false
-    @State private var logRow: CGRect?
+    @State private var logBottom: CGFloat?
+    @State private var logRow = ViewMarker()
     @State private var editing: CGFloat?
     @State private var pendingDrop: (target: WorkoutTarget, exercise: RecordValue)?
     @State private var departure: (review: IntervalDeparture, title: String)?
@@ -74,12 +75,12 @@ struct WorkoutView: View {
                 switch entry {
                 case .interval(let log, let key):
                     IntervalEntry(title: day.title(exercise), log: log, countdown: model.snapshot?.countdown ?? 0,
-                                  logPinned: logPinned) { logRow = $0 }
+                                  logPinned: logPinned, logRow: logRow) { logBottom = $0 }
                         .id(key)
                         .disabled(session.pausedAt != nil)
                 case .set(let log, let key):
-                    SetEntry(title: day.title(exercise), log: log, open: open, logPinned: logPinned) {
-                        logRow = $0
+                    SetEntry(title: day.title(exercise), log: log, open: open, logPinned: logPinned, logRow: logRow) {
+                        logBottom = $0
                     } details: {
                         if adjacent { detailActions }
                     }
@@ -146,7 +147,7 @@ struct WorkoutView: View {
         .background(theme.base)
         .overlay(alignment: .bottom) { WorkoutRecordNotice() }
         .modifier(PinnedRest(session: session, headerHeight: timingHeight))
-        .modifier(PinnedLog(rowBottom: entry == nil ? nil : logRow?.maxY, overflows: $logOverflows,
+        .modifier(PinnedLog(rowBottom: entry == nil ? nil : logBottom, overflows: $logOverflows,
                             pinned: logPinned, editing: editing) {
             Group {
                 switch entry {
@@ -213,7 +214,7 @@ struct WorkoutView: View {
                 .interactiveDismissDisabled(model.saving)
         }
         .scrollDismissesKeyboard(.immediately)
-        .keyboardDone(above: logRow?.minY, editing: $editing)
+        .keyboardDone(above: logRow, editing: $editing)
     }
 
     private enum Entry {

@@ -26,10 +26,10 @@ extension View {
     /// Shows Done above the on-screen keyboard while a field in this list or form is being edited.
     /// Goes outside its other bottom bars.
     ///
-    /// A page that pins a button above Done passes where the button's row starts on screen. While Done
-    /// shows, `editing` is the height from the edited field down to that row. On iOS 18 it stays nil.
+    /// A page that pins a button above Done marks the row that the button comes from. While Done shows,
+    /// `editing` is the height from the edited field down to that row. On iOS 18 it stays nil.
     func keyboardDone(_ identifier: String = "keyboard.done", room: CGFloat = KeyboardDone.room,
-                      above row: CGFloat? = nil, editing: Binding<CGFloat?> = .constant(nil)) -> some View {
+                      above row: ViewMarker? = nil, editing: Binding<CGFloat?> = .constant(nil)) -> some View {
         modifier(KeyboardDone(identifier: identifier, room: room, row: row, editing: editing))
     }
 }
@@ -45,32 +45,34 @@ struct KeyboardDone: ViewModifier {
     let identifier: String
     /// 0 if the page has another bar in between.
     let room: CGFloat
-    let row: CGFloat?
+    let row: ViewMarker?
     @Binding var editing: CGFloat?
     @State private var open = false
     /// The height from the edited field down to `row`. Nil if the field isn't on this page, but in a
     /// sheet above it.
     @State private var below: CGFloat?
-    @State private var marker = PageMarker()
+    @State private var edited = Edited()
+    @State private var page = ViewMarker()
     @State private var height: CGFloat = 0
     /// The pinned Log set button is in between. It leaves room for the field itself.
     @State private var pinned = false
     @Environment(\.workoutTheme) private var theme
 
+    private final class Edited { weak var field: UITextField? }
+
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
             let shown = open && below != nil, added = shown ? height : 0
             content
-                .background { marker }
+                .background { page }
                 .onReceive(posts(UITextField.textDidBeginEditingNotification)) { begin($0.object) }
                 .onReceive(posts(UITextView.textDidBeginEditingNotification)) { begin($0.object) }
                 .onReceive(posts(UIResponder.keyboardWillChangeFrameNotification)) { post in
                     let keyboard = post.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
-                    withAnimation(.keyboard) {
-                        open = marker.window.map { $0.bounds.maxY - (keyboard?.minY ?? .infinity) > 100 } ?? false
-                    }
+                    let bottom = page.view?.window?.bounds.maxY ?? 0
+                    withAnimation(.keyboard) { open = bottom - (keyboard?.minY ?? .infinity) > 100 }
                 }
-                .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.bottom } action: { _, _ in marker.reveal() }
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.bottom } action: { _, _ in reveal() }
                 .onPreferenceChange(BottomBarHeight.self) { [$pinned] bar in $pinned.wrappedValue = bar > 0 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if shown {
@@ -104,8 +106,31 @@ struct KeyboardDone: ViewModifier {
         .accessibilityIdentifier(identifier)
     }
 
-    private func begin(_ field: Any?) {
-        below = marker.begin(field).map { bottom in max(Self.room, (row ?? 0) - bottom) }
+    private func begin(_ object: Any?) {
+        below = nil
+        // The page's controller is a screen of a navigation stack, a sheet or the app's root.
+        var above: UIResponder? = page.view
+        while let next = above, !(next is UIViewController) { above = next.next }
+        guard let root = (above as? UIViewController)?.view, let field = object as? UIView,
+              field.isDescendant(of: root) else { return }
+        edited.field = field as? UITextField
+        var room = Self.room
+        if let row = row?.view {
+            room = max(room, row.convert(row.bounds, to: field).minY - field.bounds.maxY)
+        }
+        below = room
+    }
+
+    /// Scrolls the edited field out from under the bars. iOS does the same, but only once the keyboard
+    /// is up, and until then the field would be covered.
+    private func reveal() {
+        var above = edited.field?.superview
+        while let next = above, !(next is UIScrollView) { above = next.superview }
+        guard let field = edited.field, field.isFirstResponder, let list = above as? UIScrollView else { return }
+        let end = list.bounds.maxY - list.adjustedContentInset.bottom
+        let covered = field.convert(field.bounds, to: list).maxY - end
+        guard covered > 0 else { return }
+        list.setContentOffset(CGPoint(x: list.contentOffset.x, y: list.contentOffset.y + covered), animated: true)
     }
 
     private func posts(_ name: Notification.Name) -> NotificationCenter.Publisher {
@@ -123,37 +148,14 @@ extension AnyTransition {
     static var withKeyboard: AnyTransition { .offset(y: 400) }
 }
 
-/// An empty view that knows which page it is on: a screen of a navigation stack, a sheet or the app's root.
-private struct PageMarker: UIViewRepresentable {
-    private final class Place {
-        weak var view: UIView?
-        weak var field: UITextField?
-    }
+/// An invisible view that tells where it is on screen. Unlike SwiftUI's geometry, that is still right
+/// after a list has scrolled.
+struct ViewMarker: UIViewRepresentable {
+    private final class Place { weak var view: UIView? }
     private let place = Place()
 
-    var window: UIWindow? { place.view?.window }
-
-    /// Where the field that is now being edited ends on screen. Nil if it is on another page.
-    func begin(_ field: Any?) -> CGFloat? {
-        var above: UIResponder? = place.view
-        while let next = above, !(next is UIViewController) { above = next.next }
-        guard let page = (above as? UIViewController)?.view, let field = field as? UIView,
-              field.isDescendant(of: page) else { return nil }
-        place.field = field as? UITextField
-        return field.convert(field.bounds, to: nil).maxY
-    }
-
-    /// Scrolls the edited field out from under the bars. iOS does the same, but only once the keyboard
-    /// is up, and until then the field would be covered.
-    func reveal() {
-        var above = place.field?.superview
-        while let next = above, !(next is UIScrollView) { above = next.superview }
-        guard let field = place.field, field.isFirstResponder, let list = above as? UIScrollView else { return }
-        let end = list.bounds.maxY - list.adjustedContentInset.bottom
-        let covered = field.convert(field.bounds, to: list).maxY - end
-        guard covered > 0 else { return }
-        list.setContentOffset(CGPoint(x: list.contentOffset.x, y: list.contentOffset.y + covered), animated: true)
-    }
+    /// Nil while it isn't on screen.
+    var view: UIView? { place.view?.window == nil ? nil : place.view }
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()

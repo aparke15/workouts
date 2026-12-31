@@ -173,56 +173,69 @@ extension ControlsTests {
         // On iOS 18 the bar is solid and has a place of its own.
         guard #available(iOS 26, *) else { return }
         continueAfterFailure = false
-        for size in ["default", "large"] {
-            let fixture = ControlsFixture(), app = fixture.app
-            app.launchEnvironment["CONTROLS_SIZE"] = size
-            fixture.open(.empty)
-            let done = app.buttons["Done"].firstMatch, log = app.buttons["workout.log"]
-            for (id, sum) in [("actual.weight", "6"), ("actual.reps", "2")] {
-                let field = app.textFields[id], more = app.buttons["\(id).increase"]
-                for _ in 0..<3 where !field.settlesOnScreen() { app.swipeUp(velocity: .slow) }
-                for typed in ["", "1"] {
-                    if typed.isEmpty { field.tap() } else { field.typeText(typed) }
-                    let step = "\(id) \(typed.isEmpty ? "tapped" : "typed"), \(size) text"
-                    XCTAssertTrue(done.waitForExistence(timeout: 5), step)
-                    // The page may still be moving up.
-                    XCTAssertTrue(more.wait(for: \.isHittable, toEqual: true, timeout: 4), step)
-                    // From the bottom up: Done, Log set, the number with its buttons.
-                    var bottom = done.frame.minY
-                    for control in [log, field, app.buttons["\(id).decrease"], more] {
-                        XCTAssertTrue(control.isHittable, "\(control) \(step)")
-                        XCTAssertLessThanOrEqual(control.frame.maxY, bottom, "\(control) \(step)")
-                        if control === log { bottom = log.frame.minY }
-                    }
-                }
-                more.tap()
-                field.expectText(sum)
-                switch (size, id) {
-                case ("default", "actual.weight"):
-                    // From the weight straight to the reps, without Done.
-                    let reps = app.textFields["actual.reps"]
-                    XCTAssertTrue(reps.isHittable)
-                    XCTAssertLessThanOrEqual(reps.frame.maxY, log.frame.minY)
-                    continue
-                case ("default", _):
-                    log.tap()
-                case (_, "actual.weight"):
-                    done.tap()
-                default:
-                    let label = app.staticTexts["Reps"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-                    label.press(forDuration: 0, thenDragTo: label.withOffset(CGVector(dx: 0, dy: 80)))
-                }
-                XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
-                XCTAssertTrue(done.waitForNonExistence(timeout: 2), "It leaves with the keyboard")
-            }
-            if size == "default" {
-                XCTAssertTrue(app.staticTexts["1 of 3 sets logged"].waitForExistence(timeout: 5))
-                if app.frame.height > 800 {
-                    XCTAssertEqual(log.frame.midY, app.buttons["workout.skip"].frame.midY, accuracy: 1, "Back in its row")
-                }
-            }
-            app.terminate()
+        let fixture = ControlsFixture(), app = fixture.app
+        fixture.open(.empty)
+        let done = app.buttons["Done"].firstMatch, log = app.buttons["workout.log"]
+        let weight = app.textFields["actual.weight"], reps = app.textFields["actual.reps"]
+
+        // Weight, reps, Log set: Done isn't needed in between, and the page stays where it is.
+        edit(weight, to: "6", app, "default text")
+        XCTAssertTrue(reps.isHittable)
+        XCTAssertLessThanOrEqual(reps.frame.maxY, log.frame.minY)
+        let place = reps.frame.minY
+        edit(reps, to: "2", app, "default text")
+        XCTAssertEqual(reps.frame.minY, place, accuracy: 1)
+        log.tap()
+        checkKeyboardLeft(app)
+        let next = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Set 2'")).firstMatch
+        XCTAssertTrue(next.waitForExistence(timeout: 5), "Log set must log the set")
+        if app.frame.height > 800 {
+            XCTAssertEqual(log.frame.midY, app.buttons["workout.skip"].frame.midY, accuracy: 1, "Back in its row")
         }
+
+        app.terminate()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
+        app.launch()
+        XCTAssertTrue(log.waitForExistence(timeout: 10))
+        for (field, sum) in [(weight, "6"), (reps, "2")] {
+            // What is behind the pinned button counts as hittable too.
+            for _ in 0..<6 where !field.settlesOnScreen() || field.frame.maxY > log.frame.minY { app.swipeUp(velocity: .slow) }
+            edit(field, to: sum, app, "large text")
+            if field === weight {
+                done.tap()
+            } else {
+                let label = app.staticTexts["Reps"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                label.press(forDuration: 0, thenDragTo: label.withOffset(CGVector(dx: 0, dy: 80)))
+            }
+            checkKeyboardLeft(app)
+        }
+    }
+
+    /// Taps a number of the set, types 1 and adds a step. Each time, from the bottom up, Done, Log set and
+    /// the number with its buttons must be in full view and take taps.
+    private func edit(_ field: XCUIElement, to sum: String, _ app: XCUIApplication, _ size: String) {
+        let id = field.identifier, more = app.buttons["\(id).increase"], log = app.buttons["workout.log"]
+        let done = app.buttons["Done"].firstMatch
+        for typed in ["", "1"] {
+            if typed.isEmpty { field.tap() } else { field.typeText(typed) }
+            let step = "\(id) \(typed.isEmpty ? "tapped" : "typed"), \(size)"
+            XCTAssertTrue(done.waitForExistence(timeout: 5), step)
+            // The page may still be moving up.
+            XCTAssertTrue(more.wait(for: \.isHittable, toEqual: true, timeout: 4), step)
+            var bottom = done.frame.minY
+            for control in [log, field, app.buttons["\(id).decrease"], more] {
+                XCTAssertTrue(control.isHittable, "\(control) \(step)")
+                XCTAssertLessThanOrEqual(control.frame.maxY, bottom, "\(control) \(step)")
+                if control === log { bottom = log.frame.minY }
+            }
+        }
+        more.tap()
+        field.expectText(sum)
+    }
+
+    private func checkKeyboardLeft(_ app: XCUIApplication, line: UInt = #line) {
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), line: line)
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForNonExistence(timeout: 2), "Done stays without the keyboard", line: line)
     }
 
     func testLargeLoggerKeepsTitleAndActionsSeparate() {
