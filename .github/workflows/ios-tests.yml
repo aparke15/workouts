@@ -4,7 +4,7 @@ name: ios-tests
 # at once for the whole account, so pull requests don't start it. See ios/docs/verification.md.
 on:
   push:
-    branches: ['release/ios-*', ci/iphone-release-tests]  # TEMPORARY: the second one
+    branches: ['release/ios-*']
   workflow_dispatch:
     inputs:
       tests:
@@ -162,9 +162,6 @@ jobs:
           name: products-ios${{ matrix.ios }}
       - run: sudo mdutil -a -i off  # Spotlight would index everything the tests write.
       - run: mkdir products && tar -C products -xzf products.tgz && rm products.tgz
-      - name: TEMPORARY load log
-        run: |
-          nohup bash -c 'while true; do echo "$(date +%T) $(sysctl -n vm.loadavg) $(ps -Aro pcpu=,comm= | head -7 | sed "s|^ *\([0-9.]*\) .*/|\1 |" | tr "\n" " ")"; sleep 20; done' > load.txt 2>&1 &
       - run: ios/scripts/verify.sh --products products --part "$PART" --report "$NAME.json"
         env:
           NAME: ${{ matrix.name }}
@@ -182,10 +179,6 @@ jobs:
           path: ${{ matrix.name }}.xcresult
           if-no-files-found: ignore
           retention-days: 14
-
-      - if: always()
-        name: TEMPORARY load
-        run: cat load.txt; df -h /; ps -Aro pcpu,pmem,comm | head -25
 
   # The one result to look at. It joins the reports, lists what failed on the run's page, and fails if
   # any test failed, ran twice or never ran, or if a job stopped before it had results.
