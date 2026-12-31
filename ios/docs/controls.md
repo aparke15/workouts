@@ -28,7 +28,7 @@ Timed sets share the header and Log/Skip actions and keep their TimedInput.
   uses the existing fallback. Plus and minus step from the effective value.
   The fields preserve decimal drafts and select existing text once on
   entering focus. Another tap places the caret. Keyboard Done stays in
-  WorkoutView. Saving, pause, retry and repeat-tap guards remain in place.
+  WorkoutView (`keyboardDone()`). Saving, pause, retry and repeat-tap guards remain in place.
 - Stable identifiers are actual.weight, actual.reps, each followed where
   appropriate by .fill, .decrease or .increase, plus workout.setType,
   workout.swap, workout.log and workout.skip. IntervalEntry still has its
@@ -51,6 +51,18 @@ Typed values live in `SetDraft` and `IntervalResultDraft`, owned by
 WorkoutView. The pinned button can then save them when the fields have
 scrolled away. A draft lasts as long as its set is the next one.
 `LogReachTests` checks the button's frame at the largest text size.
+
+## Done above the keyboard
+
+`keyboardDone()` in `EntryFields.swift` shows **Done** while something in a
+list or form is being edited. Use it instead of
+`ToolbarItem(placement: .keyboard)`, on the list or form itself and outside
+its other bottom bars.
+
+On iOS 18 it is the system's bar. From iOS 26 on, that bar is clear: the page
+shows through, the edited field can end up under **Done**, and the bar takes
+the taps around it. There, the modifier adds a bar of its own to the page, so
+the page ends above it. The pinned **Log set** button sits on top of that bar.
 
 ## Verification on Gaius
 

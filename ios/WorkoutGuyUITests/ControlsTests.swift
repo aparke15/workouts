@@ -141,6 +141,43 @@ final class ControlsTests: XCTestCase {
 }
 
 extension ControlsTests {
+    /// The system's bar above the keyboard is clear from iOS 26 on. It covered the reps while they
+    /// were being edited, took the taps on the buttons beside them and lay on Log set.
+    func testDoneLeavesTheEditedNumberAndLogSetAlone() {
+        continueAfterFailure = false
+        for size in ["default", "large"] {
+            let fixture = ControlsFixture(), app = fixture.app
+            app.launchEnvironment["CONTROLS_SIZE"] = size
+            fixture.open(.empty)
+            let done = app.buttons["Done"].firstMatch, log = app.buttons["workout.log"]
+            for (id, sum) in [("actual.weight", "6"), ("actual.reps", "2")] {
+                let field = app.textFields[id], more = app.buttons["\(id).increase"]
+                for _ in 0..<3 where !field.settlesOnScreen() { app.swipeUp(velocity: .slow) }
+                for typed in ["", "1"] {
+                    if typed.isEmpty { field.tap() } else { field.typeText(typed) }
+                    let step = "\(id) \(typed.isEmpty ? "tapped" : "typed"), \(size) text"
+                    XCTAssertTrue(done.waitForExistence(timeout: 5), step)
+                    // The page may still be moving up.
+                    XCTAssertTrue(more.wait(for: \.isHittable, toEqual: true, timeout: 4), step)
+                    let bar = done.frame.minY
+                    for control in [field, app.buttons["\(id).decrease"], more] {
+                        XCTAssertTrue(control.isHittable, step)
+                        XCTAssertLessThanOrEqual(control.frame.maxY, bar, step)
+                    }
+                    if log.exists {
+                        let inView = log.isHittable && log.frame.maxY <= bar
+                        XCTAssertTrue(inView || log.frame.minY >= bar, "\(step): Log set \(log.frame), Done from \(bar)")
+                    }
+                }
+                more.tap()
+                field.expectText(sum)
+                done.tap()
+                XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+            }
+            app.terminate()
+        }
+    }
+
     func testLargeLoggerKeepsTitleAndActionsSeparate() {
         continueAfterFailure = false
         let fixture = ControlsFixture()
