@@ -273,6 +273,24 @@ final class OfflineAccountTests: XCTestCase {
         XCTAssertNil(waiting.context)
     }
 
+    /// The server refuses a trainer's workout note in a client's space, so
+    /// one written offline could never be sent.
+    func testOfflineTrainerCannotWriteAClientsNotes() async throws {
+        try await signedIn("coach@example.invalid")
+        let online = try launch()
+        _ = await online.start(online: true)
+        let own = await online.sync(online: true)
+        _ = try await online.request(.switchSpace("space-coach"), from: XCTUnwrap(own.trainingScope), online: true)
+        let (offline, scope) = try await offlineLaunch()
+        XCTAssertEqual(scope.shown.id, "space-coach")
+        do {
+            try await offline.perform(in: scope) { try $0.checkMayWriteNotes() }
+            XCTFail("the client writes these")
+        } catch { XCTAssertEqual(error as? ProgramPermissionError, .clientWritesNotes) }
+        // A trainer still edits the program itself.
+        try await offline.perform(in: scope) { try $0.checkMayEdit() }
+    }
+
     /// What the server refused stays listed, to fix or discard, without it.
     func testOfflineAccountStillShowsRefusedChanges() async throws {
         var options = SyntheticAccountServer.Options()
