@@ -31,6 +31,11 @@ private struct WindowWatcher: UIViewRepresentable {
 /// Drops the press as soon as the finger moves something: a page, a list, a
 /// row of buttons or the sheet itself. A tap that slips a few points moves
 /// nothing, so it still counts. VoiceOver and the like don't drag.
+///
+/// SwiftUI's recognizers aren't public, so this knows them by their class name.
+/// If Apple renames them, it finds none, and buttons work as iOS makes them.
+/// This also ends an app's own SwiftUI `DragGesture` once the page scrolls. Use
+/// a pan recognizer such as `SidewaysDrag` for one that has to go on.
 private final class ScrollingEndsPresses: UIGestureRecognizer {
     private var pans = [UIPanGestureRecognizer](), presses = [UIGestureRecognizer]()
 
