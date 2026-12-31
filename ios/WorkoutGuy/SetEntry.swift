@@ -22,19 +22,12 @@ struct TypeOptions: View {
 struct SetEntry<Details: View>: View {
     @Environment(TrainingModel.self) private var model
     let title: String
-    let plan, exercise: RecordValue
-    let target: WorkoutTarget
+    let log: SetLog
     let open: Int
-    let lastWeight: Double?
-    let plannedType: String?
-    let previous: Double?
-    @Binding var editedPlan: RecordKey?
+    let logPinned: Bool
+    /// The bottom of the Log set row on screen, pinned or not.
+    let logBottom: (CGFloat) -> Void
     @ViewBuilder let details: () -> Details
-    @State private var choice = SetChoice.planned
-    @State private var weight = ""
-    @State private var reps = ""
-    @State private var seconds: String?
-    @State private var timer = SetTimer()
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.workoutTheme) private var theme
     @FocusState private var focused: String?
@@ -44,17 +37,13 @@ struct SetEntry<Details: View>: View {
     }
 
     private var entry: some View {
-        let goal = Goals.effective(plan)
-        let weighted = exercise.phoneMetric == .weighted
-        let timed = exercise.phoneMetric == .time
+        @Bindable var draft = log.draft
+        let plan = log.plan, exercise = log.exercise, target = log.target
+        let goal = log.goal, weighted = log.weighted, timed = log.timed
         let paused = model.snapshot?.session?.pausedAt != nil
-        let actualTime = SetTimer.actual(draft: seconds, goal: goal["time"].number)
-        let selected = choice
-        let type = selected.resolved(plannedType)
-        let suggestion = previous.map { SetRules.dropWeight(from: $0, increment: exercise["progression"]["increment"].number ?? 0, unit: exercise.unit) }
-        let initial = suggestion ?? goal["weight"].number ?? lastWeight ?? 0
-        let w = weight.isEmpty ? initial : weight.weight
-        let r = reps.isEmpty ? (goal["reps"].number ?? 0) : reps.amount
+        let type = draft.choice.resolved(log.plannedType)
+        let suggestion = log.suggestion, initial = log.initialWeight
+        let w = log.weight, r = log.reps
         let side = Equipment.perSide(of: exercise)
         let label = side["amount"] == true ? "Reps per side" : "Reps"
         // Keep guidance in the same list row when Dynamic Type resizes the
@@ -70,7 +59,7 @@ struct SetEntry<Details: View>: View {
                         }
                         WorkoutDayHeader(title: title, subtitle: summary) {
                             Menu {
-                                TypeOptions(exercise: exercise, type: type) { choice = $0 }
+                                TypeOptions(exercise: exercise, type: type) { draft.choice = $0 }
                             } label: {
                                 HStack {
                                     Image(systemName: "chevron.down.circle")
@@ -112,58 +101,35 @@ struct SetEntry<Details: View>: View {
                     if weighted {
                         let increment = exercise["progression"]["increment"].number ?? 0
                         WorkoutSetRow(title: "Weight (\(exercise.unit))", label: "Actual weight", id: "actual.weight",
-                                      suggestion: RecordValue.numeric(initial).entryText, draft: $weight,
+                                      suggestion: RecordValue.numeric(initial).entryText, draft: $draft.weight,
                                       focus: $focused, keyboard: .decimalPad) { sign in
                             let next = (w ?? 0) + Double(sign) * (increment > 0 ? increment : 5)
-                            weight = RecordValue.numeric(min(Double(Limits.value), max(0, (next * 100).rounded() / 100))).entryText
+                            draft.weight = RecordValue.numeric(min(Double(Limits.value), max(0, (next * 100).rounded() / 100))).entryText
                         }
                         .disabled(paused)
                         if let w, let set = model.snapshot?.equipment.plates(for: exercise) {
-                            PlateLine(set: set, unit: exercise.unit, weight: w, draft: $weight)
+                            PlateLine(set: set, unit: exercise.unit, weight: w, draft: $draft.weight)
                                 .buttonStyle(.borderless).disabled(paused)
                         }
                     }
                     if timed {
-                        TimedInput(draft: $seconds, timer: $timer, goal: goal["time"].number,
+                        TimedInput(draft: $draft.seconds, timer: $draft.timer, goal: goal["time"].number,
                                    perSide: side["amount"] == true, countdown: model.snapshot?.countdown ?? 0)
                     } else {
                         WorkoutSetRow(title: label, label: side["amount"] == true ? "Actual reps per side" : "Actual reps",
                                       id: "actual.reps", suggestion: RecordValue.numeric(goal["reps"].number ?? 0).entryText,
-                                      draft: $reps, focus: $focused, keyboard: weighted ? .numberPad : .decimalPad) { sign in
+                                      draft: $draft.reps, focus: $focused, keyboard: weighted ? .numberPad : .decimalPad) { sign in
                             // Step the displayed decimal, avoiding binary tails such as 4.1 - 1.
                             let current = Decimal(string: String(r ?? 0), locale: Locale(identifier: "en_US_POSIX")) ?? 0
                             let next = min(Decimal(Limits.value), max(0, current + Decimal(sign)))
-                            reps = NSDecimalNumber(decimal: next).stringValue
+                            draft.reps = NSDecimalNumber(decimal: next).stringValue
                                 .replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".")
                         }
                         .disabled(paused)
                     }
                     let actions = typeSize >= .accessibility2 ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
                     actions {
-                        Button("Log set") {
-                            if timed {
-                                guard let actualTime else { return }
-                                let id = plan.id
-                                model.save(logging: true) { tx, stamp in
-                                    try tx.logSet(target: target, plan: id, seconds: actualTime, type: selected, stamp)
-                                }
-                                return
-                            }
-                            guard let r else { return }
-                            focused = nil
-                            let id = plan.id
-                            if weighted {
-                                guard let w, let count = Int(exactly: r) else { return }
-                                model.save(logging: true) { tx, stamp in
-                                    try tx.logSet(target: target, plan: id, weight: w, reps: count, type: selected, stamp)
-                                }
-                            } else {
-                                model.save(logging: true) { tx, stamp in try tx.logSet(target: target, plan: id, reps: r, type: selected, stamp) }
-                            }
-                        }
-                        .buttonStyle(WorkoutButtonStyle(variant: .hit))
-                        .accessibilityIdentifier("workout.log")
-                        .disabled(timed ? actualTime == nil : r == nil || (weighted && (w == nil || r.flatMap { Int(exactly: $0) } == nil)))
+                        if !logPinned { LogSetButton(log: log) }
                         Button("Skip set") {
                             focused = nil
                             let id = plan.id
@@ -173,10 +139,7 @@ struct SetEntry<Details: View>: View {
                         .accessibilityIdentifier("workout.skip")
                     }
                     .disabled(paused || model.blockingRepeatTap)
-                    .onChange(of: choice != .planned || !weight.isEmpty || !reps.isEmpty || seconds != nil || timer.running,
-                              initial: true) { _, editing in
-                        editedPlan = editing ? plan.id : nil
-                    }
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { logBottom($0) }
                 }
             }
             // Keep the active stroke inside the grouped list’s rounded mask.
