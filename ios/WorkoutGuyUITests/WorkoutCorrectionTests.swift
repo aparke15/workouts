@@ -491,8 +491,10 @@ final class WorkoutCorrectionTests: XCTestCase {
         tap("week.strength.earlier")
         tap(starting("workout.preview."), "Pull")
         let correct = starting("week.correct.")
-        tap(correct, "Correct")
+        // Before the tap. On iOS 18 the next sheet shrinks this one.
+        reveal(correct)
         XCTAssertGreaterThanOrEqual(correct.frame.height, 44)
+        tap(correct, "Correct")
         see("Timing · Week 1 · Pull")
         enter("correction.weight", "17.5")
         tap("Done")

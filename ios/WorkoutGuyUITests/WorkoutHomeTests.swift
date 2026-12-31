@@ -25,6 +25,13 @@ extension XCUIElement {
         if #available(iOS 26, *) {
             return atEnd ? coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap() : tap()
         }
+        // The sheet with the field may still be sliding up.
+        let deadline = Date.now.addingTimeInterval(2)
+        var last = CGRect.null
+        while frame != last, Date.now < deadline {
+            last = frame
+            RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+        }
         let margin = frame.height < 44 ? 2.0 : 22
         coordinate(withNormalizedOffset: CGVector(dx: atEnd ? 1 : 0.5, dy: 0.65))
             .withOffset(CGVector(dx: atEnd ? -margin : 0, dy: 0)).tap()

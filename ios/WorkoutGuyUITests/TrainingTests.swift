@@ -133,7 +133,8 @@ extension TrainingCase {
     }
     fileprivate func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[label].firstMatch
-        if !button.settlesOnScreen() { app.swipeUp() }
+        // The home indicator takes the taps on a button behind it.
+        if !button.settlesOnScreen() || button.frame.midY > app.frame.maxY - 34 { app.swipeUp() }
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 5), label, file: file, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 3))
         button.tap()
@@ -141,7 +142,7 @@ extension TrainingCase {
     fileprivate func enter(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let field = app.textFields[label].firstMatch
         XCTAssertTrue(field.exists || field.waitForExistence(timeout: 5), label, file: file, line: line)
-        field.tap()
+        field.focus()
         field.typeText(text)
     }
     fileprivate func checkGuard() {

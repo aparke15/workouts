@@ -56,7 +56,7 @@ final class LogReachTests: XCTestCase {
         tap("templates.gear")
         tap(gear)
         let row = app.buttons["templates.pick.\(id)"]
-        for _ in 0..<6 where !row.exists || !row.isHittable { app.swipeUp(velocity: .slow) }
+        for _ in 0..<6 where !row.settlesOnScreen() { app.swipeUp(velocity: .slow) }
         tap("templates.pick.\(id)")
         tap("templates.use")
         XCTAssertTrue(app.buttons["workout.log"].waitForExistence(timeout: 8))
