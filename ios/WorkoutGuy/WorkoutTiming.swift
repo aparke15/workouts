@@ -85,20 +85,24 @@ struct PinnedRest: ViewModifier {
                 headerHeight > 0 && $0.contentOffset.y + $0.contentInsets.top > headerHeight
             } action: { away = $1 }
             .safeAreaInset(edge: .top, spacing: 0) {
-                if away, height != .compact, let rest = session.rest {
-                    TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-                        Text(rest.countdown(at: session.pausedAt ?? TrainingModel.now,
-                                            observed: model.alerts.observed == rest))
-                            .font(.subheadline.bold()).monospacedDigit()
-                            .lineLimit(1).minimumScaleFactor(0.5)
-                            .accessibilityIdentifier("rest.pinned")
+                VStack(spacing: 0) {
+                    if away, height != .compact, let rest = session.rest {
+                        TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                            Text(rest.countdown(at: session.pausedAt ?? TrainingModel.now,
+                                                observed: model.alerts.observed == rest))
+                                .font(.subheadline.bold()).monospacedDigit()
+                                .lineLimit(1).minimumScaleFactor(0.5)
+                                .accessibilityIdentifier("rest.pinned")
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .overlay(alignment: .bottom) { theme.line.frame(height: 1) }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity)
-                    .background(theme.base)
-                    .overlay(alignment: .bottom) { theme.line.frame(height: 1) }
                 }
+                .frame(maxWidth: .infinity)
+                // Without the bar it's only behind the clock, where the scrolled page would show.
+                .background(theme.base)
             }
     }
 }
