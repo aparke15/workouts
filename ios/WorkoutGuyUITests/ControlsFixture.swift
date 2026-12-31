@@ -28,8 +28,6 @@ struct ControlsFixture {
             enter("Exercise name", "Slow tempo glute bridge with controlled lowering and overhead reach")
         } else {
             enter("Exercise name", exercise)
-            // A name from the library adds rows, and the weight ends up behind the keyboard's Done.
-            tap("Done")
             enter("Starting weight", "20")
         }
         tap("Done")
