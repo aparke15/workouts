@@ -137,19 +137,11 @@ struct BackupView: View {
         }
         VStack(spacing: 12) {
             BackupExportButton(busy: $exporting)
-            if model.canRestoreBackups {
-                Button("Restore from Files", systemImage: "square.and.arrow.down", action: chooseFile)
-                    .disabled(exporting)
-            }
+            Button("Restore from Files", systemImage: "square.and.arrow.down", action: chooseFile)
+                .disabled(exporting)
         }
         .buttonStyle(WorkoutButtonStyle(variant: .secondary))
         .disabled(status == nil)
-        if !model.canRestoreBackups {
-            Text("Restoring while signed in isn’t available yet. You can restore the backups you save now once it is.")
-                .font(.footnote).foregroundStyle(.themeDim)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("backup.restoreUnavailable")
-        }
         Text("Backups contain personal data. Save a copy somewhere private before restoring. Choose On My iPhone for offline access.")
             .font(.footnote).foregroundStyle(.themeDim)
         Button("Program files", systemImage: "doc", action: { programs = true })
@@ -218,7 +210,9 @@ struct BackupView: View {
                 Text("Keep this file to recover skipped records later.")
             }
             if restored == nil {
-                Text("Newer records win, including deletions. Ties usually keep this iPhone’s copy. A newer manual goal or a trained week can take priority over a generated update. You’ll review conflicting goals before saving.")
+                Text(signedIn
+                     ? "Newer records win, including deletions. Ties usually keep this iPhone’s copy. A set keeps the goal chosen last."
+                     : "Newer records win, including deletions. Ties usually keep this iPhone’s copy. A newer manual goal or a trained week can take priority over a generated update. You’ll review conflicting goals before saving.")
                 limits
             }
         }
@@ -290,7 +284,7 @@ struct BackupView: View {
             .buttonStyle(WorkoutButtonStyle(variant: .primary))
             .disabled(review.needsChoice || !ownerConfirmed || preview.changes == 0)
             .padding().frame(maxWidth: .infinity).background(.themeBase)
-            .alert("Restore to this iPhone?", isPresented: $confirming) {
+            .alert(signedIn ? "Restore to your account?" : "Restore to this iPhone?", isPresented: $confirming) {
                 Button("Cancel", role: .cancel) {}
                 Button("Restore", role: .destructive) { confirm(review) }
             } message: {

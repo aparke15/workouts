@@ -10,7 +10,7 @@ import { archiveExercise, changeSetCount, clearGoalOverride as clear, loadProgra
 import { quickSwap as swap } from '../../../src/db/swap';
 import { createFromTemplate } from '../../../src/db/templates';
 import { TEST_TEMPLATE } from '../../../src/db/testFixtures';
-import { restoreTarget } from '../../../src/domain/backup';
+import { restoreTarget, type Backup } from '../../../src/domain/backup';
 import { effectiveGoal } from '../../../src/domain/goals';
 import type { SetPlan } from '../../../src/domain/types';
 import { phoneSnapshot } from '../../../src/sync/backup';
@@ -46,7 +46,7 @@ async function settle(r: SyncResult) {
 const revision = async (space: string, d = db) => JSON.parse((await getSetting(cursorKey(space), d))!).rev as number;
 const sets = [1, 2, 3];
 const resolutions = ['trained siblings file local', 'trained siblings file incoming', 'trained siblings sync local', 'trained siblings sync incoming'] as const;
-type Case = typeof resolutions[number] | 'trained siblings stale' | 'trained siblings plain' | 'trained siblings conflict' | 'trained siblings sync' | 'trained siblings file' | 'second stale' | 'reuse' | 'late undo' | 'archived' | 'second restore' | 'server log' | 'reopen' | 'undo' | 'propagate' | 'reaffirm' | 'undo clear' | 'frozen' | 'untouched' | 'discovery' | 'staged' | 'no prior override' | 'clear' | 'progression' | 'swap' | 'reswap';
+type Case = typeof resolutions[number] | 'trained siblings stale' | 'trained siblings plain' | 'trained siblings conflict' | 'trained siblings sync' | 'trained siblings file' | 'second stale' | 'reuse' | 'late undo' | 'archived' | 'second restore' | 'server log' | 'reopen' | 'undo' | 'propagate' | 'reaffirm' | 'undo clear' | 'frozen' | 'untouched' | 'discovery' | 'staged' | 'no prior override' | 'clear' | 'progression' | 'swap' | 'reswap' | 'second restore signed in';
 
 async function run(scenario: Case, trace?: Recording, undoRestore = false) {
   await trace?.start(server);
@@ -88,13 +88,14 @@ async function run(scenario: Case, trace?: Recording, undoRestore = false) {
   }
   if (manual) await choose(80);
   if (scenario === 'archived') await archiveExercise(ex);
-  const siblings = scenario.startsWith('trained siblings');
+  const signedIn = scenario === 'second restore signed in';
+  const siblings = signedIn || scenario.startsWith('trained siblings');
   if (siblings) await logSet(ex + ':w4:s2', { weight: 45, reps: 5 });
   if (scenario === 'server log') await logSet(goal, { weight: 80, reps: 5 });
   await syncSpace(db, real, space, { settle });
   const newer = await plan();
   const side = scenario.endsWith(' local') ? 'local' : scenario.endsWith(' incoming') ? 'incoming' : undefined;
-  const second = scenario.startsWith('trained siblings file ') || scenario === 'second restore' || scenario === 'second stale' || scenario === 'trained siblings file' || scenario === 'trained siblings stale' ? await phoneSnapshot(db) : undefined;
+  const second = signedIn || scenario.startsWith('trained siblings file ') || scenario === 'second restore' || scenario === 'second stale' || scenario === 'trained siblings file' || scenario === 'trained siblings stale' ? await phoneSnapshot(db) : undefined;
   const head = await revision(space);
   if (manual) {
     expect(older.override?.weight).toBe(scenario === 'no prior override' ? undefined : 60);
@@ -106,6 +107,8 @@ async function run(scenario: Case, trace?: Recording, undoRestore = false) {
   await db.open();
   time += 1000;
   trace?.begin(space, file, second);
+  if (signedIn) return restoreTwice(second!);
+  trace?.step('restore', 0);
   const section = file.spaces[0]!;
   expect(restoreTarget(section, { syncOn: false })).toMatchObject({ ok: true, asClient: false });
   const preview = previewRestore(await localLookup(), section, file.account);
@@ -115,6 +118,55 @@ async function run(scenario: Case, trace?: Recording, undoRestore = false) {
   expect(await getSetting(cursorKey(space))).toBeUndefined();
 
   expect(await db.settings.get(restoredGoalKey(goal))).toBeDefined();
+
+  // The account has none of this training yet. Its restores are ordinary
+  // merges: the goal chosen last stays, nobody is asked and no note is kept,
+  // even in a week trained here since the first one.
+  async function restoreTwice(later: Backup) {
+    await server.pg.exec('delete from public.records; alter sequence public.records_rev restart with 1;');
+    trace?.step('signIn');
+    await source.switchTo(personal);
+    await syncSpace(db, real, space, { settle });
+    const shown = (await source.shown())!;
+    const look = async (backup: Backup) => {
+      expect(restoreTarget(backup.spaces[0]!, { syncOn: true, shown })).toMatchObject({ ok: true, asClient: false });
+      return previewRestore(await localLookup(), backup.spaces[0], backup.account);
+    };
+    time += 1000;
+    trace?.step('restore', 0);
+    expect(await applyRestore(await look(file))).toBeGreaterThan(0);
+    expect((await plan()).override).toEqual(older.override);
+    time += 1000;
+    for (const n of sets) await logSet(ex + ':w1:s' + n, { weight: 45, reps: 12 });
+    await logSet(ex + ':w4:s3', { weight: 50, reps: 5 });
+    expect((await plan()).updatedAt).toBeGreaterThan(newer.updatedAt);
+    time += 1000;
+    const next = await look(later);
+    trace?.preview('preview', next);
+    trace?.step('applyPreview');
+    expect(await applyRestore(next)).toBe(next.put.length);
+    expect(await plan()).toMatchObject({ override: newer.override, overrideAt: newer.overrideAt, goalWeight: 50 });
+    await checkLog(db, ex + ':w4:s2', 45, 5);
+    await checkLog(db, ex + ':w4:s3', 50, 5);
+    expect(await db.settings.where('key').startsWith(RESTORED_GOAL).count()).toBe(0);
+    await trace?.observe('applied');
+    trace?.step('restore', 1);
+    expect(await applyRestore(await look(later))).toBe(0);
+    await trace?.observe('reapplied');
+    time += 1000;
+    trace?.step('settle');
+    await syncSpace(db, real, space, { settle });
+    expect(await pendingCount(db)).toBe(0);
+    await trace?.observe('settled');
+    trace?.step('retry');
+    await syncSpace(db, real, space, { settle });
+    await trace?.observe('retry');
+    trace?.step('freshPeer');
+    await peer.open();
+    await syncSpace(peer, real, space);
+    await trace?.observe('peer', peer);
+    expect(effectiveGoal(await plan(peer)).weight).toBe(80);
+  }
 
   async function edit() {
     time += 1000;

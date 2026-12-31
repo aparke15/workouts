@@ -832,9 +832,8 @@ the times.
 
 S1 to S5 in [transfer and sync](iphone-transfer-sync.md), for #120. Wait until
 sign-in, goal conflicts, opening offline, Sign in with Apple, account deletion
-and signed-in files are merged. Then use a test build with live sync and
-signed-in restore on, connected to a disposable Supabase project. Never use the
-real project.
+and signed-in files are merged. Then use a test build with live sync on,
+connected to a disposable Supabase project. Never use the real project.
 [The live gate](../../ios/docs/auth-sync.md#the-live-gate) lists what the build
 needs.
 

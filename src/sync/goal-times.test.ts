@@ -1,13 +1,16 @@
 import 'fake-indexeddb/auto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { db, type RecordKind } from '../db/db';
+import { applyRestore, localLookup, previewRestore } from '../db/backup';
+import { db, RESTORED_GOAL, type RecordKind } from '../db/db';
 import { clearGoalOverride, loadProgram, logSet, regenerate, setGoalOverride } from '../db/repo';
 import { createFromTemplate } from '../db/templates';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { undoable, type Undo } from '../db/undo';
 import { chosenAt, goalTime, sameGoal } from '../domain/goalMerge';
 import { effectiveGoal } from '../domain/goals';
+import type { Backup } from '../domain/backup';
 import type { GoalOverride, ID, SetPlan } from '../domain/types';
+import { phoneSnapshot } from './backup';
 import { pendingCount, syncSpace, type SyncResult } from './engine';
 import type { Remote } from './replicator';
 import { spaceLifecycle } from './spaceLifecycle';
@@ -77,6 +80,8 @@ const kg = (weight: number, propagate = false): GoalOverride => ({ weight, reps:
 const logWeek = async (week: number, weight: number) => {
   for (const s of [1, 2, 3]) await logSet(slot(week, s), { weight, reps: 12 });
 };
+/** Restores a phone's file into the space on screen, as the account screen does. Returns how many records went in. */
+const restore = async (file: Backup) => applyRestore(previewRestore(await localLookup(), file.spaces[0], file.account));
 
 const clean = ({ dirty: _d, ...p }: SetPlan & { dirty?: unknown }) => p as SetPlan;
 const plans = (phone: string) => on(phone, async () => (await db.setPlans.orderBy('id').toArray()).map(clean));
@@ -208,6 +213,50 @@ describe.each([
     expect((await everyone()).find((p) => p.id === slot(3))).toMatchObject({ override: kg(70) });
   });
 
+  it.each([
+    ['another phone', 'only reaches this phone after the restore', 80],
+    ['another phone', 'is already on this phone', 80],
+    ['the file', 'only reaches this phone after the restore', 60],
+  ])('restoring a backup while signed in: the later goal is from %s, and the server’s %s', async (later, when, weight) => {
+    phones = ['gym', 'home', 'tablet'];
+    await on('tablet', join);
+    await sync('tablet');
+    const set = (phone: string, w: number) => on(phone, () => setGoalOverride(slot(3), { weight: w, reps: 5 }, 'week'));
+    if (later === 'the file') await set('gym', 80);
+    await set('home', 60);
+    const file = await on('home', () => phoneSnapshot(db));
+    // Only the file is left of that phone.
+    phones = ['gym', 'tablet'];
+    if (later !== 'the file') await set('gym', 80);
+    await sync('gym');
+    if (when.startsWith('is already')) await sync('tablet');
+    // The restore and the logged week make this phone's rows the newest of all.
+    expect(await on('tablet', () => restore(file))).toBe(when.startsWith('is already') ? 0 : 1);
+    await on('tablet', () => logWeek(1, 45));
+    await sync('tablet');
+    expect((await everyone()).find((p) => p.id === slot(3))).toMatchObject({ override: kg(weight), goalWeight: 50 });
+    for (const phone of phones) expect(effectiveGoal(await plan(phone, slot(3))).weight, phone).toBe(weight);
+  });
+
+  it('a second backup restored while signed in brings its later goal, without asking, into a week trained here too', async () => {
+    await on('home', () => setGoalOverride(slot(3), { weight: 60, reps: 5 }, 'week'));
+    const first = await on('home', () => phoneSnapshot(db));
+    await on('home', () => setGoalOverride(slot(3), { weight: 80, reps: 5 }, 'week'));
+    await on('home', () => logSet(slot(3, 2), { weight: 45, reps: 5 }));
+    const second = await on('home', () => phoneSnapshot(db));
+    phones = ['gym'];
+    await on('gym', async () => {
+      await restore(first);
+      await logWeek(1, 45);
+      await logSet(slot(3, 3), { weight: 50, reps: 5 });
+      await restore(second);
+      expect(await db.setPlans.get(slot(3))).toMatchObject({ override: kg(80), goalWeight: 50 });
+      // Those notes are for a phone that signs in later, which then asks.
+      expect(await db.settings.where('key').startsWith(RESTORED_GOAL).count()).toBe(0);
+    });
+    expect((await everyone()).find((p) => p.id === slot(3))).toMatchObject({ override: kg(80), goalWeight: 50 });
+  });
+
   it('undoing a goal reaches the phones that have it', async () => {
     const { undo } = await on('home', () => undoable(() => setGoalOverride(slot(3), { weight: 80, reps: 5 }, 'week')));
     await everyone();
@@ -246,6 +295,7 @@ describe.each([
     /** The last choice for each set. Two, if both phones replaced the same goal dated ahead: then either may stay. */
     const chosen = new Map<ID, { at: number; goals: SetPlan[] }>();
     const undos = new Map<string, Undo>();
+    const files: Backup[] = [];
     /** Runs a goal change and notes every goal it chose or cleared. */
     const choose = async (action: () => Promise<unknown>) => {
       const was = new Map((await db.setPlans.toArray()).map((p) => [p.id, p]));
@@ -266,7 +316,7 @@ describe.each([
       const id = slot(1 + pick(5), 1 + pick(3));
       await on(phone, async () => {
         const logs = async () => new Set((await db.setLogs.toArray()).filter((l) => !l.deletedAt).map((l) => l.setPlanId));
-        switch (pick(7)) {
+        switch (pick(9)) {
           case 0:
           case 1:
             return choose(async () => undos.set(phone, (await undoable(() => setGoalOverride(id, { weight: 40 + 5 * pick(12), reps: 5 }, pick(2) ? 'week' : 'future'))).undo));
@@ -280,6 +330,10 @@ describe.each([
             const next = (await db.setPlans.orderBy('id').toArray()).find((p) => !p.deletedAt && !done.has(p.id));
             return next && logSet(next.id, { weight: 45 + 5 * pick(4), reps: 12 });
           }
+          case 5:
+            return files.push(await phoneSnapshot(db));
+          case 6:
+            return files.length && restore(files[pick(files.length)]!);
           default:
             return syncSpace(db, remote, space, { settle });
         }

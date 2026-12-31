@@ -36,6 +36,11 @@ These follow web (`src/sync/backup.ts`, `src/domain/backup.ts`,
 - **Restore** offers the file's spaces with web's rules: a trainer's own
   programs only go into their own space, and a client's section only into the
   same trainer's space, where only what a client may write is restored.
+- **Goals after a restore.** A set keeps the goal chosen last, whether that
+  was here, in the file or on another device
+  ([Goals set by hand](replication.md#goals-set-by-hand)). So nobody is asked,
+  also when a second, newer backup is restored. **Review goals** is only for
+  a phone that isn't signed in.
 - A workout in progress blocks backups and restore, as it does signed out.
   Web allows a backup during a workout.
 
@@ -43,14 +48,19 @@ These follow web (`src/sync/backup.ts`, `src/domain/backup.ts`,
 shows progress, handles no connection and saves the file. `onSaved` runs
 after the file is saved.
 
-### Turn on signed-in restore
+### Checking a signed-in restore
 
-Restoring while signed in can still replace a goal set by hand on another
-device until #109 and #111 are fixed. Change `SignedInRestore.on` in
-[PhoneBackup.swift](../WorkoutKit/Sources/WorkoutStore/PhoneBackup.swift) to
-`true` to turn it on. Nothing else checks it. `testSignedInRestoreIsOff` and
-the UI test `testBackupCoversTheAccountAndRestoreStaysOff` then need updating.
-Debug builds with a `WORKOUT_TEST_ID` turn it on with `-signedInRestore`.
+- `testRestoredGoalManifest` replays the recorded web case
+  [second restore signed in](../../fixtures/replication/restored-goals/v1/second-restore-signed-in.json):
+  two backups restored into one account, the second with a later goal and
+  one more logged set. Every record, note and cursor has to match web.
+- [GoalTimeTests](../WorkoutKit/Tests/WorkoutKitTests/GoalTimeTests.swift)
+  restores while another phone has chosen a goal, before and after the file's,
+  on a database with goal times and on one without. Its random order of
+  events includes backups and restores.
+- The UI test `testRestoreGoesIntoTheAccount` restores a file, syncs and
+  looks for the program.
+
 `-syntheticBackupOffline` drops the synthetic server when a backup starts.
 
 ### Web to iPhone to web

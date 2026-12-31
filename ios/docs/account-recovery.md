@@ -90,8 +90,7 @@ space adopts anonymous rows ([auth-sync.md](auth-sync.md)).
   offline copy retained 60. This demonstrates why whole-row time is
   insufficient. Goals have had a time of their own since
   ([Goals set by hand](replication.md#goals-set-by-hand)). Anonymous programs
-  cannot enter sync through `showSpaceForSync`. Signed-in restore and
-  restore followed by sign-in remain disabled in the app.
+  cannot enter sync through `showSpaceForSync`.
 
 ### Reproduce the lifecycle checks
 
@@ -184,17 +183,18 @@ pnpm exec vitest run src/sync/restored-goals.test.ts
 ```
 
 [RestoredGoalTests](../WorkoutKit/Tests/WorkoutKitTests/RestoredGoalTests.swift)
-replays [all 11 web cases](../../fixtures/replication/restored-goals/README.md)
-from empty SQLite files. Only inputs drive the 111 operations and 43 ID
+replays [all 12 web cases](../../fixtures/replication/restored-goals/README.md)
+from empty SQLite files. Only inputs drive the 123 operations and 48 ID
 draws. The server starts with incoming rows and their revision head,
 advances its sequence on each attempted insert and retains winners through
 retry and a fresh peer pull. The terminal pull is suspended while the
-local edits run. The 35 observations compare ordered preview keys, all
+local edits run. The 41 observations compare ordered preview keys, all
 recorded programs, exercises, plans and logs, dirty flags, pending count,
 markers, staged envelopes, loading state and cursors. Retry and peer
 checks use separate reads. Cases cover discovery, staged edits,
 progression, explicit clear, swap and reswap, trained siblings, stale
-previews, interruption and explicit reaffirmation after restart.
+previews, interruption, explicit reaffirmation after restart and a second
+restore while signed in.
 
 Additional tests exercise both choices for file and staged conflicts.
 They retain the 45 and 50 logged actuals with either the 60 or 80
@@ -210,8 +210,8 @@ models owner writes, merges goals and rejects divergent equal-time payloads
 outside the fixtures. It does not implement SQL hashing, authentication or a
 hosted service. Two paths present the review screen: an anonymous Files
 restore, below, and the first sync after signing in with a restored
-backup. Signed-in restore is built and tested, and stays off in
-[`SignedInRestore`](../WorkoutKit/Sources/WorkoutStore/PhoneBackup.swift).
+backup. Restoring while signed in never asks. The goal chosen last stays
+([signed-in files](phone-backups.md#signed-in-files-119)).
 
 ### Signed-in goal review
 
@@ -360,7 +360,7 @@ contain credentials, codes, callback state or CAPTCHA values.
 - A different owner cannot replace signed-in rows through a callback.
   Switching spaces uses S4 and requires reopening the coordinator for the
   new generation. S3 loading visibility and the restored-program fence
-  still apply. Signed-in restore and restore followed by sign-in stay disabled.
+  still apply.
 - Email uses the trimmed address and a 6–10 digit code. When configured,
   send and verify each take a fresh CAPTCHA response. Only digests of
   consumed responses stay in memory for that coordinator. The provider must

@@ -432,5 +432,4 @@ verify that an inconsistent saved copy rolls back settlement.
 - S4 adds a package coordinator for membership and lifecycle transitions.
   Live transport, authentication and cross-device tests remain open.
   There is no legacy web active-setting migration on native.
-  Signed-in restore stays disabled. The synthetic restored-goal comparisons
-  below also cover regeneration.
+  The synthetic restored-goal comparisons below also cover regeneration.

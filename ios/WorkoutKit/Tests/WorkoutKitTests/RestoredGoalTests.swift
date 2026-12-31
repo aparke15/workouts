@@ -222,8 +222,9 @@ private struct GoalReplay {
     }
 
     func file(_ backup: JSON, _ write: TrainingWrite) async throws -> PhoneRestorePreview {
-        try await store.previewPhoneRestore(backup.jsonData(), in: space, includeAccount: true,
-                                            now: write.at)
+        let file = try BackupFile(backup.jsonData(), now: write.at)
+        let shown: JSON? = space == .local ? nil : ["id": .string(space.id), "role": "trainer", "personal": true]
+        return try await store.command(in: space) { try $0.previewRestore(file, includeAccount: true, shown: shown) }
     }
 
     mutating func step(_ operation: JSON, peerURL: URL) async throws {
@@ -254,6 +255,15 @@ private struct GoalReplay {
                 _ = try await store.confirmPhoneRestore(XCTUnwrap(preview), write)
                 label = "applied"
             } catch PhoneBackupError.stalePreview { label = "previewChanged" }
+        case "signIn":
+            guard space == .local else { throw ReplayFailure.invalid }
+            let generation = try XCTUnwrap(UUID(uuidString: source.nextID()))
+            try await store.command(in: space) { [destination] tx in
+                try tx.discover(destination, generation: generation)
+            }
+            space = destination
+            try await sync(write)
+            label = nil
         case "discover":
             guard !discovering, space == .local else { throw ReplayFailure.invalid }
             discovering = true
@@ -348,7 +358,7 @@ extension WorkoutStoreTests {
         XCTAssertEqual(manifest["version"], 1)
         XCTAssertEqual(manifest["source"], "5e0482776208219ed625779cb29a0ce1d4d9b8b9")
         let cases = try XCTUnwrap(manifest["cases"].fields)
-        XCTAssertEqual(cases.count, 11)
+        XCTAssertEqual(cases.count, 12)
         let dir = try XCTUnwrap(Bundle.module.resourceURL).appending(path: "restored-goals/v1")
         let names = try cases.keys.map { try $0.requireString() }.sorted()
         let stems = names.map { $0.replacingOccurrences(of: " ", with: "-") }

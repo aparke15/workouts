@@ -99,6 +99,8 @@ private struct GoalPhones {
     var time: Int64 = 1_735_689_600_000
 
     static func slot(_ week: Int, _ set: Int = 1) -> RecordKey { SlotID.plan("e", week: week, set: set) }
+    /// The space as the account lists it.
+    static let shown: RecordValue = ["id": .string(home.id), "name": "My programs", "role": "trainer", "personal": true]
     static func goal(_ weight: Double, future: Bool = false) -> RecordValue {
         ["weight": .numeric(weight), "reps": 5, "propagate": .bool(future)]
     }
@@ -141,13 +143,28 @@ private struct GoalPhones {
         }
     }
 
+    mutating func log(_ phone: String, _ plan: RecordKey, _ weight: Double, _ reps: Int) async throws {
+        try await on(phone) { tx, write in
+            try tx.logOutsideWorkout(program: "p", plan: plan, weight: weight, reps: reps, write)
+        }
+    }
+
     /// Log all of week 1, well enough to move the next goals up from 45 to 50.
     mutating func log(_ phone: String) async throws {
-        for number in 1...3 {
-            try await on(phone) { tx, write in
-                try tx.logOutsideWorkout(program: "p", plan: Self.slot(1, number), weight: 45, reps: 12, write)
-            }
+        for number in 1...3 { try await log(phone, Self.slot(1, number), 45, 12) }
+    }
+
+    mutating func backup(_ phone: String) async throws -> Data {
+        try await on(phone) { tx, write in try tx.phoneBackup(as: Self.shown, at: write.at) }
+    }
+
+    /// Restores a file while signed in and returns how many records went in.
+    @discardableResult
+    mutating func restore(_ phone: String, _ data: Data) async throws -> Int {
+        let preview = try await on(phone) { tx, write in
+            try tx.previewRestore(BackupFile(data, now: write.at), includeAccount: true, shown: Self.shown)
         }
+        return try await on(phone) { tx, write in try tx.confirmRestore(preview, write).merged }
     }
 
     mutating func plan(_ phone: String, week: Int) async throws -> RecordValue {
@@ -304,6 +321,58 @@ extension WorkoutStoreTests {
         }
     }
 
+    /// A restore and a logged week make this phone's rows the newest of all.
+    /// The goal chosen last stays anyway, in the file or on another phone (#109).
+    func testGoalTimesRestoreWhileSignedInKeepsTheGoalChosenLast() async throws {
+        for merges in [true, false] {
+            // Another phone's goal only reaches this one after the restore, or is here already.
+            for (fileIsLater, here) in [(false, false), (false, true), (true, false)] {
+                var phones = try await goalPhones(merges: merges, ["gym", "home", "tablet"])
+                if fileIsLater { try await phones.set("gym", week: 3, 80) }
+                try await phones.set("home", week: 3, 60)
+                let file = try await phones.backup("home")
+                // Only the file is left of that phone.
+                phones.names = ["gym", "tablet"]
+                if !fileIsLater { try await phones.set("gym", week: 3, 80) }
+                try await phones.sync("gym")
+                if here { try await phones.sync("tablet") }
+                let merged = try await phones.restore("tablet", file)
+                XCTAssertEqual(merged, here ? 0 : 1)
+                try await phones.log("tablet")
+                try await phones.sync("tablet")
+                let stored = try await phones.everyone()[GoalPhones.slot(3)]
+                XCTAssertEqual(stored?["override"], GoalPhones.goal(fileIsLater ? 60 : 80))
+                XCTAssertEqual(stored?["goalWeight"], 50)
+            }
+        }
+    }
+
+    /// Signed out, the second file asks which goals to keep in a week trained
+    /// here. Signed in, its later goal goes in, as on web. testRestoredGoalManifest
+    /// compares every record with web's.
+    func testGoalTimesTakeALaterGoalFromASecondBackupWhileSignedIn() async throws {
+        for merges in [true, false] {
+            var phones = try await goalPhones(merges: merges)
+            try await phones.set("home", week: 3, 60)
+            let first = try await phones.backup("home")
+            try await phones.set("home", week: 3, 80)
+            try await phones.log("home", GoalPhones.slot(3, 2), 45, 5)
+            let second = try await phones.backup("home")
+            phones.names = ["gym"]
+            try await phones.restore("gym", first)
+            try await phones.log("gym")
+            try await phones.log("gym", GoalPhones.slot(3, 3), 50, 5)
+            try await phones.restore("gym", second)
+            let held = try await phones.plan("gym", week: 3)
+            XCTAssertEqual(held["override"], GoalPhones.goal(80))
+            XCTAssertEqual(held["goalWeight"], 50)
+            let notes = try await phones.on("gym") { tx, _ in try tx.savedGoals().count }
+            XCTAssertEqual(notes, 0, "those are for a phone that signs in later")
+            let stored = try await phones.everyone()[GoalPhones.slot(3)]
+            XCTAssertEqual(stored?["override"], GoalPhones.goal(80))
+        }
+    }
+
     func testGoalTimesLetAnOlderAppChangeAGoal() async throws {
         for merges in [true, false] {
             var phones = try await goalPhones(merges: merges)
@@ -371,9 +440,10 @@ extension WorkoutStoreTests {
                 // The last choice for each set. Two, if both phones replaced
                 // the same goal dated ahead: then either may stay.
                 var chosen = [RecordKey: (at: Double, goals: [RecordValue])]()
+                var files = [Data]()
                 for _ in 0..<24 {
                     let phone = phones.names[pick(3)], plan = GoalPhones.slot(1 + pick(5), 1 + pick(3))
-                    let action = pick(6), weight = Double(40 + 5 * pick(12)), future = pick(2) == 1
+                    let action = pick(8), weight = Double(40 + 5 * pick(12)), future = pick(2) == 1
                     switch action {
                     case 0, 1, 2:
                         // Cleared a third of the time.
@@ -406,6 +476,8 @@ extension WorkoutStoreTests {
                                 try tx.logOutsideWorkout(program: "p", plan: next.id, weight: weight, reps: 12, write)
                             }
                         }
+                    case 4: files.append(try await phones.backup(phone))
+                    case 5: if !files.isEmpty { try await phones.restore(phone, files[pick(files.count)]) }
                     default: try await phones.sync(phone)
                     }
                 }

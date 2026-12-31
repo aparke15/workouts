@@ -15,7 +15,7 @@ Nothing from the audit is still missing.
 - Shortcuts on the Workout tab (#121): the week strip, **Log weight** and **Start next program** for 14 days after a program ends. See [Workout navigation](../../ios/docs/navigation.md#shortcuts-on-the-workout-tab). Web coverage is in [body.spec.ts](../../e2e/body.spec.ts). On iPhone, it's in `WeekWorkoutsTests`, `JustEndedProgramTests`, `WorkoutWeekTests` and `ProgramLineupTests.testFinishedProgramOffersTheNextOneFromTheWorkoutTab`.
 - Client list extras (#122): sorting by who has been quiet longest, "doesn’t share check-ins", and opening a client from their card. See [Trainers and clients](../../ios/docs/trainer-client.md#in-the-app). Web coverage is in [clients.spec.ts](../../e2e/clients.spec.ts). On iPhone, it's in `CoachingRuleTests` and `CoachingTests`.
 - What a refused change was, when the account last synced, and Undo after **Swap for today** and **Discard workout** while signed in (#120). See [Accounts and sync](../../ios/docs/auth-sync.md). On iPhone, it's in `RefusedChangeTests` and `SignedInUndoTests`.
-- Backups, program files, sheets and CSV while signed in (#119). See [Signed-in files](../../ios/docs/phone-backups.md#signed-in-files-119). Restoring while signed in stays off until #109 and #111 are fixed.
+- Backups, program files, sheets and CSV while signed in (#119). See [Signed-in files](../../ios/docs/phone-backups.md#signed-in-files-119).
 - Deleting the account, with a backup offered first (#120). See [Deleting the account](../../ios/docs/auth-sync.md#deleting-the-account).
 
 The shared exercise library and the other account features are tracked on #119 to #122.
