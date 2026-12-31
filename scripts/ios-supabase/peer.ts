@@ -172,6 +172,10 @@ const peer = {
     const shown = await sb.sendCode(email, answer).then(() => '', (e: unknown) => e instanceof Error ? e.message : '');
     if (shown !== sb.CHECK_REFUSED || sb.storedUserId()) throw new Error('Unexpected refusal');
   },
+  async blockedCode(email: string, code: string) {
+    const shown = await sb.verifyCode(email, code).then(() => '', (e: unknown) => e instanceof Error ? e.message : '');
+    if (shown !== sb.ACCOUNT_BLOCKED || sb.storedUserId()) throw new Error('Unexpected answer for a blocked account');
+  },
   account: () => sb.storedUserId() ?? '',
   /**
    * The browser is killed after a renewal and before it saves the new tokens. It comes back with

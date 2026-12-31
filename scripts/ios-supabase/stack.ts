@@ -74,7 +74,7 @@ export function config(project: string, { captcha, accessSeconds = 3600 }: AuthS
       // Both clients share one address, so the hourly and five-minute limits would stop the run.
       rate_limit: { email_sent: 100, sign_in_sign_ups: 300, token_verifications: 300, token_refresh: 600 },
       email: {
-        enable_confirmations: true, max_frequency: '1s', otp_length: 6, 
+        enable_confirmations: true, max_frequency: '1s', otp_length: 6,
         // A code has to outlive the restarts between two answers from Cloudflare.
         otp_expiry: captcha ? 300 : expirySeconds,
         template: { confirmation: template, magic_link: template },

@@ -691,6 +691,7 @@ final class AccountModel {
         case .cancelled?: "Google sign-in was cancelled."
         case .offline?: "Your workouts stay on this iPhone. Try again when you’re connected."
         case .refused?: "Too many attempts. Wait a little and try again."
+        case .blocked?: AccountError.blockedMessage
         case .signInAgain?: "Sign in again to keep syncing. Unsent changes stay on this iPhone."
         case .otherAccount?: "This iPhone holds data for another account. Sign in with that account, or close this and choose Remove account data."
         case .activeWorkout?: "Finish or discard the workout in progress first."

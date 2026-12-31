@@ -150,7 +150,12 @@ export function edgeCases({ web, trainer, read, control, owner, other, personal 
       blocked = account;
     },
     'blocked-code': ownerCode,
-    unblock: () => control.block(blocked, false),
+    unblock: async () => {
+      await nextEmail();
+      await web.evaluate(to => window.workoutPeer.send(to), owner);
+      await web.evaluate(([to, code]) => window.workoutPeer.blockedCode(to, code), [owner, await read(owner)] as const);
+      await control.block(blocked, false);
+    },
     'block-owner': ownerCode,
     'block-sent': async (data: string) => {
       await webSignIn();

@@ -183,6 +183,9 @@ session, so it accepts it until then.
 Locked means that no workout can be read, nothing is sent, and the unsent
 changes are kept. After the owner signs in again each set goes up once, and
 another account reads none of them. Web behaves the same when blocked.
+Signing in to a blocked account, by code or Google, says that it is blocked
+and where to write. A session that ends because of a block only asks to sign
+in again.
 PostgREST allows 30 seconds of clock difference, then refuses the old token.
 
 The simulator test needs its own app host. Without one, the first Keychain

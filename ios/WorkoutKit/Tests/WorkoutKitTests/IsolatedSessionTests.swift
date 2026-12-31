@@ -340,7 +340,7 @@ extension IsolatedSupabaseTests {
         let open = await tablet.sync(online: true)
         XCTAssertEqual(open.phase, .locked(.signInAgain))
         // A correct code doesn't open a blocked account.
-        await fails(.signInAgain) { try await self.signIn(relaunched, driver, "blocked-code") }
+        await fails(.blocked) { try await self.signIn(relaunched, driver, "blocked-code") }
         try await closed(relaunched, relaunched.sync(online: true))
 
         try await driver.step("unblock")

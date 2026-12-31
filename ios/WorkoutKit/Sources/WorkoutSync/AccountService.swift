@@ -331,7 +331,7 @@ public actor AccountService {
         do { try await session.finishGoogle(state: id, code: code) }
         catch is CancellationError {
             if callback == nil || parsed == .cancelled { throw AccountError.cancelled }
-            throw AccountError.unavailable
+            throw parsed == .blocked ? AccountError.blocked : AccountError.unavailable
         } catch {
             if let settled = await settledDeletion() { return settled }
             throw signInFailure(error)
