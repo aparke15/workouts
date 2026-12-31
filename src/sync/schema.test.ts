@@ -762,6 +762,10 @@ describe('goals set by hand', () => {
     }
     await pg.exec(check);
     expect(await counts()).toEqual(before);
+    // A project nobody has signed in to yet, with the same schema.
+    const empty = await startServer();
+    await expect(empty.exec(check)).rejects.toThrow(/Sign in to the app once, then run this again/);
+    await empty.close();
   });
 
   it('leaves every other kind of record to its own time', async () => {

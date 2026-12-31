@@ -1,3 +1,4 @@
+import { goalTime, mergePlans, pickPlan } from '../domain/goalMerge';
 import { isExerciseInWeek, setCountForWeek } from '../domain/goals';
 import { perSideOf, type PerSide } from '../domain/perSide';
 import type { KindRows } from '../domain/backup';
@@ -5,7 +6,7 @@ import { sortedExercisesFor } from '../domain/progress';
 import { deviceVersions, keepDeviceVersions, type DeviceVersion } from './deviceCopy';
 import { loadProgram, type FullProgram } from './repo';
 import type { BaseRecord, Day, Exercise, Program, SetLog, SetPlan, Unit } from '../domain/types';
-import { RESTORED_GOAL, restoredGoalKey, spaceIdentity, type LiftDB, type RecordKind, type Staged } from './db';
+import { RESTORED_GOAL, now, restoredGoalKey, spaceIdentity, type LiftDB, type RecordKind, type Staged } from './db';
 
 const slot = (p: SetPlan) => [p.programId, p.exerciseId, p.week, p.setNumber, p.createdAt];
 const choice = (p: SetPlan) => p.override && [p.override.weight, p.override.reps, p.override.time, p.override.propagate];
@@ -45,16 +46,24 @@ export async function incomingWeeks(d: LiftDB, logs: BaseRecord[]) {
 
 // Ordinary edits retire the baseline. A generated timestamp alone cannot
 // supersede a newer choice or change goals from a trained incoming week.
+// Which choice is newer: the one with the later goal time (domain/goalMerge.ts).
+// A backup from before goals had one says nothing about when it was chosen, so
+// it gives way to any goal with a time. Between two without, the row times from
+// before the restore decide.
 export function preferRestoredGoal(local: SetPlan, incoming: SetPlan, saved: string | undefined, trained: Set<string>): boolean {
   if (!saved || local.deletedAt != null || incoming.deletedAt != null) return false;
   const original: Baseline = JSON.parse(saved);
-  if (incoming.updatedAt < original.at || incoming.createdAt < local.createdAt) return false;
+  if (incoming.createdAt < local.createdAt) return false;
   if (JSON.stringify(slot(local)) !== JSON.stringify(original.slot)) return false;
   if (incoming.programId !== local.programId || incoming.exerciseId !== local.exerciseId ||
       incoming.week !== local.week || incoming.setNumber !== local.setNumber) return false;
   const prior = JSON.stringify(original.choice);
   if (JSON.stringify(choice(local)) !== prior) return false;
-  if (JSON.stringify(choice(incoming)) !== prior) return incoming.updatedAt > original.at;
+  const differs = JSON.stringify(choice(incoming)) !== prior;
+  const later = goalTime(incoming) - goalTime(local);
+  if (differs && later > 0) return true;
+  if (incoming.updatedAt < original.at) return false;
+  if (differs && later === 0) return incoming.updatedAt > original.at;
   return trained.has(weekKey(local)) && generated(local) !== generated(incoming);
 }
 
@@ -249,12 +258,11 @@ export async function resolveTraining(d: LiftDB, changed: SetPlan[], source: Sou
       JSON.stringify(resolution.review.groups) !== JSON.stringify(list) || resolution.sides.length !== list.length) throw new GoalsChanged();
   for (const [i, group] of list.entries()) {
     const side = resolution.sides[i];
-    if (side === 'incoming') continue;
-    if (side !== 'local') throw new GoalsChanged();
+    if (side !== 'local' && side !== 'incoming') throw new GoalsChanged();
     for (const { local, incoming } of group.sets) {
-      const updatedAt = Date.now();
-      if (updatedAt <= incoming.updatedAt || updatedAt < local.updatedAt) throw new Error('check the device clock and retry when it is later than both goals.');
-      keep.set(local.id, { ...local, updatedAt });
+      // The incoming row is taken as it is, unless a later goal here would be merged into it.
+      if (side === 'incoming' && mergePlans(incoming, local) === incoming) continue;
+      keep.set(local.id, side === 'local' ? pickPlan(local, incoming, now()) : pickPlan(incoming, local, now()));
     }
   }
   return { keep, versions: [] };
@@ -274,7 +282,7 @@ export async function verifyResolution(d: LiftDB, resolution?: GoalResolution) {
   }
 }
 
-/** Choose complete server rows inside the first-load writer, without changing timestamps. */
+/** Choose complete server rows inside the first-load writer. Only a decision in a review gets a new time. */
 export async function reconcileRestoredGoals(d: LiftDB, staged: Staged[], cursor: string | undefined, writable: boolean, resolution?: GoalResolution) {
   const byId = await savedGoals(d);
   if (!byId.size && !resolution) return;

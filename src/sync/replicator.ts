@@ -1,4 +1,5 @@
 import { getSetting, withoutSyncMark, type LiftDB, type SyncMark } from '../db/db';
+import { mergeAnswer, mergeVersions } from '../domain/goalMerge';
 import type { Kind } from '../domain/kinds';
 import type { BaseRecord, ID } from '../domain/types';
 
@@ -13,6 +14,11 @@ import type { BaseRecord, ID } from '../domain/types';
  * pull: everything of the set's kinds the server accepted since our cursor (a server revision,
  *       not a clock) comes down. A remote row replaces ours unless ours has an edit at least as
  *       new that the server doesn't have: not yet pushed, or refused.
+ *
+ * A set plan's goal set by hand is merged by its own time, whichever row wins (domain/goalMerge.ts).
+ * A merged row differs from the server's, so it's marked dirty and goes up next. The server merges
+ * too, unless its database is from before goal times: then the phones that know the later goal
+ * put it back.
  *
  * The cursor only covers the kinds this app knew when it was saved, so it's stored with them.
  * When an update brings a new kind, the next pull starts over from 0 for a catch-up: rows up to
@@ -73,6 +79,8 @@ export interface RecordSet<K extends SyncKind> {
 export interface Change<K extends SyncKind> {
   kind: K;
   data: BaseRecord;
+  /** This phone's version before, if it had one. */
+  before?: BaseRecord;
 }
 
 export interface Replicated<K extends SyncKind> {
@@ -204,8 +212,9 @@ async function push<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Re
             await table.update(sent.id, { dirty: undefined });
             nowRefused.push({ kind, id: sent.id, reason });
           } else if (w) {
-            await table.put(withoutSyncMark(w.data as Row));
-            out.changed.push({ kind, data: w.data });
+            const data = mergeAnswer(kind, w.data, withoutSyncMark(sent));
+            await table.put(data === w.data ? withoutSyncMark(data as Row) : { ...data, dirty: 1 });
+            out.changed.push({ kind, data, before: sent });
           } else {
             await table.update(sent.id, { dirty: undefined });
           }
@@ -258,20 +267,32 @@ function startCursor(raw: string | undefined, kinds: readonly string[]): Cursor 
  * Writes rows of one kind from the server, as a pull does: last write wins, but a record changed
  * here that the server doesn't have stays when it's at least as new: one not yet pushed (it goes
  * up next), or one of the `refused` ids (the server's refused records of this kind). Our own echo
- * isn't written again.
- * Returns the rows written. Call inside syncWrite.
+ * isn't written again. Whichever stays, a later goal set by hand is merged into it (mergeVersions),
+ * and the result goes up next. A refused record is left as it is: merged, it would only be refused
+ * again. The server's version of a `preferred` id wins even over a newer one of ours.
+ * Returns what was written. Call inside syncWrite.
  */
-export async function mergeRows<K extends SyncKind>(d: LiftDB, kind: K, list: readonly RemoteRow<K>[], refused: ReadonlySet<ID>, preferred?: ReadonlySet<ID>): Promise<RemoteRow<K>[]> {
+export async function mergeRows<K extends SyncKind>(d: LiftDB, kind: K, list: readonly RemoteRow<K>[], refused: ReadonlySet<ID>, preferred?: ReadonlySet<ID>): Promise<Change<K>[]> {
   const table = d.recordTable(kind);
   const locals = await table.bulkGet(list.map((r) => r.id));
-  const keep = list.filter((row, i) => {
+  const puts: Row[] = [];
+  const changes: Change<K>[] = [];
+  for (const [i, row] of list.entries()) {
     const local = locals[i];
-    if (preferred?.has(row.id)) return true;
-    if (local && (local.dirty === 1 || refused.has(row.id)) && local.updatedAt >= row.updated_at) return false; // ours stays
-    return !(local && local.dirty !== 1 && same(withoutSyncMark(local), row.data)); // our own echo
-  });
-  if (keep.length) await table.bulkPut(keep.map((r) => withoutSyncMark(r.data as Row)));
-  return keep;
+    let data = row.data;
+    if (local) {
+      const here = withoutSyncMark(local);
+      const waiting = local.dirty === 1 || refused.has(row.id);
+      const ours = waiting && local.updatedAt >= row.updated_at && !preferred?.has(row.id);
+      const [base, other] = ours ? [here, row.data] : [row.data, here];
+      data = refused.has(row.id) ? base : mergeVersions(kind, base, other);
+      if (data === here || (!waiting && same(here, data))) continue; // ours stays, or our own echo
+    }
+    puts.push(data === row.data ? withoutSyncMark(data as Row) : { ...data, dirty: 1 });
+    changes.push({ kind, data, before: local });
+  }
+  if (puts.length) await table.bulkPut(puts);
+  return changes;
 }
 
 /**
@@ -292,12 +313,12 @@ export async function mergeAll<K extends SyncKind>(d: LiftDB, set: RecordSet<K>,
   for (const kind of set.kinds) {
     const list = byKind.get(kind);
     if (!list) continue;
-    const keep = await mergeRows(d, kind, list, new Set(refused.filter((r) => r.kind === kind).map((r) => r.id)), kind === 'setPlans' ? preferredPlans : undefined);
-    if (!keep.length) continue;
-    out.pulled += keep.length;
-    for (const { data } of keep) out.changed.push({ kind, data });
+    const changes = await mergeRows(d, kind, list, new Set(refused.filter((r) => r.kind === kind).map((r) => r.id)), kind === 'setPlans' ? preferredPlans : undefined);
+    if (!changes.length) continue;
+    out.pulled += changes.length;
+    out.changed.push(...changes);
     // A newer copy from the server replaces one it had refused.
-    replaced.set(kind, new Set(keep.map((r) => r.id)));
+    replaced.set(kind, new Set(changes.map((c) => c.data.id)));
   }
   if (replaced.size) await editRefused(d, set.refusedKey, (list) => [...replaced].reduce((l, [kind, ids]) => without(l, kind, ids), list));
 }

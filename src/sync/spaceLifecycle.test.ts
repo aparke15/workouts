@@ -1,14 +1,14 @@
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ACTIVE_PROGRAM, LiftDB, RESTORED_GOAL, SHOWN_SPACE, SPACE_LOADING, SpaceLoadingError, db, getSetting, setSetting, withoutSyncMark, type RecordKind } from '../db/db';
+import { ACTIVE_PROGRAM, LiftDB, RECORD_KINDS, RESTORED_GOAL, SHOWN_SPACE, SPACE_LOADING, SpaceLoadingError, db, getSetting, setSetting, withoutSyncMark, type RecordKind } from '../db/db';
 import { exportProgram } from '../db/io';
-import { logSet, regenerate } from '../db/repo';
+import { logSet, regenerate, setGoalOverride } from '../db/repo';
 import { LAST_EXPORT, lastExportAt, setLastExportAt } from '../db/backup';
 import { createFromTemplate } from '../db/templates';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { currentSession, startWorkout, storedSession } from '../db/workout';
-import type { BodyEntry, ID, Program } from '../domain/types';
+import type { BaseRecord, BodyEntry, ID, Program, SetPlan } from '../domain/types';
 import { syncAccount } from './account';
 import { pendingCount, spaceRecordSet, syncSpace, type SyncResult } from './engine';
 import { phoneSnapshot } from './backup';
@@ -416,6 +416,44 @@ describe("changes that hadn't synced when another account signs in", () => {
     const home = (await back.shown())!;
     expect(home.personal).toBe(true);
     expect(await server.remote(maker, home.id).pull(0, 1000, ['programs'])).toHaveLength(1);
+  });
+
+  /** The first set of week 3, which logging week 1 doesn't lock. */
+  const weekThree = async () => (await db.setPlans.filter((p) => p.week === 3 && p.setNumber === 1).first())!;
+
+  it('a goal set by hand that still cannot be sent stays when its set plan is worked out again', async () => {
+    const { trainer, client } = await trainerWithTwoSpaces();
+    await signIn(trainer);
+    const { id } = await weekThree();
+    await setGoalOverride(id, { weight: 80, reps: 5 }, 'week');
+    const other = await server.newUser('individual');
+    await signIn(other);
+    const p = await signIn(trainer, [client.id]);
+    await p.switchTo(client);
+    await p.sync();
+    // The set plan here is the server's, without that goal. Working its goals out makes it the newer one.
+    const plan = (await db.setPlans.get(id))!;
+    expect(plan.override).toBeUndefined();
+    await db.setPlans.put({ ...plan, goalWeight: 50, updatedAt: Date.now() + 1000 });
+    await signIn(other);
+    await signIn(trainer);
+    const sent = (await server.remote(trainer, client.id).pull(0, 1000, ['setPlans'])).find((r) => r.id === id)!.data as SetPlan;
+    expect(sent).toMatchObject({ goalWeight: 50, override: { weight: 80, reps: 5 } });
+    expect(await kept()).toEqual([]);
+  });
+
+  it('a goal set by hand that was set aside stays when an older copy of its program was restored meanwhile', async () => {
+    const maker = await server.newUser('individual');
+    await phone(maker).claim(maker);
+    await createFromTemplate(TEST_TEMPLATE, 'mine');
+    const copy = new Map<RecordKind, BaseRecord[]>();
+    for (const kind of RECORD_KINDS) copy.set(kind, await db.recordTable(kind).toArray());
+    const { id } = await weekThree();
+    await setGoalOverride(id, { weight: 80, reps: 5 }, 'week');
+    await (await signIn(await server.newUser('individual'))).forget();
+    for (const [kind, rows] of copy) await db.recordTable(kind).bulkPut(rows.map((r) => ({ ...r, updatedAt: Date.now() + 1000 })));
+    await phone(maker).claim(maker);
+    expect(await db.setPlans.get(id)).toMatchObject({ override: { weight: 80, reps: 5 }, dirty: 1 });
   });
 
   it("goes if its account is no longer in the space, and with an account that's deleted", async () => {
