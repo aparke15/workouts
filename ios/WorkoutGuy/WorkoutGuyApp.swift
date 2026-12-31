@@ -14,10 +14,6 @@ struct WorkoutGuyApp: App {
     @State private var appTheme = AppTheme()
     @State private var clockRevision = 0
     @State private var tab = WorkoutTab.workout
-    /// The page that the header is about. Its height differs between pages. On iOS 18, a page that opens
-    /// in the same moment as its height changes takes touches only down to the old height, so the header
-    /// changes just after the page.
-    @State private var headerTab = WorkoutTab.workout
     @State private var showBackups = false
 
     private struct DeadlineTaskID: Equatable {
@@ -39,34 +35,8 @@ struct WorkoutGuyApp: App {
                     let browsing = model.snapshot?.lineup != nil && model.snapshot?.session == nil
                         && model.timerLibrary == nil && model.snapshot?.draft == nil
                     if model.snapshot?.session == nil || model.snapshot?.session?.interval?.run != nil {
-                        HStack {
-                            if browsing && headerTab != .workout {
-                                Text(headerTab.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                                    .accessibilityIdentifier("heading.\(headerTab.rawValue)")
-                            } else {
-                                Image(systemName: "dumbbell.fill").foregroundStyle(.themeHit).accessibilityHidden(true)
-                                Text("workout guy")
-                                    .font(.headline).accessibilityAddTraits(.isHeader)
-                                    .accessibilityIdentifier("home.title")
-                                    .accessibilityValue(checkingLaunch ? "Network guard active" : "")
-                            }
-                            Spacer()
-                            if model.saving { ProgressView() }
-                            if account.snapshot.phase == .ready, model.store?.isLocal == false {
-                                Button { tab = .account } label: {
-                                    // Inside the label, or only the text takes taps.
-                                    SyncStatusRow().frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityHint("Opens Account")
-                                .accessibilityIdentifier("account.openSync")
-                            }
-                            if browsing, headerTab == .workout, let lineup = model.snapshot?.lineup {
-                                WorkoutTools(lineup: lineup, showBackups: $showBackups)
-                            }
-                        }
-                        .padding()
-                        if browsing, headerTab == .workout { AccountSpaceChip() }
+                        WorkoutHeader(tab: $tab, showBackups: $showBackups, browsing: browsing,
+                                      checkingLaunch: checkingLaunch)
                     }
                     if account.gatesTraining(model) {
                         AccountGateView()
@@ -123,7 +93,6 @@ struct WorkoutGuyApp: App {
                 .modifier(AccountSpaces())
                 .modifier(AccountDeletion())
                 .modifier(AccountCoaching())
-                .onChange(of: tab) { DispatchQueue.main.async { headerTab = tab } }
                 .onChange(of: account.switches) {
                     // Stay put if the person has moved on (web Spaces.act).
                     if tab == .account { tab = .workout }

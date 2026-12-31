@@ -196,6 +196,12 @@ final class AccountSyncTests: XCTestCase {
         signInWithRestoredGoals()
         XCTAssertTrue(app.buttons["account.reviewGoals"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.descendants(matching: .any)["account.syncStatus"].firstMatch.label, "Sync: review goals")
+        tap("tab.workout")
+        let shortcut = app.buttons["account.openSync"].firstMatch, name = app.staticTexts["home.title"]
+        XCTAssertTrue(name.waitForExistence(timeout: 6))
+        XCTAssertEqual(shortcut.frame.height, 44, accuracy: 1, "The status must fit on one line")
+        XCTAssertLessThan(name.frame.height, 30, "The name must fit on one line")
+        tap("tab.account")
         tap("account.reviewGoals")
         let confirm = app.buttons["account.goals.confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 6))
@@ -282,6 +288,8 @@ final class AccountSyncTests: XCTestCase {
         launch(["-syntheticRestoredGoals", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"] + flags)
         let shortcut = app.buttons["account.openSync"].firstMatch
         XCTAssertTrue(shortcut.wait(for: \.label, toEqual: "Sync: review goals", timeout: 10))
+        XCTAssertEqual(shortcut.frame.height, 44, accuracy: 1, "The status must fit on one line")
+        XCTAssertGreaterThanOrEqual(shortcut.frame.minY, app.staticTexts["home.title"].frame.maxY)
         shortcut.tap()
         XCTAssertTrue(review.waitForExistence(timeout: 6))
         for _ in 0..<3 where !review.settlesOnScreen() { app.swipeUp(velocity: .slow) }

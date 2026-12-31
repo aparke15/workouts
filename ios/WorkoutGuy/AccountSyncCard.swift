@@ -153,6 +153,8 @@ extension AccountSyncCard {
 /// Web SyncBadge wording: synced, saving…, syncing, offline, sync error.
 /// Restored goals that wait for a choice are not an error.
 struct SyncStatusRow: View {
+    /// Whether to show how many changes wait. The header leaves that to the Account page, as on the web.
+    var counts = true
     @Environment(AccountModel.self) private var account
     @Environment(\.workoutTheme) private var theme
 
@@ -188,7 +190,7 @@ struct SyncStatusRow: View {
                 .foregroundStyle(label == "synced" ? theme.hit : label == "sync error" ? theme.bad : theme.dim)
                 .accessibilityHidden(true)
             Text(label.prefix(1).uppercased() + label.dropFirst())
-            if account.snapshot.pending > 0 {
+            if counts, account.snapshot.pending > 0 {
                 Text("· \(account.snapshot.pending) waiting").foregroundStyle(theme.dim)
             }
         }
