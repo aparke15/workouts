@@ -157,17 +157,16 @@ for name, tool in [
 ]:
     add(name, rdl, tool=tool, az=115, el=14, frames=75)
 for name, tool in [
-    ("double dumbbell kickstand deadlift", "pair"), ("dumbbell kickstand deadlift", "pair"),
+    ("dumbbell kickstand deadlift", "pair"),
     ("kettlebell kickstand deadlift", "bell"),
 ]:
-    add(name, rdl, mode="kick", tool=tool, side=1, az=49 if tool == "bell" else 121, el=17, frames=74 if name.startswith("double") else 77)
+    add(name, rdl, mode="kick", tool=tool, side=1, az=49 if tool == "bell" else 121, el=17, frames=77)
 for name, tool in [
     ("single leg rdl hold", "empty"), ("single leg romanian deadlift", "pair"),
-    ("kettlebell single leg deadlift", "bell"), ("one-arm single-leg dumbbell romanian deadlift", "one"),
-    ("one-arm single-leg kettlebell romanian deadlift", "bell"),
+    ("kettlebell single leg deadlift", "bell"),
 ]:
     add(name, rdl, mode="single", tool=tool, still=tool == "empty", loop=tool != "empty",
-        side=1, az=52 if tool in ("one", "bell") else 112, el=14, frames=81 if name.startswith("one-arm") else 78,
+        side=1, az=52 if tool == "bell" else 112, el=14, frames=78,
         variant="two dumbbells" if tool == "pair" else None)
 add("band pull-through", rdl, mode="through", tool="band", az=119, el=14)
 add("cable pull-through", rdl, mode="through", tool="cable", az=116, el=17)

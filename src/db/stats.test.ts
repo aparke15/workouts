@@ -72,6 +72,20 @@ describe('logSetWithOutcome', () => {
     expect((await logSetWithOutcome(b2!.id, { weight: 75, reps: 8 })).records).toEqual(['heaviest', 'best1rm']);
   });
 
+  it("more reps of a jump isn't a record", async () => {
+    const p = await program('a');
+    const press = exercise(p, 'dumbbell back squat');
+    const log = async (name: string, day: number, week: number, reps: number) => {
+      at(MON + day * DAY);
+      await db.exercises.update(press.id, { name, metric: 'reps_only' });
+      return (await logSetWithOutcome(sets((await loadProgram(p.program.id))!, press, week)[0]!.id, { reps })).records;
+    };
+    await log('box jump', 0, 1, 3);
+    expect(await log('box jump', 7, 2, 10)).toEqual([]);
+    // The same sets under a name that isn't a jump.
+    expect(await log('my move', 7, 3, 12)).toEqual(['mostReps']);
+  });
+
   it("other exercises' history doesn't count", async () => {
     const p = await program('a');
     const press = exercise(p, 'overhead press');

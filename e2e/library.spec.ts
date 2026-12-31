@@ -23,6 +23,16 @@ test('the exercise library: suggestions as you type, a new exercise shared for r
   // Already in the library: nothing to share.
   await expect(sheet.getByRole('region', { name: 'shared exercise library' })).toHaveCount(0);
 
+  // A jump starts with few reps, a long rest and no progression; going back to a lift takes them back.
+  await sheet.getByLabel('name').fill('depth ju');
+  await sheet.getByRole('list', { name: 'suggestions' }).getByRole('button', { name: /^depth jump reps/ }).click();
+  await expect(sheet.getByLabel('rep range')).toHaveValue('2-3');
+  await expect(sheet.getByLabel('rest seconds')).toHaveValue('180');
+  await sheet.getByLabel('name').fill('rdl');
+  await sheet.getByRole('list', { name: 'suggestions' }).getByRole('button', { name: /romanian deadlift/ }).click();
+  await expect(sheet.getByLabel('rep range')).toHaveValue('8-12');
+  await expect(sheet.getByLabel('rest seconds')).toHaveValue('90');
+
   // A new one: offered to the shared library, on by default.
   await sheet.getByLabel('name').fill(name);
   const share = sheet.getByRole('region', { name: 'shared exercise library' });

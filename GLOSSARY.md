@@ -155,7 +155,10 @@ One of the fixed values in `MUSCLES` (`src/domain/library.ts`). The library tags
 _Avoid_: body part
 
 **Main muscle**:
-A muscle group an exercise mostly works. A library entry has one or more (`mains`, counted from the front of its muscles). A set counts in full for each of them and as half for the others.
+A muscle group an exercise mostly works. A library entry has one or more (`mains`, counted from the front of its muscles). A set counts in full for each of them and as half for the others. A plyometric's set counts as half for all of them.
+
+**Plyometric**:
+A jump, hop, bound or throw. The built-in library marks each with an intensity (`plyometric`: low, medium or high). It's a mark on the exercise, not a program type, day type or metric, and never syncs. Swaps only offer plyometrics for plyometrics, a new one starts with fewer reps and more rest, and more reps isn't a record.
 _Avoid_: primary, target
 
 **Body map**:

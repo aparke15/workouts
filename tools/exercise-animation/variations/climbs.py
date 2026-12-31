@@ -64,12 +64,17 @@ def climb(rig, t):
     p.hips((0, 0.194 + 0.089 * tuck, 0.901 + stride * stand + 0.032 * tuck))
     f = Frame(p)
     sole = stride * feet
+    opened = []
     for s in SIDES:
         p.leg(s, (s * 0.078, 0.079, sole + 0.09), (s * 0.15, -1, 0.56), rz(-8.6 * s))
-        advance = step(0.224, 0.461) if s == -1 else step(0.676, 0.932)
+        start, end = (0.224, 0.461) if s == -1 else (0.676, 0.932)
+        advance = step(start, end)
         high = lerp(1.781, 2.316, advance) if s == -1 else lerp(1.967, 2.665, advance)
-        bypass = math.sin(math.pi * advance) ** 2
-        # Lift each fist away from the rope to pass the other hand.
+        # Lift each hand off the rope as it starts to move, clear of the other hand,
+        # and close it again on arrival.
+        bypass = ease(min(progress - start, end - progress) / (0.3 * (end - start)))
+        if bypass > 0.6:
+            opened.append(s)
         target = Vector((s * 0.149 * bypass, 0.076 * bypass, high))
         # Rotate about the rope as the elbow passes shoulder height.
         pitch = lerp(-9, 25, ease((high - p.head(f"arm{s}").z - 0.143) / 0.36))
@@ -81,8 +86,9 @@ def climb(rig, t):
             (0.118 * wrap, 0, floor), (0.05 * wrap, 0, floor),
             (0, 0, sole + 0.034), (0, 0, sole + 0.148), (0, 0, sole + 0.335),
             (0, 0, 1.69), (0, 0, 2.918)], 0.022)
+    f.open_hands = tuple(opened)
     return f
 
 
 add("human flag", flag, frames=105, until=0.62, az=164, el=10)
-add("rope climb", climb, frames=120, az=141, el=11)
+add("rope climb", climb, frames=115, az=141, el=11)

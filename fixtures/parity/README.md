@@ -220,7 +220,7 @@ Every operation is in `scripts/parity/ops.ts`; the table below is generated from
 | `oneOff.ONE_OFFS_ID` | check | src/domain/oneOff.ts ONE_OFFS_ID | `{}` | ID | 1 |
 | `oneOff.pastOneOffs` | query | src/db/oneOff.ts pastOneOffs | `{ limit?: number }` | PastOneOff[] | 3 |
 | `oneOff.startOneOff` | command | src/db/oneOff.ts startOneOff | `{ input: { name: string, from?: ID } }` | ID (the day) | 3 |
-| `perSide.guessPerSide` | check | src/domain/perSide.ts guessPerSide | `{ name: string, metric: Metric }` | PerSide | 12 |
+| `perSide.guessPerSide` | check | src/domain/perSide.ts guessPerSide | `{ name: string, metric: Metric }` | PerSide | 13 |
 | `programImport.exportKinds` | check | src/domain/programImport.ts | `{}` | { EXPORT_FORMAT, EXPORT_VERSION, EXPORTED_KINDS, NOT_EXPORTED } | 1 |
 | `repo.addCycles` | command | src/db/repo.ts addCycles | `{ programId: ID, cycles: number }` | null | 2 |
 | `repo.addDay` | command | src/db/repo.ts addDay | `{ programId: ID, name: string, type: DayType }` | ID | 4 |
@@ -387,7 +387,7 @@ Deliberately out of scope (see the deferred journeys below and `notes` in each c
 | [every-kind-written-by-the-app](v2/cases/every-kind-written-by-the-app.json) | Pacific/Auckland | 14 | 16 | programs 1, days 2, exercises 5, setPlans 39, setLogs 6, exerciseNotes 1, noteReplies 1, workouts 1, programStates 1, bodyEntries 1, accountSettings 1, timers 1, checkIns 1 |
 | [malformed-records](v2/cases/malformed-records.json) | UTC | 280 | 0 | none (checks only) |
 | [tombstones-and-deletions](v2/cases/tombstones-and-deletions.json) | Europe/Madrid | 30 | 17 | programs 1, days 3, exercises 5, setPlans 39, setLogs 6, exerciseNotes 1, workouts 1, programStates 1, bodyEntries 2, timers 1, checkIns 1 |
-| [per-side-sets](v2/cases/per-side-sets.json) | UTC | 30 | 10 | programs 1, days 1, exercises 5, setPlans 7, setLogs 3 |
+| [per-side-sets](v2/cases/per-side-sets.json) | UTC | 31 | 10 | programs 1, days 1, exercises 5, setPlans 7, setLogs 3 |
 | [set-types](v2/cases/set-types.json) | Europe/Paris | 31 | 10 | programs 1, days 1, exercises 2, setPlans 12, setLogs 6 |
 | [w1-superset-round-undo-retry](v2/cases/w1-superset-round-undo-retry.json) | America/Chicago | 28 | 14 | programs 1, days 2, exercises 3, setPlans 14, setLogs 5, workouts 1, programStates 1 |
 | [program-regeneration](v2/cases/program-regeneration.json) | Europe/Berlin | 27 | 14 | programs 1, days 2, exercises 6, setPlans 95, setLogs 4, programStates 1 |
