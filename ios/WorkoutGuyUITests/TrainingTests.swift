@@ -161,7 +161,7 @@ extension TrainingCase {
             field.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + text)
         }
-        XCTAssertEqual(field.value as? String, text)
+        field.expectText(text)
     }
 }
 
@@ -227,6 +227,7 @@ extension TrainingTests {
         seeLog("25 lb × 0 logged")
         tap("Finish workout")
         enter("Active minutes", "10081")
+        app.textFields["Active minutes"].firstMatch.expectText("10081")
         XCTAssertFalse(app.buttons["Save and finish"].isEnabled)
         tap("Cancel")
         see("3 of 3 sets logged")
@@ -1617,7 +1618,7 @@ extension TimerTrainingTests {
         XCTAssertEqual(rest.value as? String, "45")
         rest.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
         rest.typeText("oops")
-        XCTAssertEqual(rest.value as? String, "45oops")
+        rest.expectText("45oops")
         tap("Done")
         timerRepeats(false)
         tap("Save changes")

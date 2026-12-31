@@ -129,11 +129,11 @@ final class NavigationTests: XCTestCase {
         }
         let name = app.textFields["Program name"]
         edit(name, text: "Winter")
-        XCTAssertEqual(name.value as? String, "Winter")
+        name.expectText("Winter")
         let weeks = app.textFields["draft.weeks"]
         XCTAssertEqual(weeks.value as? String, "6")
         edit(weeks, text: XCUIKeyboardKey.delete.rawValue + "4", trailing: true)
-        XCTAssertEqual(weeks.value as? String, "4")
+        weeks.expectText("4")
         XCTAssertEqual(name.value as? String, "Winter")
     }
 

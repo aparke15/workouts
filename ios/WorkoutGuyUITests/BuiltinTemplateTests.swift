@@ -272,7 +272,7 @@ extension BuiltinTemplateTests {
         first.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
         first.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2))
         tap("Done")
-        XCTAssertEqual(first.value as? String, "Blank")
+        first.expectText("Blank")
         let second = app.textFields["templates.weight.overhead press"]
         second.tap()
         second.typeText("30")
