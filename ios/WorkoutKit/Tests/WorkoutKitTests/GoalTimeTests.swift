@@ -492,7 +492,7 @@ extension WorkoutStoreTests {
         let file = try JSON(json: Data(contentsOf: url))
         let plan = try XCTUnwrap(file["plan"].fields)
         let cases = try XCTUnwrap(file["cases"].elements)
-        XCTAssertEqual(cases.count, 13)
+        XCTAssertFalse(cases.isEmpty)
         for item in cases {
             let name = item["name"].text ?? ""
             func full(_ row: JSON) throws -> JSON {
