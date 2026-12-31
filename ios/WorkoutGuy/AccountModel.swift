@@ -25,6 +25,9 @@ final class AccountModel {
     private(set) var snapshot = AccountSnapshot.initial
     /// A person-started step is running (sign-in, switch, sign-out).
     private(set) var working = false
+    /// Any queued step is running, such as a sync. Snapshots arrive only when
+    /// a step ends, so this is what shows that a retry is under way.
+    private(set) var stepping = false
     var problem: AccountProblem?
     /// The switcher sheet, presented once by the app root (AccountSpacesView).
     var choosingSpace = false
@@ -47,6 +50,8 @@ final class AccountModel {
     @ObservationIgnored private var queue: Task<Void, Never>?
     @ObservationIgnored private var editDebounce: Task<Void, Never>?
     @ObservationIgnored private var periodic: Task<Void, Never>?
+    @ObservationIgnored private var loadingRetry: Task<Void, Never>?
+    @ObservationIgnored private var active = false
     @ObservationIgnored private var monitor: NWPathMonitor?
     @ObservationIgnored private var captchaCount = 0
     private(set) var verificationPage: SignInVerification?
@@ -60,6 +65,8 @@ final class AccountModel {
     /// Web runner.ts: every five minutes while open, two seconds after an edit.
     static let periodicInterval: Duration = .seconds(300)
     static let editDelay: Duration = .seconds(2)
+    /// A first load that stopped while online tries again this soon (web LOADING_RETRY_MS).
+    static let loadingRetryDelay: Duration = .seconds(15)
 
     // MARK: launch
 
@@ -116,6 +123,8 @@ final class AccountModel {
             let server = SyntheticAccountServer(options: options, file: directory.appending(path: "server.json"),
                                                 now: { TrainingModel.now })
             if arguments.contains("-syntheticServerOffline") { server.setOnline(false) }
+            if arguments.contains("-syntheticLoadFails") { server.refuseSpacePulls(.max) }
+            if arguments.contains("-syntheticLoadFailsOnce") { server.refuseSpacePulls(1) }
             if arguments.contains("-syntheticRevoke") { server.revokeSessions() }
             if arguments.contains("-syntheticDeletedElsewhere") { server.deleteAccount("a@example.invalid") }
             for (flag, fault) in [("-syntheticRefuseDeletion", SyntheticAccountServer.DeletionFault.refuse),
@@ -173,12 +182,27 @@ final class AccountModel {
         if reconnected { sync() }
     }
 
+    enum LoadingStop { case offline, server }
+
+    /// Why the first load isn't running, or nil while it is or is about to.
+    var loadingStopped: LoadingStop? {
+        guard snapshot.phase == .ready, snapshot.spaceLocked, !stepping else { return nil }
+        if !online { return .offline }
+        switch snapshot.activity {
+        case .offline: return .offline
+        case .failed: return .server
+        case .idle, .syncing: return nil
+        }
+    }
+
     // MARK: triggers
 
     /// Foreground and launch (web: start, focus, online).
     func activate(_ active: Bool) {
+        self.active = active
         periodic?.cancel()
         periodic = nil
+        loadingRetry?.cancel()
         guard active, service != nil, configured else { return }
         sync()
         periodic = Task { [weak self] in
@@ -191,7 +215,29 @@ final class AccountModel {
     }
 
     func sync() {
+        loadingRetry?.cancel()
         run { service, online in await service.sync(online: online) }
+    }
+
+    /// The person asked again from the closed screen.
+    func tryAgain() {
+        #if DEBUG
+        // -syntheticLoadFails lasts until someone taps Try again.
+        synthetic?.refuseSpacePulls(0)
+        #endif
+        sync()
+    }
+
+    /// The space can't be used until its first load finishes, so don't leave
+    /// a stopped one to the periodic sync. Reconnecting syncs by itself.
+    private func scheduleLoadingRetry() {
+        loadingRetry?.cancel()
+        guard active, online, snapshot.phase == .ready, snapshot.spaceLocked else { return }
+        loadingRetry = Task { [weak self] in
+            try? await Task.sleep(for: Self.loadingRetryDelay)
+            guard !Task.isCancelled else { return }
+            self?.sync()
+        }
     }
 
     /// Save the choices for restored goals and finish the first sync.
@@ -493,6 +539,7 @@ final class AccountModel {
             await previous?.value
             guard let self, let service = self.service else { return }
             if user { self.working = true }
+            self.stepping = true
             do {
                 let next = try await operation(service, self.online)
                 await self.apply(next)
@@ -502,6 +549,7 @@ final class AccountModel {
                 if let finished { finished(error) } else { self.report(error, signingOut: signingOut) }
             }
             if user { self.working = false }
+            self.stepping = false
         }
     }
 
@@ -522,6 +570,7 @@ final class AccountModel {
                                             message: "The server refused, so nothing was deleted. You can try again from Account.")
         }
         snapshot = next
+        scheduleLoadingRetry()
         await settleTraining(reload: synced)
     }
 

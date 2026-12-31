@@ -37,6 +37,13 @@ export async function startServer(): Promise<PGlite> {
 }
 
 /**
+ * Makes push_records work as it did before goals set by hand had a time (docs/adr/0012), the way
+ * a database does until someone runs the new schema.sql: with no times, there's nothing to merge.
+ */
+export const forgetGoalTimes = (pg: PGlite) =>
+  pg.exec(`create or replace function public.goal_time(p_plan jsonb) returns numeric language sql immutable set search_path = '' as 'select 0::numeric'`);
+
+/**
  * Runs `fn` in one transaction as `user` (the authenticated role with their JWT subject), or as
  * anon without one: the way PostgREST runs a request.
  */
