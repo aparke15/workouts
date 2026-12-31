@@ -26,7 +26,10 @@ extension XCUIElement {
     /// under a label, and its end is in the margin. A tap there does nothing.
     func focus(atEnd: Bool = false) {
         if #available(iOS 26, *) {
-            return atEnd ? coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap() : tap()
+            guard atEnd else { return tap() }
+            // A form's field takes taps up to 22 points around its text, partly beside its row.
+            let around: CGFloat = frame.height < 60 ? 2 : 24
+            return coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -around, dy: 0)).tap()
         }
         // The sheet with the field may still be sliding up.
         let deadline = Date.now.addingTimeInterval(2)
