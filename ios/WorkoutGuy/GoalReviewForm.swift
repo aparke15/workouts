@@ -149,7 +149,7 @@ struct GoalReviewForm: View {
                     Button(source.confirmation) {
                         if let decision { confirm(decision) }
                     }
-                    .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                    .buttonStyle(WorkoutButtonStyle(variant: .primary, readableWhenDisabled: true))
                     .disabled(decision == nil)
                     .accessibilityIdentifier("\(source.id).confirm")
                 }
@@ -254,6 +254,8 @@ struct GoalReviewForm: View {
                         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                             .accessibilityHidden(true)
                         Text(title).font(.headline)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                         Spacer()
                     }
                     .frame(minHeight: 44).contentShape(Rectangle())

@@ -37,11 +37,9 @@ struct AccountGoalReview: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button { dismiss() } label: {
-                        if conflict?.blocked != nil {
-                            Label("Close", systemImage: "xmark")
-                                .labelStyle(.iconOnly)
-                                .frame(minWidth: 44, minHeight: 44)
-                        } else { Text("Cancel") }
+                        Label(conflict?.blocked == nil ? "Cancel" : "Close", systemImage: "xmark")
+                            .labelStyle(.iconOnly)
+                            .frame(minWidth: 44, minHeight: 44)
                     }
                     .disabled(busy)
                     .accessibilityIdentifier("account.goals.close")

@@ -52,6 +52,8 @@ struct AccountSyncCard: View {
     @ViewBuilder private var ready: some View {
         let snapshot = account.snapshot
         SyncStatusRow()
+            .accessibilityAddTraits(.isStaticText)
+            .accessibilityIdentifier("account.syncStatus")
         if let context = snapshot.context {
             if let shown = context.shownSpace {
                 LabeledContent("Space", value: shown.title)
@@ -165,9 +167,9 @@ struct SyncStatusRow: View {
             }
         }
         .font(.subheadline.weight(.semibold))
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Sync: \(label)")
         .accessibilityValue(account.snapshot.pending > 0 ? "\(account.snapshot.pending) changes waiting" : "")
-        .accessibilityIdentifier("account.syncStatus")
     }
 }
