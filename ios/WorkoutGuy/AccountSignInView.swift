@@ -13,9 +13,16 @@ struct AccountSignInView: View {
     @State private var email = ""
     @State private var code = ""
     @State private var returningToEmail = false
+    @State private var challenge: Challenge?
     @FocusState private var focus: Field?
 
     private enum Field { case email, code }
+
+    private struct Challenge: Identifiable {
+        let id = UUID()
+        let page: SignInVerification
+        let attempt: UUID?
+    }
 
     private var sent: Bool { account.snapshot.attempt?.kind == .email }
     private var busy: Bool { account.working }
@@ -27,6 +34,11 @@ struct AccountSignInView: View {
                     Text("Sign in or create an account. There’s no password.")
                         .foregroundStyle(theme.dim)
                         .fixedSize(horizontal: false, vertical: true)
+                    if case .deleting = account.snapshot.phase {
+                        notice("Signing in deletes your account", systemImage: "trash",
+                               message: "You already confirmed it. Use the same account, and it’s deleted straight away.",
+                               id: "signIn.deleting")
+                    }
                     if account.snapshot.localTraining == .activeWorkout {
                         notice("A workout is in progress", systemImage: "figure.strengthtraining.traditional",
                                message: AccountModel.message(.activeWorkout), id: "signIn.activeWorkout")
@@ -56,9 +68,20 @@ struct AccountSignInView: View {
                 }
             }
             .disabled(busy)
+            .sheet(item: $challenge) { request in
+                VerificationSheet(page: request.page) { token in
+                    guard challenge?.id == request.id else { return }
+                    challenge = nil
+                    guard let token, request.attempt == account.snapshot.attempt?.id else { return }
+                    submit(token)
+                }
+                .workoutSheet()
+            }
             .task { account.reviewSignIn() }
             .onChange(of: account.snapshot.phase) {
-                if account.snapshot.phase != .signedOut { dismiss() }
+                challenge = nil
+                // Signing in to finish a deletion ends signed out.
+                if account.snapshot.phase != .signedOut || account.snapshot.accountDeleted { dismiss() }
             }
             .onChange(of: sent) {
                 // A successful sign-in clears the attempt as the sheet closes.
@@ -120,7 +143,7 @@ struct AccountSignInView: View {
                 .accessibilityIdentifier("signIn.email")
         }
         if !account.captchaAvailable {
-            Text("Verification isn’t available on iPhone in this build, so sign-in is off.")
+            Text("Email verification isn’t available on iPhone in this build.")
                 .font(.footnote).foregroundStyle(theme.dim)
                 .accessibilityIdentifier("signIn.captchaUnavailable")
         }
@@ -149,7 +172,7 @@ struct AccountSignInView: View {
             }
             Button("Sign in") {
                 focus = nil
-                account.verify(code)
+                verifyIfNeeded()
             }
             .buttonStyle(WorkoutButtonStyle(variant: .primary, size: .large))
             .disabled(code.count < 6 || !account.captchaAvailable)
@@ -167,6 +190,21 @@ struct AccountSignInView: View {
 
     private func send() {
         guard !sent, !email.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        account.sendCode(to: email)
+        verifyIfNeeded()
+    }
+
+    private func verifyIfNeeded() {
+        guard !busy, challenge == nil, account.captchaAvailable else { return }
+        if let page = account.verificationPage {
+            focus = nil
+            challenge = Challenge(page: page, attempt: account.snapshot.attempt?.id)
+        } else {
+            submit(nil)
+        }
+    }
+
+    private func submit(_ token: String?) {
+        if sent { account.verify(code, verification: token) }
+        else { account.sendCode(to: email, verification: token) }
     }
 }

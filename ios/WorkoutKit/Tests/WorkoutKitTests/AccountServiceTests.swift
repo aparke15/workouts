@@ -103,6 +103,38 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertFalse(remote.events.contains { $0.contains("000000") || $0.contains("access-") })
     }
 
+    /// The backup reminder: a sync counts across a relaunch and goes with the
+    /// account. A saved file and "Later" belong to the phone.
+    func testAccountSyncTimeSurvivesRelaunchAndGoesOnSignOut() async throws {
+        let dir = try folder(), remote = server()
+        let url = dir.appending(path: "w.sqlite")
+        let store = try WorkoutStore(url: url)
+        try await store.noteBackup(at: 5)
+        try await store.snoozeBackupReminder(until: 6)
+        let account = service(store, remote, folder: dir)
+        _ = await account.start(online: true)
+        let ready = try await signIn(account, "a@example.invalid")
+
+        clock.withLock { $0 = 9_000 }
+        let relaunched = service(try WorkoutStore(url: url), remote, folder: dir)
+        // Validated, but not synced yet since the launch.
+        let start = await relaunched.start(online: true)
+        XCTAssertEqual(start.lastSyncedAt, ready.lastSyncedAt)
+        let scope = try XCTUnwrap(start.trainingScope)
+        let kept = try await relaunched.perform(in: scope) { try $0.trainingSnapshot().backup }
+        XCTAssertEqual(kept?.syncedAt, ready.lastSyncedAt)
+        XCTAssertEqual(kept?.exportedAt, 5)
+        XCTAssertEqual(kept?.signedIn, true)
+
+        _ = try await relaunched.signOut(discardUnsent: false, online: true)
+        let out = try WorkoutStore(url: url)
+        let shown = try await out.shownSpace()
+        let left = try await out.command(in: shown) { try $0.trainingSnapshot().backup }
+        XCTAssertEqual(left, BackupFacts(exportedAt: 5, snoozedUntil: 6))
+        let row = try await out.withWriter { try $0.integer("SELECT count(*) FROM backup_times WHERE synced_owner IS NOT NULL") }
+        XCTAssertEqual(row, 0)
+    }
+
     // MARK: data saved before sign-in (#204)
 
     /// A current program with one logged set, as local training leaves it.
@@ -156,6 +188,57 @@ final class AccountServiceTests: XCTestCase {
         let back = try XCTUnwrap(again.trainingScope)
         let count = try await account.perform(in: back) { try $0.programLineup().schedule.entries.count }
         XCTAssertEqual(count, 2)
+    }
+
+    /// A phone that trained signed out, then updated the app. The copy from the
+    /// update stays until sign-out, when the account already has the training.
+    func testAccountUpgradedPhoneKeepsItsTrainingThroughSignInAndSignOut() async throws {
+        let dir = try folder(), remote = server()
+        let url = dir.appending(path: "w.sqlite")
+        let copy = url.appendingPathExtension("v11.recovery")
+        let read: StaticString = """
+            SELECT kind || '/' || id || '/' || payload FROM records
+            WHERE kind IN ('programs', 'days', 'setLogs') ORDER BY kind, id
+            """
+        let before = try {
+            let old = try Database(url: url)
+            for (index, migrate) in Database.migrations.prefix(11).enumerated() {
+                try migrate(old, .local)
+                try old.execute("INSERT INTO migrations VALUES (?)", [.integer(Int64(index + 1))])
+            }
+            for (kind, id, row) in [("programs", "mine", block("mine")), ("days", "mine-day", day("mine-day", "mine")),
+                                    ("setLogs", "mine-log", ["id": "mine-log", "programId": "mine", "setPlanId": "elsewhere",
+                                        "exerciseId": "mine-row", "week": 1, "done": true, "actualWeight": 20,
+                                        "date": 10, "updatedAt": 10])] {
+                try old.execute("""
+                    INSERT INTO records(owner, record_set, space, kind, id, payload, updated_at)
+                    VALUES ('anonymous', 'space', 'local', ?, ?, ?, 10)
+                    """, [.text(kind), .text(id), .text(String(decoding: row.jsonData(), as: UTF8.self))])
+            }
+            return try old.rows(read, []) { $0.text(0) }
+        }()
+        let store = try WorkoutStore(url: url)
+        let upgraded = try await store.withWriter { try $0.rows(read, []) { $0.text(0) } }
+        XCTAssertEqual(upgraded, before)
+
+        let account = service(store, remote, folder: dir)
+        let start = await account.start(online: true)
+        XCTAssertEqual(start.localTraining, .moves)
+        let sent = try await account.sendCode(to: "a@example.invalid", captcha: nil)
+        let attempt = try XCTUnwrap(sent.attempt)
+        await fails(.invalidCode) { _ = try await account.verify(attempt.id, code: "111111", captcha: nil) }
+        _ = await account.cancelSignIn()
+        let cancelled = try await store.withWriter { try $0.rows(read, []) { $0.text(0) } }
+        XCTAssertEqual(cancelled, before)
+        let ready = try await signIn(account, "a@example.invalid")
+        XCTAssertEqual(ready.pending, 0)
+        XCTAssertEqual(try Database(url: copy, readOnly: true).rows(read, []) { $0.text(0) }, before)
+
+        _ = try await account.signOut(discardUnsent: false, online: true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path))
+        let again = try await signIn(account, "a@example.invalid")
+        let logged = try await liveLog(account, XCTUnwrap(again.trainingScope))
+        XCTAssertTrue(logged)
     }
 
     /// A new account gets its own space. A client's programs never reach the trainer.
@@ -1292,6 +1375,10 @@ final class AccountServiceTests: XCTestCase {
             { _ = try $0.beginDraft(name: "Mine", from: .builtIn, reviewing: $0.programLineup(), $1) },
             { _ = try $0.recoverProgram(.delete(id, confirmed: true), reviewing: $0.programLineup(), $1) },
             { _ = try $0.addDay(program: id, name: "B", $1) },
+            { tx, stamp in
+                let exercise = try XCTUnwrap(tx.trainingProgram(id).progress.exercises.first)
+                _ = try tx.correct(.editExercise(program: id, exercise: exercise, input: exercise), stamp)
+            },
             { try $0.changeProgram(id, action: .changeType(.cardio), reviewing: $0.programLineup(), confirmed: true, $1) },
         ]
         for (index, action) in refused.enumerated() {
@@ -1337,7 +1424,7 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(opened.context?.canEditPrograms, false)
     }
 
-    /// A signed-in swap or discard works. It offers no Undo.
+    /// A signed-in swap or discard works and offers Undo (SignedInUndoTests).
     func testAccountSwapsForTodayAndDiscardsAWorkout() async throws {
         let remote = server(), id: RecordKey = "program-a", day: RecordKey = "program-a-day"
         let (account, scope) = try await openSpace("a@example.invalid", "space-a", remote)
@@ -1346,14 +1433,14 @@ final class AccountServiceTests: XCTestCase {
         try await account.perform(in: scope) { try $0.startWorkout(program: id, day: day, week: 1, start) }
         let swapped = try await account.perform(in: scope) { tx in
             let target = try XCTUnwrap(tx.trainingSnapshot().target)
-            return try tx.correct(.swapToday(target, exercise: "program-a-row", name: "Pulldown", startWeight: 30), swap) == nil
+            return try tx.correct(.swapToday(target, exercise: "program-a-row", name: "Pulldown", startWeight: 30), swap)?.kind == .swappedToday
         }
         XCTAssertTrue(swapped)
         let live = try await account.perform(in: scope) { try $0.liveRows(.exercises, program: id).map { $0["name"].text } }
         XCTAssertEqual(Set(live), ["Row", "Pulldown"])
         let discarded = try await account.perform(in: scope) { tx in
             let target = try XCTUnwrap(tx.trainingSnapshot().target)
-            return try tx.correct(.discardWorkout(target), discard) == nil
+            return try tx.correct(.discardWorkout(target), discard)?.kind == .workoutDiscarded
         }
         XCTAssertTrue(discarded)
         let after = try await account.perform(in: scope) { tx in
@@ -1408,7 +1495,9 @@ final class AccountServiceTests: XCTestCase {
         remote.dropConnection(afterSpacePulls: 1)
         let interrupted = try await account.request(.switchSpace("space-a"), from: placeholder, online: true)
         XCTAssertEqual(interrupted.phase, .ready)
-        XCTAssertEqual(interrupted.activity, .loading)
+        XCTAssertEqual(interrupted.activity, .offline, "say that the load stopped")
+        XCTAssertTrue(interrupted.spaceLocked)
+        XCTAssertNil(interrupted.ownerJournalScope)
         XCTAssertNil(interrupted.trainingScope, "arrivals stay hidden until the load settles")
         let hidden = try XCTUnwrap(interrupted.context?.scope)
         await fails(.loading) {
@@ -1453,5 +1542,8 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(parse("workoutguy-test://auth-callback#access_token=leak&refresh_token=x"), .failed)
         XCTAssertNil(parse("other://auth-callback?code=abcdefgh"))
         XCTAssertNil(parse("workoutguy-test://elsewhere?code=abcdefgh"))
+        XCTAssertNil(parse("workoutguy-test://auth-callback/extra?code=abcdefgh"))
+        XCTAssertNil(parse("workoutguy-test://auth-callback:123?code=abcdefgh"))
+        XCTAssertNil(parse("workoutguy-test://other@auth-callback?code=abcdefgh"))
     }
 }

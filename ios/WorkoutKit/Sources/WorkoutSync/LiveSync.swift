@@ -11,7 +11,7 @@ public enum LiveSync {
     public static let isEnabled = false
 }
 
-/// Read from the app's Info.plist. The repository ships no values.
+/// The app registers a return scheme. Service access needs separate settings.
 public struct LiveSyncConfiguration: Sendable, Equatable {
     public let url: URL
     public let anonKey: String
@@ -30,11 +30,18 @@ public struct LiveSyncConfiguration: Sendable, Equatable {
               let scheme = info["WorkoutSyncCallbackScheme"] as? String,
               scheme.range(of: #"^[a-z][a-z0-9+.-]*$"#, options: .regularExpression) != nil
         else { return nil }
+        let googleEnabled = info["WorkoutSyncGoogle"] as? Bool ?? false
+        if googleEnabled {
+            guard scheme != "http", scheme != "https",
+                  let types = info["CFBundleURLTypes"] as? [[String: Any]],
+                  types.contains(where: { ($0["CFBundleURLSchemes"] as? [String])?.contains(scheme) == true })
+            else { return nil }
+        }
         self.url = url
         anonKey = key
         callbackScheme = scheme
         captchaRequired = captcha.boolValue
-        google = info["WorkoutSyncGoogle"] as? Bool ?? false
+        google = googleEnabled
     }
 }
 
@@ -81,8 +88,9 @@ package struct URLSessionExchange: HTTPExchange {
 }
 
 /// GoTrue and PostgREST calls the web client already makes through
-/// supabase-js (src/sync/supabase.ts). No new endpoint, RPC or field.
-/// Departures have no exact-replay contract yet and stay unavailable.
+/// supabase-js (src/sync/supabase.ts), plus account_deleted.
+/// Leaving and deleting a space have no exact-replay contract yet and stay
+/// unavailable. Deleting the account needs none: a repeat does nothing.
 package struct SupabaseSessionTransport: SessionTransport {
     let base: URL
     let key: String
@@ -276,9 +284,42 @@ package struct SupabaseSessionTransport: SessionTransport {
             return .membership(try Self.memberships(reply))
         case .records(let set, let data):
             return .records(try await records(set, data, space: space, access: access))
-        case .depart:
-            throw SessionError.unavailable
+        case .depart(let decision):
+            guard decision.action == .deleteAccount else { throw SessionError.unavailable }
+            let refused = RecordValue.string("refused")
+            let reply = try await fetch(self.request("POST", url("rest/v1/rpc/delete_account"), body: [:], bearer: access),
+                                        .rest) { Self.rolledBack($0) ? refused : nil }
+            return .decision(decision, accepted: reply.value != refused)
         }
+    }
+
+    /// The GET that sync sends, with another space's id. Row-level security
+    /// already decides which spaces this account can read.
+    package func backupPage(_ page: BackupPage, for binding: SyncBinding, access: String) async throws -> Data {
+        guard case .account = binding.space.owner, !access.isEmpty else { throw SessionError.unauthorized }
+        let call: RecordValue = [
+            "table": page.space == nil ? "account_records" : "records", "after": .integer(page.after),
+            "limit": .integer(BackupPage.limit), "kinds": .array(page.kinds.map { .string($0.rawValue) }),
+        ]
+        let space = ShownSpace(owner: binding.space.owner, id: page.space ?? binding.space.id,
+                               generation: binding.space.generation)
+        return try await records(page.space == nil ? .account : .space, call.jsonData(), space: space, access: access)
+    }
+
+    /// PostgREST answers a failed call with a `code`, and its transaction was
+    /// rolled back, so nothing was deleted. Not a definite answer: a token it
+    /// won't accept (PGRST3), a database connection lost part way (class 08
+    /// and 57P), or a gateway's error, which has no code.
+    static func rolledBack(_ error: RecordValue) -> Bool {
+        guard let code = error["code"].text, !code.isEmpty else { return false }
+        return !["PGRST3", "08", "57P"].contains { code.hasPrefix($0) }
+    }
+
+    package func accountDeleted(_ account: String) async throws -> Bool {
+        let reply = try await exchange(request("POST", url("rest/v1/rpc/account_deleted"),
+                                               body: ["p_account": .string(account)]), .rest)
+        guard reply == true || reply == false else { throw SessionError.unavailable }
+        return reply == true
     }
 
     static func memberships(_ reply: RecordValue) throws -> [Membership] {

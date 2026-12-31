@@ -60,8 +60,9 @@ test('support is reachable signed out and signed in, and the two pages link to e
   await page.goto('/');
   await page.getByRole('link', { name: 'support', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Support', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'support@integratedsoftware.dev' })).toHaveAttribute('href', 'mailto:support@integratedsoftware.dev');
+  await expect(page.getByRole('link', { name: 'support@integratedsoftware.dev' }).first()).toHaveAttribute('href', 'mailto:support@integratedsoftware.dev');
   await expect(page.getByRole('heading', { name: 'Delete your account' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Suggesting exercises' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Export your data' })).toBeVisible();
   await page.getByRole('link', { name: 'privacy policy' }).first().click();
   await expect(page.getByRole('heading', { name: 'Privacy policy' })).toBeVisible();

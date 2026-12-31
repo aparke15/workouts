@@ -206,7 +206,8 @@ models owner writes and rejects divergent equal-time payloads outside
 the fixtures. It does not implement SQL hashing, authentication or a
 hosted service. Two paths present the review screen: an anonymous Files
 restore, below, and the first sync after signing in with a restored
-backup. Signed-in restore remains disabled.
+backup. Signed-in restore is built and tested, and stays off in
+[`SignedInRestore`](../WorkoutKit/Sources/WorkoutStore/PhoneBackup.swift).
 
 ### Signed-in goal review
 
@@ -274,9 +275,9 @@ large text and external file providers still need hands-on checks.
 is a package-only actor. The app reaches it only through the public
 `AccountService` seam described in [docs/auth-sync.md](auth-sync.md),
 which also covers the sign-in, onboarding and sync shell, the live gate
-and the synthetic Debug provider. Release builds have no provider:
-`LiveSync.isEnabled` is false and no callback URL, production service or
-account is configured. The injected
+and the synthetic Debug provider. Release builds register the public
+callback scheme but have no provider. `LiveSync.isEnabled` is false
+and no production service or account is configured. The injected
 [transport](../WorkoutKit/Sources/WorkoutSync/SessionTransport.swift) handles
 synthetic identity checks and supplies the S4 adapter for a pinned binding.
 Only the adapter sees the access credential. Neither files nor SQLite
@@ -359,6 +360,12 @@ back to memory. A separate debug-only macOS test directs Security at an
 isolated temporary file keychain, then deletes it. It checks replacement,
 isolation, login, restart, credential rotation and sign-out. Only this test
 uses the deprecated macOS file keychain creation and deletion APIs.
+
+The [app-hosted local Supabase test](isolated-supabase.md#recorded-results)
+passed on iOS 26.3.1 and 27.3 simulators. It used the ordinary iOS vault
+and a fresh namespace in each disposable simulator. The account service
+reopened the saved session, rotated the refresh token and removed it
+after a lost sign-out reply.
 Protected Keychain success on a signed physical device remains unverified.
 
 ```sh
@@ -383,10 +390,14 @@ actions with a forced SQLite rollback, reopen and retry. Further cases
 cover mismatched generations, late acceptance after refusal and retained
 pending and refused edits.
 
-The web SQL tests run against disposable PGlite. Real email delivery,
-CAPTCHA, Google redirect validation, provider token rotation, remote
-sign-out semantics, two-identity authorization and sharing revocation,
-and hosted web/iPhone convergence still require an isolated service.
+The web SQL tests run against disposable PGlite. The separate
+[local Supabase check](isolated-supabase.md) exercises Auth with
+captured mail, refresh rotation, remote sign-out, account recovery,
+two-identity authorization and sharing revocation. Email codes, CAPTCHA
+and Google sign-in worked in a manual check on 2026-12-30, with the old
+Google return address. The new address, expired and
+reused codes, revocation and convergence on a hosted service, and the
+protected Keychain on a signed device remain open.
 No live provider or cross-process coordination ships in this slice. The
 account UI runs only against the Debug synthetic provider until the
 evidence in [docs/auth-sync.md](auth-sync.md#the-live-gate) exists.

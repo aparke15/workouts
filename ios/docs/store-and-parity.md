@@ -156,6 +156,16 @@ previous copy intact. If migration fails, the fresh copy remains available
 and the ordered migration steps and ledger writes roll back together.
 A newer schema, an empty ledger or a gap in it also stops opening.
 
+These copies are internal rollback files. Starting with version 2 they
+can contain signed-in rows, including unsent changes. On sign-out or
+confirmed account removal the writer unlinks this store's version 2
+through current snapshots, their partials and SQLite sidecars before
+clearing the pending decision. The current version can have a copy from
+a failed upgrade to a newer build. Missing files are safe on retry.
+Other failures roll back the database cleanup and keep account access
+closed. The live anonymous rows, exported backups, other databases and
+the version 1 ledger copy are outside that cleanup.
+
 Version 2 seeds one shown space on creation or upgrade, defaulting to the
 anonymous local namespace. Reopening preserves that choice, and `shownSpace()`
 reads it back. Each switch updates that one row and bumps its generation, while
@@ -252,6 +262,11 @@ account record or active workout changes during upgrade. The migration
 test forces a table creation failure, inspects the version 11 recovery
 copy, retries and verifies the pending timer survives. Forgetting an
 account clears its private run along with the account cache.
+
+Version 13 adds the single row `backup_times`: when a backup file was last
+saved, until when the reminder is hidden, and the account's last sync. No
+record changes during upgrade. Forgetting an account clears only the sync.
+See [the reminder](phone-backups.md#using-files).
 
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.

@@ -6,16 +6,74 @@ These sections record the scope and checks for each implementation step.
 See [current coverage](../../docs/specs/iphone-personal-coverage.md) and
 [the migration plan](../../docs/specs/iphone-plan.md) for follow-up work.
 
+- [Signed-in files (#119)](#signed-in-files-119)
 - [B1 and B2 offline phone backups (#119)](#b1-and-b2-offline-phone-backups-119)
 - [B3 role-aware restore in WorkoutKit (#119)](#b3-role-aware-restore-in-workoutkit-119)
 - [B4 offline program files (#119)](#b4-offline-program-files-119)
 
+## Signed-in files (#119)
+
+These follow web (`src/sync/backup.ts`, `src/domain/backup.ts`,
+`src/ui/components/Backup.tsx`, `src/db/io.ts`).
+
+- **Backup.** `AccountService.backup` reads every space the account can see
+  and the account records, a page at a time with the GET that sync uses.
+  Unsent and refused changes on the phone go on top. The phone is read before
+  the first request and again after each server read, so an edit that syncs
+  meanwhile is in the file. In a trainer's space the file holds only the
+  client's own training.
+- **Removed from the space on screen.** When the server no longer lists it as
+  the backup starts, its section comes from the phone, as on web. The next
+  sync takes the space off the phone.
+- **No connection.** The app says so, names the one space the phone has, and
+  asks before saving that. The same happens when the server fails.
+- **Stopped halfway.** Switching spaces, signing out, losing a space or
+  tapping **Stop** makes no file. Nothing is written until the file is
+  complete and reads back.
+- **Program files, sheets and CSV** use the space on screen. Trainers and
+  people training alone can import. A client can export, and their trainer
+  adds programs.
+- **Restore** offers the file's spaces with web's rules: a trainer's own
+  programs only go into their own space, and a client's section only into the
+  same trainer's space, where only what a client may write is restored.
+- A workout in progress blocks backups and restore, as it does signed out.
+  Web allows a backup during a workout.
+
+`BackupExportButton` is the one way to start a backup from any screen. It
+shows progress, handles no connection and saves the file. `onSaved` runs
+after the file is saved.
+
+### Turn on signed-in restore
+
+Restoring while signed in can still replace a goal set by hand on another
+device until #109 and #111 are fixed. Change `SignedInRestore.on` in
+[PhoneBackup.swift](../WorkoutKit/Sources/WorkoutStore/PhoneBackup.swift) to
+`true` to turn it on. Nothing else checks it. `testSignedInRestoreIsOff` and
+the UI test `testBackupCoversTheAccountAndRestoreStaysOff` then need updating.
+Debug builds with a `WORKOUT_TEST_ID` turn it on with `-signedInRestore`.
+`-syntheticBackupOffline` drops the synthetic server when a backup starts.
+
+### Web to iPhone to web
+
+Web makes a signed-in backup of two spaces. The iPhone restores each space
+twice into an empty account and backs up again, web does the same, and the
+whole trip repeats into accounts that already hold the data. Each side
+deletes a set in between. Both check that no record is duplicated, that only
+the changed records differ and that deleted sets stay deleted.
+
+```sh
+export SIGNED_IN_REPLAY_DIR=$(mktemp -d)
+web() { pnpm exec vitest run --dir ios ios/scripts/signed-in-files.test.ts; }
+phone() { swift test --package-path ios/WorkoutKit --filter SignedInRoundTripTests; }
+web && phone && web && phone && web
+```
+
 ## B1 and B2 offline phone backups (#119)
 
-The app accepts a single anonymous personal phone section of
-`liftlog-backup` v1. The backup picker rejects server snapshots, other
-roles, program files and signed-in destinations. Signed-in restore and
-restore followed by sign-in stay disabled pending #109 and #111.
+This section covers the signed-out phone. The picker takes any
+`liftlog-backup` v1 file, from this app or web, made signed in or out. With
+more than one space in the file, choose which to restore. It rejects program
+files.
 
 ### Using Files
 
@@ -24,6 +82,17 @@ Finish or discard a running workout and wait for loading to finish. In
 is off. The file contains personal data. Choose **Export to Files** and
 save the dated JSON somewhere private under **On My iPhone** for offline
 use. Keep the original installation until you verify your copy.
+
+**The reminder.** The Workout tab shows **Back up your training** when nothing
+has left this phone for 30 days, by web's `backupNudge` rule. **Later** hides it
+for a week, and it never shows during a workout. A saved backup file counts, also
+one with only what's on the phone. Opening or cancelling the export, a program
+file and a CSV don't. A finished sync counts while its account is signed in. The
+30 days start at the oldest program, weigh-in or timer on the phone.
+
+The times are in the phone's database (`backup_times`), outside the synced records
+and the backup itself. As on web, the last saved file and **Later** belong to the
+phone and stay through a sign-out. The last sync goes with its account.
 
 Choose **Restore from Files**. Check the source, date, space, destination,
 limits and skipped records. If the file has valid account records, choose
@@ -351,6 +420,9 @@ Use **Restore from Files** in Backups for a full `liftlog-backup` file.
   are excluded. As with full backups, native import and export strip
   `dirty`, `pending` and `refused` from the top level of each record.
   Other unknown fields, including nested uses of these names, survive.
+- A trainer importing into a client's space leaves the file's workout notes
+  and their replies out, on both platforms, and is told so. The server
+  refuses a trainer's workout note there.
 - The SQLite writer reads only the selected program in the shown anonymous
   local space, including deleted children. It orders IDs by UTF-16. Import
   uses the same field validation and reference registry as the web client.

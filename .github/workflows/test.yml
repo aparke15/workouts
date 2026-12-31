@@ -3,6 +3,10 @@ name: test
 # The whole suite (typecheck, unit tests, e2e) on every pull request into main. Only the 3D demo sweep
 # goes by path: it is about 35 runner-minutes for 807 demos, and nothing outside its inputs can change
 # how they render. Other pull requests run its first group (ten demos). A manual run always sweeps all.
+#
+# All runs together use at most 15 jobs at once. An account on the free plan gets 20, and the other five
+# are for the Macs of ios-tests.yml. So every job waits in one of 15 queues, web-1 to web-15 (its
+# `concurrency` group), which run one job at a time. A new job here needs a queue too.
 on:
   pull_request:
     branches: [main]
@@ -19,8 +23,12 @@ permissions:
 jobs:
   unit:
     name: typecheck and unit tests
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    concurrency:
+      group: web-${{ fromJSON(needs.plan.outputs.queues).unit }}
+      queue: max
     steps:
       - uses: actions/checkout@v4
       # pnpm's version comes from package.json's packageManager field.
@@ -34,18 +42,25 @@ jobs:
       # Includes the sync tests, which run supabase/schema.sql in PGlite (docs/adr/0001).
       - run: pnpm test
 
-  # Picks how much of the 3D demo sweep runs. HEAD is the pull request's merge commit, so its first
-  # parent is the base. If this job fails, e2e-3d is skipped and the required e2e job fails.
+  # Picks how much of the 3D demo sweep runs, and the queue of each job. HEAD is the pull request's merge
+  # commit, so its first parent is the base. If this job fails, the others are skipped and the required
+  # e2e job fails. The tests wait for it, so it only checks out what it needs. It shares the last queue
+  # with the e2e job, which is as short.
   plan:
     name: plan
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    concurrency:
+      group: web-15
+      queue: max
     outputs:
-      sweep: ${{ steps.pick.outputs.sweep }}
+      demos: ${{ steps.pick.outputs.demos }}
+      queues: ${{ steps.pick.outputs.queues }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
+          sparse-checkout: .github
       - id: pick
         env:
           EVENT: ${{ github.event_name }}
@@ -59,22 +74,10 @@ jobs:
             |\.github/workflows/test\.yml$)
         run: |
           set -euo pipefail
-          # Twelve, with the four shards, the unit tests and the two tabs, is 18 jobs at once: an
-          # account on the free plan runs 20.
-          sweep='[
-            {"name":"3D 1/12","id":"3d-1","args":"--shard=1/12 --grep @3d --workers=1"},
-            {"name":"3D 2/12","id":"3d-2","args":"--shard=2/12 --grep @3d --workers=1"},
-            {"name":"3D 3/12","id":"3d-3","args":"--shard=3/12 --grep @3d --workers=1"},
-            {"name":"3D 4/12","id":"3d-4","args":"--shard=4/12 --grep @3d --workers=1"},
-            {"name":"3D 5/12","id":"3d-5","args":"--shard=5/12 --grep @3d --workers=1"},
-            {"name":"3D 6/12","id":"3d-6","args":"--shard=6/12 --grep @3d --workers=1"},
-            {"name":"3D 7/12","id":"3d-7","args":"--shard=7/12 --grep @3d --workers=1"},
-            {"name":"3D 8/12","id":"3d-8","args":"--shard=8/12 --grep @3d --workers=1"},
-            {"name":"3D 9/12","id":"3d-9","args":"--shard=9/12 --grep @3d --workers=1"},
-            {"name":"3D 10/12","id":"3d-10","args":"--shard=10/12 --grep @3d --workers=1"},
-            {"name":"3D 11/12","id":"3d-11","args":"--shard=11/12 --grep @3d --workers=1"},
-            {"name":"3D 12/12","id":"3d-12","args":"--shard=12/12 --grep @3d --workers=1"}]'
-          sample='[{"name":"3D sample","id":"3d-sample","args":"--grep \"group 1:.*@3d\" --workers=1"}]'
+          sample='{"name":"3D sample","id":"3d-sample","args":"--grep \"group 1:.*@3d\""}'
+          # The other groups, in ten parts of the same size.
+          sweep="$(jq -nc '[range(1; 11) | {name: "3D \(.)/10", id: "3d-\(.)",
+            args: "--shard=\(.)/10 --grep @3d --grep-invert \"group 1:\""}]')"
           # The folded pattern has a space at each line break.
           pattern="${SWEEP_INPUTS// /}"
           if [ "$EVENT" != pull_request ]; then
@@ -85,21 +88,32 @@ jobs:
               echo "Full 3D sweep, for:"; echo "$hits"
             else
               echo "3D sample only: no sweep input changed"
-              sweep="$sample"
+              sweep='[]'
             fi
           fi
-          # On one line, as an output has to be.
-          echo "sweep=$(jq -c . <<<"$sweep")" >> "$GITHUB_OUTPUT"
+          # The jobs take queues 1 to 14 in turn. Without the sweep a run has seven, so every other run
+          # starts at 8 and two of them fit side by side. With it there are three more jobs than queues,
+          # and the three short ones at the end share one with a shard.
+          queues="$(jq -nc --argjson sweep "$sweep" --argjson first $((GITHUB_RUN_NUMBER % 2 * 7)) '
+            ["shard-1", "shard-2", "shard-3", "shard-4", $sweep[].id, "unit", "3d-sample", "tabs"]
+            | to_entries | map({key: .value, value: ((.key + $first) % 14 + 1)}) | from_entries')"
+          {
+            echo "demos=$(jq -c --argjson sample "$sample" '[$sample, .[]]' <<<"$sweep")"
+            echo "queues=$queues"
+          } | tee -a "$GITHUB_OUTPUT"
 
   # The browser tests but the 3D demo sweep, split across four runners, each with its own builds and
-  # fake Supabase. They don't wait for the plan job: they run the same on every pull request, and they
-  # are what the run waits for when the sweep is only a sample. A shard is a quarter of the tests, not
-  # of the files (fullyParallel in playwright.config.ts). Each job uploads a blob report; the e2e job
-  # below merges them into one.
+  # fake Supabase. They are what the run waits for when the sweep is only a sample. A shard is a quarter
+  # of the tests, not of the files (fullyParallel in playwright.config.ts). Each job uploads a blob
+  # report; the e2e job below merges them into one.
   e2e-shard:
     name: e2e shard ${{ matrix.shard }}/4
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: web-${{ fromJSON(needs.plan.outputs.queues)[format('shard-{0}', matrix.shard)] }}
+      queue: max
     strategy:
       # Let every shard finish, so the merged report shows all failures.
       fail-fast: false
@@ -128,20 +142,26 @@ jobs:
           name: blob-report-${{ matrix.shard }}
           path: blob-report/
           retention-days: 1
+          # The report is already a ZIP. When it was compressed again, download-artifact couldn't unpack
+          # about one in 140, however often the e2e job was repeated (actions/download-artifact#510).
+          compression-level: 0
 
   # The 3D demo sweep (tagged @3d in e2e/howto.spec.ts) opens every built-in exercise and is most of
   # the suite's time. It's CPU-bound, so two at once on one runner each take ~1.6x as long: when the
-  # plan job asks for the full sweep, it gets twelve runners of its own, one test at a time. That is
-  # still what the run waits for: the slowest of them takes longer than the slowest shard above.
+  # plan job asks for the full sweep, it gets ten runners of its own, one test at a time. That is still
+  # what the run waits for: the slowest of them takes longer than the slowest shard above.
   e2e-3d:
     name: e2e ${{ matrix.name }}
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: web-${{ fromJSON(needs.plan.outputs.queues)[matrix.id] }}
+      queue: max
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.sweep) }}
+        include: ${{ fromJSON(needs.plan.outputs.demos) }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -151,20 +171,25 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --only-shell chromium
-      - run: pnpm e2e ${{ matrix.args }} --reporter=blob,dot
+      - run: pnpm e2e ${{ matrix.args }} --workers=1 --reporter=blob,dot
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: blob-report-${{ matrix.id }}
           path: blob-report/
           retention-days: 1
+          compression-level: 0  # As for the shards.
 
   # Two tabs sharing one IndexedDB: sync, switching and Undo stay in their own space. Its own job so
   # it runs alongside the shards instead of after them.
   e2e-tabs:
     name: e2e two tabs
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    concurrency:
+      group: web-${{ fromJSON(needs.plan.outputs.queues).tabs }}
+      queue: max
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -192,8 +217,18 @@ jobs:
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: web-15
+      queue: max
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Everything but the two big folders, which take most of the checkout's time.
+          sparse-checkout: |
+            /*
+            !/ios/
+            !/public/
+          sparse-checkout-cone-mode: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -204,7 +239,7 @@ jobs:
         with:
           pattern: blob-report-*
           path: all-blob-reports
-      # Blobs are named after their shard number ("shard 1/4" and "3D 1/12" both end in -1.zip), so
+      # Blobs are named after their shard number ("shard 1/4" and "3D 1/10" both end in -1.zip), so
       # prefix each with its artifact's name to be sure none overwrites another.
       - run: |
           for dir in all-blob-reports/*/; do

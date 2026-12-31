@@ -14,6 +14,8 @@ public struct ProgramEdit: Sendable {
         public var type: DayType
         public var removed: Bool
         public private(set) var exercises: [RecordValue]
+        /// Exercises changed in the form, so archiving one and restoring it keeps the change.
+        private var edited = [RecordKey: RecordValue]()
         public var isNew: Bool { original == nil }
         public var wasRemoved: Bool { original?["deletedAt"].number != nil }
 
@@ -30,13 +32,21 @@ public struct ProgramEdit: Sendable {
 
         public var archived: [RecordValue] {
             let shown = Set(exercises.map(\.id))
-            return rows.filter { !shown.contains($0.id) }
+            return rows.filter { !shown.contains($0.id) }.map { edited[$0.id] ?? $0 }
         }
 
         public mutating func moveExercise(_ id: RecordKey, to index: Int) {
             guard let old = exercises.firstIndex(where: { $0.id == id }), exercises.indices.contains(index) else { return }
             let row = exercises.remove(at: old)
             exercises.insert(row, at: index)
+        }
+
+        /// The exercise form's values, staged like every other change until Save.
+        public mutating func edit(_ id: RecordKey, _ input: RecordValue) {
+            guard let index = exercises.firstIndex(where: { $0.id == id }) else { return }
+            let row = ExerciseEdit.applying(input, to: exercises[index])
+            exercises[index] = row
+            edited[id] = rows.contains(row) ? nil : row
         }
 
         public mutating func archive(_ id: RecordKey) {

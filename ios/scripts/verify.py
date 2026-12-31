@@ -1,15 +1,19 @@
 """One isolated XCTest pass, full or focused. See ios/README.md."""
 import argparse
+from collections import Counter
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
 
+import slim
 from turn import take_turn
 
 # Exclude only reviewed pure cases that actually passed on this host.
@@ -48,34 +52,68 @@ PURE_METHODS.update({
 })
 
 
-def run(label, *cmd):
+# Seconds. On GitHub's small Macs the slowest of 28 first boots took 121, and the slowest other simctl command 72.
+BOOT_LIMIT, SIMCTL_LIMIT = 600, 300
+
+
+def run(label, *cmd, check=True, timeout=None):
     start = time.monotonic()
-    subprocess.run(cmd, check=True)
+    code = subprocess.run(cmd, check=check, timeout=timeout).returncode
     print(f"{label} wall {time.monotonic() - start:.2f}s")
+    return code
 
 
-def output(*cmd):
-    return subprocess.check_output(cmd, text=True).strip()
+def output(*cmd, timeout=None):
+    return subprocess.check_output(cmd, text=True, timeout=timeout).strip()
 
 
-def check(label, expected, passed):
-    actual = set(passed)
-    if not actual or actual != expected or len(actual) != len(passed):
-        sys.exit(f"{label} missing {sorted(expected - actual)}, unexpected {sorted(actual - expected)}, "
-                 f"duplicates {len(passed) - len(actual)}")
-    print(f"{label} passed {len(actual)} distinct tests")
+def simctl(*command):
+    """What simctl answers. When its service is stuck, it never does."""
+    try:
+        return output("xcrun", "simctl", *command, timeout=SIMCTL_LIMIT)
+    except subprocess.TimeoutExpired:
+        sys.exit(f"simctl {command[0]} didn't answer in {SIMCTL_LIMIT // 60} minutes. Restart CoreSimulatorService")
+
+
+def problems(expected, cases):
+    """Why these results aren't one pass of every expected test. Empty if they are."""
+    ran = [case["id"] for case in cases]
+    found = {"failed": sorted(case["id"] for case in cases if case["result"] != "Passed"),
+             "did not run": sorted(set(expected) - set(ran)) if ran else ["any test"],
+             "unexpected": sorted(set(ran) - set(expected)),
+             "ran twice": sorted(name for name, times in Counter(ran).items() if times > 1)}
+    return {kind: tests for kind, tests in found.items() if tests}
+
+
+def check(label, expected, cases, code=0):
+    for case in cases:
+        if case["result"] != "Passed":
+            print("\n    ".join([f"{case['result'].upper()} {case['id']}", *case["messages"]]))
+    found = problems(expected, cases)
+    if found:
+        sys.exit("\n".join([f"{label} tests:", *(f"{len(tests)} {kind}: {', '.join(tests)}"
+                                                for kind, tests in found.items())]))
+    if code:
+        sys.exit(f"{label} tests all passed, but the command exited with {code}")
+    print(f"{label} passed {len(cases)} distinct tests")
 
 
 def template():
-    devices = json.loads(output("xcrun", "simctl", "list", "devices", "available", "-j"))["devices"]
-    override = os.getenv("SIMULATOR_UDID")
-    matches = [(runtime, d) for runtime, rows in devices.items() for d in rows
-               if (d["udid"] == override if override else d["name"] == "iPhone 17"
-                   and re.fullmatch(r"com\.apple\.CoreSimulator\.SimRuntime\.iOS-26-3(?:-\d+)?", runtime))]
+    devices = json.loads(simctl("list", "devices", "available", "-j"))["devices"]
+    override, major = os.getenv("SIMULATOR_UDID"), os.getenv("SIMULATOR_IOS")
+    rows = [(runtime, d) for runtime, found in devices.items() for d in found]
+    if override:
+        matches = [(runtime, d) for runtime, d in rows if d["udid"] == override]
+    else:
+        wanted = rf"{re.escape(major)}-\d+(?:-\d+)?" if major else r"26-3(?:-\d+)?"
+        matches = [(runtime, d) for runtime, d in rows if d["name"] == "iPhone 17"
+                   and re.fullmatch(r"com\.apple\.CoreSimulator\.SimRuntime\.iOS-" + wanted, runtime)]
+        if major:  # The newest iOS of that version.
+            matches = sorted(matches, key=lambda m: [int(n) for n in re.findall(r"\d+", m[0])])[-1:]
     if len(matches) != 1:
         sys.exit("Set SIMULATOR_UDID to one available iOS device from xcrun simctl list devices available")
     runtime, device = matches[0]
-    print("Simulator UDID:", device["udid"])
+    print("Simulator UDID:", device["udid"], "on", runtime.rsplit(".", 1)[-1])
     return device["udid"], device["deviceTypeIdentifier"], runtime
 
 
@@ -94,13 +132,17 @@ def host_selection(discovered, filters):
     return {name.replace(".", "/", 1) for name in (selected if filters else discovered)}
 
 
-def host_tests(swift, filters, path, repeat):
-    run("Swift test", *swift, "--parallel", "--num-workers", "4", "--xunit-output", path,
-        *(["--skip-build"] if repeat else []), *(arg for f in filters for arg in ("--filter", f)))
-    passed = [t.get("classname").replace(".", "/") + "/" + t.get("name")
-              for t in ET.parse(path).iter("testcase") if not len(t)]
+def host_tests(swift, filters, path, repeat, report):
+    code = run("Swift test", *swift, "--parallel", "--num-workers", "4", "--xunit-output", path,
+               *(["--skip-build"] if repeat else []), *(arg for f in filters for arg in ("--filter", f)), check=False)
+    if not path.exists():
+        sys.exit("The Swift tests didn't build or start")
+    cases = [{"id": t.get("classname").replace(".", "/") + "/" + t.get("name"),
+              "result": "Failed" if len(t) else "Passed", "seconds": float(t.get("time") or 0), "messages": []}
+             for t in ET.parse(path).iter("testcase")]
     expected = host_selection(output(*swift, "list", "--skip-build").splitlines(), filters)
-    check("Swift", expected, passed)
+    report["swift"] = {"expected": sorted(expected), "cases": cases}
+    check("Swift", expected, cases, code)
     return expected
 
 
@@ -132,71 +174,185 @@ def selection(discovered, host, only):
     return discovered - skip
 
 
-def passed_cases(node):
-    if node["nodeType"] == "Test Case" and node["result"] == "Passed":
-        yield "/".join(node["nodeIdentifierURL"].split("/")[-3:])
+def test_cases(node):
+    """Every test in an xcresult, with its result, seconds and failure messages."""
+    if node["nodeType"] == "Test Case":
+        yield {"id": "/".join(node["nodeIdentifierURL"].split("/")[-3:]), "result": node.get("result", "unknown"),
+               "seconds": node.get("durationInSeconds") or 0,
+               "messages": [message(n) for n in descendants(node) if n["nodeType"] == "Failure Message"]}
+        return
     for child in node.get("children", []):
-        yield from passed_cases(child)
+        yield from test_cases(child)
 
 
-def verify(build, results, filters, only, passes=1):
+def message(failure):
+    """What failed, after its file and line. Xcode 26 puts them into the text and Xcode 27 next to it."""
+    place = failure.get("sourceLocation")
+    where = f"{Path(place['filePath']).name}:{place['lineNumber']}: " if place else ""
+    return failure["name"] if failure["name"].startswith(where) else where + failure["name"]
+
+
+def descendants(node):
+    for child in node.get("children", []):
+        yield child
+        yield from descendants(child)
+
+
+def is_ui(test):
+    return test.startswith("WorkoutGuyUITests/")
+
+
+def count_ui(tests):
+    return sum(map(is_ui, tests))
+
+
+def incomplete(host, discovered):
+    ui = count_ui(discovered)
+    return ui < 68 or len(host) < 390 or len(discovered) - ui < 386
+
+
+def split(tests, part, parts):
+    """The tests for one of several machines. The first one also has all the unit tests."""
+    ui = sorted(filter(is_ui, tests))
+    return set(ui[part - 1::parts]) | {t for t in tests if part == 1 and not is_ui(t)}
+
+
+def build_tests(destination, folder, *settings):
+    run("Cold Xcode build", "xcodebuild", "build-for-testing", "-project", "ios/WorkoutGuy.xcodeproj",
+        "-scheme", "WorkoutGuy", "-destination", destination, "-derivedDataPath", folder,
+        "CODE_SIGNING_ALLOWED=NO", *settings)
+    return folder / "Build/Products"
+
+
+def boot(udid):
+    """Whether a new simulator finished starting. Now and then one hangs while it migrates its data."""
+    try:
+        run("Boot", "xcrun", "simctl", "bootstatus", udid, "-b", timeout=BOOT_LIMIT)
+        return True
+    except subprocess.TimeoutExpired:
+        print(f"Simulator {udid} didn't finish starting in {BOOT_LIMIT // 60} minutes")
+        return False
+
+
+def delete(udid):
+    """A simulator that can't be deleted doesn't change how the run went."""
+    try:
+        output("xcrun", "simctl", "delete", udid, timeout=SIMCTL_LIMIT)
+    except subprocess.SubprocessError as error:
+        print(f"Simulator {udid} is still there: {error}")
+
+
+@contextmanager
+def simulator(name, device_type, runtime):
+    """A new simulator for one use. If it hangs in its first boot, a second one gets a try."""
+    small_mac = os.getenv("SIMULATOR_SLIM") == "1"
+    for _ in range(2):
+        udid = simctl("create", name, device_type, runtime)
+        try:
+            print("Disposable simulator:", udid)
+            if small_mac:
+                slim.turn_off(udid)
+            if boot(udid):
+                if small_mac:
+                    slim.turn_off_logs(udid)
+                    slim.report(udid)
+                yield udid
+                return
+        finally:
+            delete(udid)
+    sys.exit("Two new simulators didn't finish starting. Restart CoreSimulatorService")
+
+
+def verify(build, results, filters, only, passes=1, products=None, part=None, report=None):
+    report = {} if report is None else report
     focused = bool(filters or only)
     swift = ["swift", "test", "--package-path", "ios/WorkoutKit", "--scratch-path", build / "swift"]
     device = template() if not filters or only else None
+    if device:
+        report["runtime"] = device[2].rsplit(".", 1)[-1]
     for index in range(1, passes + 1):
         started = time.monotonic()
         print(f"Pass {index} of {passes}")
         host = set()
-        if filters or not only:
-            host = host_tests(swift, filters, results / f"swift-{index}.xml", index == 2)
+        if not part and (filters or not only):
+            host = host_tests(swift, filters, results / f"swift-{index}.xml", index == 2, report)
         if not device:
             return
         if index == 1:
-            run("Cold Xcode build", "xcodebuild", "build-for-testing", "-project", "ios/WorkoutGuy.xcodeproj",
-                "-scheme", "WorkoutGuy", "-destination", f"id={device[0]}",
-                "-derivedDataPath", build / "xcode", "CODE_SIGNING_ALLOWED=NO")
-            spec, = (build / "xcode/Build/Products").glob("*.xctestrun")
+            products = products or build_tests(f"id={device[0]}", build / "xcode")
+            spec, = products.glob("*.xctestrun")
             bundle = Path(os.getenv("RESULT_BUNDLE") or results / "WorkoutGuy.xcresult").absolute()
         else:
             bundle = bundle.with_name(bundle.stem + "-2.xcresult")
 
-        udid = output("xcrun", "simctl", "create", f"{results.name}-{index}", *device[1:])
-        try:
-            print("Disposable simulator:", udid, "Result bundle:", bundle)
-            run("Boot", "xcrun", "simctl", "bootstatus", udid, "-b")
+        with simulator(f"{results.name}-{index}", *device[1:]) as udid:
+            print("Result bundle:", bundle)
+            workers = os.getenv("SIMULATOR_WORKERS", "3")
             test = ["xcodebuild", "test-without-building", "-xctestrun", spec, "-destination", f"id={udid}",
-                    "-parallel-testing-enabled", "YES", "-parallel-testing-worker-count", "3",
+                    *(["-parallel-testing-enabled", "NO"] if workers == "1" else
+                      ["-parallel-testing-enabled", "YES", "-parallel-testing-worker-count", workers]),
                     "CODE_SIGNING_ALLOWED=NO"]
             if index == 1:
                 discovered = discover(test, results / "simulator.json")
-                expected = selection(discovered, host, only)
-                ui = sum(t.startswith("WorkoutGuyUITests/") for t in expected)
-                print(f"Simulator {len(expected)-ui} units, {ui} UI")
-                if not focused and (ui < 68 or len(host) < 390 or len(discovered) - ui < 386):
+                # With --part another job runs the Swift tests, and ci.py checks that these passed there.
+                expected = selection(discovered, PURE_METHODS if part else host, only)
+                mine = split(expected, *part) if part else expected
+                report.update(discovered=sorted(discovered), expected=sorted(expected), assigned=sorted(mine))
+                ui = count_ui(mine)
+                print(f"Simulator {len(mine) - ui} units, {ui} UI")
+                if not focused and not part and incomplete(host, discovered):
                     sys.exit("Incomplete test discovery")
-                selection_flags = only or ["-skip-testing:" + t for t in sorted(discovered - expected)]
-            run("Simulator tests", *test, *selection_flags,
-                "-resultBundlePath", bundle)
+                selection_flags = only or (["-only-testing:" + t for t in sorted(mine)] if part else
+                                           ["-skip-testing:" + t for t in sorted(discovered - expected)])
+            code = run("Simulator tests", *test, *selection_flags, "-resultBundlePath", bundle, check=False)
             tree = json.loads(output("xcrun", "xcresulttool", "get", "test-results", "tests", "--path", bundle))
-            check("Simulator", expected, [t for root in tree["testNodes"] for t in passed_cases(root)])
-        finally:
-            subprocess.run(["xcrun", "simctl", "delete", udid], check=True)
+            report["cases"] = [case for root in tree["testNodes"] for case in test_cases(root)]
+            check("Simulator", mine, report["cases"], code)
         print(f"Pass {index} wall {time.monotonic() - started:.2f}s")
 
 
-if __name__ == "__main__":
+def part_number(text):
+    match = re.fullmatch(r"(\d+)/(\d+)", text)
+    if not match or not 1 <= int(match[1]) <= int(match[2]):
+        raise argparse.ArgumentTypeError("expected K/N, such as 2/5")
+    return int(match[1]), int(match[2])
+
+
+def parse(argv):
     parser = argparse.ArgumentParser(description=__doc__, epilog="Xcode selector: -only-testing:Target[/Class[/test]]")
     parser.add_argument("--filter", action="append", default=[], help="SwiftPM test regex")
     parser.add_argument("--passes", type=int, choices=(1, 2), default=1,
                         help="2 repeats the tests on a fresh simulator, to look for flaky ones")
-    args, only = parser.parse_known_args()
+    parser.add_argument("--report", type=Path, metavar="FILE", help="write what ran, and how it went, as JSON")
+    split_run = parser.add_argument_group("one run on several machines (see ci.py)")
+    split_run.add_argument("--build", type=Path, metavar="DIR", help="only build the app and its tests")
+    split_run.add_argument("--products", type=Path, metavar="DIR", help="test this build instead of making one")
+    split_run.add_argument("--part", type=part_number, metavar="K/N",
+                           help="run part K of N of the simulator tests, without the Swift tests")
+    args, only = parser.parse_known_args(argv)
     if any(not flag.startswith("-only-testing:") or flag == "-only-testing:" for flag in only):
         parser.error("Expected --filter REGEX or -only-testing:Target[/Class[/test]]")
+    if args.part and (args.filter or only or args.passes > 1):
+        parser.error("--part splits a full single pass")
+    return args, only
+
+
+if __name__ == "__main__":
+    # VERIFY_ARGS is what somebody typed on GitHub. It never passes through a shell.
+    args, only = parse(sys.argv[1:] + shlex.split(os.getenv("VERIFY_ARGS", "")))
     take_turn()
     start = time.monotonic()
     results = Path(tempfile.mkdtemp(prefix="WorkoutGuy-"))
     print("Verification results:", results)
     print(output("xcode-select", "-p"), output("xcodebuild", "-version"), output("swift", "--version"), sep="\n")
-    with tempfile.TemporaryDirectory(dir=results) as scratch:
-        verify(Path(scratch), results, args.filter, only, args.passes)
+    if args.build:
+        build_tests("generic/platform=iOS Simulator", args.build, "ARCHS=arm64")
+    else:
+        report = {"part": args.part}
+        try:
+            with tempfile.TemporaryDirectory(dir=results) as scratch:
+                verify(Path(scratch), results, args.filter, only, args.passes, args.products, args.part, report)
+        finally:
+            if args.report:
+                args.report.write_text(json.dumps(report, indent=1))
     print(f"Verification wall {time.monotonic() - start:.2f}s")

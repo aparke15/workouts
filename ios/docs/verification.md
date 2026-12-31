@@ -1,6 +1,86 @@
-# Build and verify on Gaius
+# Build and verify on GitHub or Gaius
 
 [Back to the iPhone guide](../README.md)
+
+## Verify on GitHub
+
+[ios-tests.yml](../../.github/workflows/ios-tests.yml) runs this suite on
+GitHub's Macs, on iOS 26 and iOS 27. Pushing a `release/ios-*` branch
+starts it. For any other branch, push it and start the run by hand. The
+branch needs the workflow file, so merge `main` into an older one first.
+
+```sh
+# Everything, on both iOS versions
+gh workflow run ios-tests.yml --ref my-branch
+# Everything, on one of them
+gh workflow run ios-tests.yml --ref my-branch -f ios=27
+# A few tests, with the selectors of verify.sh
+gh workflow run ios-tests.yml --ref my-branch -f ios=27 -f tests="--filter 'testReplayV2|testKillBeforeCommit'"
+gh workflow run ios-tests.yml --ref my-branch -f ios=26 -f tests="-only-testing:WorkoutGuyUITests/GymTrainingTests"
+# Find the run and follow it
+gh run list --workflow ios-tests.yml --branch my-branch
+gh run watch RUN_ID --exit-status
+```
+
+The run's page lists every failed test, with its message if it ran on a
+simulator. The log of the `swift` job has the messages of Swift tests. Each
+simulator job with a failure also uploads its result bundle, with
+screenshots, for two weeks: `gh run download RUN_ID -p 'xcresult-*'`.
+
+When GitHub drops a job, or a test fails that your change can't affect,
+repeat only those jobs within three days: `gh run rerun RUN_ID --failed`.
+The report then joins the new results with the ones that passed before.
+A repeat runs the workflow of the same commit. For a newer workflow, merge
+`main` into the branch and start a new run.
+
+The account gets five Macs at once, shared by all runs of all branches. The
+parts of full runs take turns on three of them, so two are always left for
+shorter jobs. Those take the next free Mac.
+
+Sometimes it is a job's turn, but GitHub has no machine for it. On December
+31, 2026 such jobs started 4 to 10 minutes late, and two were dropped after
+about 15 minutes. A dropped job is shown as cancelled, has no log, and
+`report` lists it as a job that stopped early. Jobs that only waited for
+their turn weren't dropped, even after 47 minutes.
+
+Run a few tests while working, everything on one iOS version before a
+merge, and leave both versions to the release branch.
+
+A focused run builds and tests on one Mac for each iOS version. If a Swift
+test fails there, the simulator tests don't start. A full run has these jobs:
+
+| Job | What it does |
+| --- | --- |
+| `plan` | Checks the inputs and [the scripts](../scripts/test_ci.py), then picks the jobs ([ci.py](../scripts/ci.py)) |
+| `swift` | All Swift tests on the Mac itself |
+| `build` | One build for each iOS version, which every part of that version tests |
+| `iOS 27, part 1/3` … | A third of the UI tests on a fresh simulator. The first part also has the unit tests |
+| `report` | Joins the results, lists the failures and is red unless everything passed |
+
+`report` replaces the checks at the end of `verify.sh`. It fails if a test
+that any part discovered failed, never ran or ran twice, if a job stopped
+before it had results, or if there are fewer tests than the minimum counts
+below. A test may be left out of the simulator only if it ran in `swift`.
+
+| | GitHub image | Xcode | iPhone 17 on |
+| --- | --- | --- | --- |
+| iOS 27 | `xcode-27` | 27.3 | the newest iOS 27 there, now 27.2 |
+| iOS 26 | `macos-26` | 26.6 | the newest iOS 26 there, now 26.5 |
+
+GitHub's Xcode 27 machines have no iOS 26, and an iOS 26 downloaded onto
+them [shuts down partway through a run](https://github.com/actions/runner-images/issues/15374).
+So the app also has to build with Xcode 26. When GitHub drops an Xcode from an
+image, the jobs stop at the first `xcodebuild`. Change its path in `ci.py`.
+
+These machines have 3 cores and 7 GB of memory, so the workflow uses some
+settings of `verify.sh` that Gaius doesn't need:
+
+| Setting | Effect |
+| --- | --- |
+| `SIMULATOR_SLIM=1` | Starts the simulator without the iOS services the app doesn't use, such as widgets, Siri and iCloud. A normal one overloads the machine for ten minutes or longer. [slim.py](../scripts/slim.py) has the list. Shorten it when the app starts to use one of them. It also turns off iOS's noisiest logs, which makes UI tests about a quarter faster |
+| `SIMULATOR_WORKERS=1` | One simulator at a time, not up to three |
+| `SIMULATOR_IOS=27` | The newest iPhone 17 of that iOS version, not the one Gaius has |
+| `--build`, `--products`, `--part`, `--report` | Build once, test one part of the suite on each machine, and write what ran for `report` |
 
 ## Verify from the repository root
 
@@ -39,6 +119,13 @@ Runs that were killed lose their place. It then checks for 15 GB of free
 disk. `VERIFY_NO_QUEUE=1` skips both. Other `xcodebuild` commands, including
 the visual tests, don't queue.
 
+Now and then a new simulator hangs in its first boot. After 10 minutes the
+script deletes it and tries once more with a new one. If that one hangs too,
+or `simctl` stops answering, the run fails and leaves the queue. Then restart
+the simulator service with
+`killall -9 com.apple.CoreSimulator.CoreSimulatorService`. That stops every
+simulator on the Mac, so check first that nobody else is using one.
+
 Focused review runs once. Supply either selector or combine them to run
 both platforms. Repeat selectors to include more tests. Each Swift filter must match
 a discovered Module.Class/method name. Use regex syntax supported by
@@ -67,8 +154,8 @@ unchanged. Run native verification if either input changes.
 
 ### Comparing the two simulator runtimes
 
-The [GitHub workflow](../../.github/workflows/test.yml) runs on Linux.
-It exercises the web app and shared fixtures. Record the native result
+The [workflow for pull requests](../../.github/workflows/test.yml) runs on
+Linux. It exercises the web app and shared fixtures. Record the native result
 against the proposed merge tree separately. For the iOS 26 and 27
 regression check in [#216](https://github.com/aparke15/workouts/issues/216),
 use the same checkout and Xcode for both runs.

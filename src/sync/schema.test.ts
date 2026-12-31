@@ -1,11 +1,13 @@
 import 'fake-indexeddb/auto';
+import { readFileSync } from 'node:fs';
 import type { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
+import goalMerge from '../../fixtures/goal-merge.json' with { type: 'json' };
 import { ACCOUNT_KINDS, CLIENT_WRITABLE, RECORD_KINDS, TRAINER_UNWRITABLE } from '../domain/kinds';
 import { db } from '../db/db';
 import { startWorkoutTemplate } from '../db/oneOff';
 import { WORKOUT_TEMPLATES } from '../db/workoutTemplates';
-import { START_TIMEOUT_MS, schemaSql, startServer } from './testServer';
+import { START_TIMEOUT_MS, forgetGoalTimes, schemaSql, startServer } from './testServer';
 
 /*
  * Runs supabase/schema.sql against a real Postgres (PGlite) with a minimal stand-in for
@@ -346,6 +348,89 @@ describe('supabase schema', () => {
   });
 });
 
+/** What the delete screen and the privacy policy promise (web's Sync.tsx, the iPhone's AccountDeletionView.swift). */
+describe('deleting an account', () => {
+  const COACH = '00000000-0000-0000-0000-0000000000d1';
+  const ANA = '00000000-0000-0000-0000-0000000000d2';
+  const FINDER = '00000000-0000-0000-0000-0000000000d3';
+  const deleted = (id: string | null) =>
+    pg.transaction(async (tx) => {
+      await tx.exec('set local role anon');
+      return (await tx.query<{ gone: boolean }>('select public.account_deleted($1) as gone', [id])).rows[0]!.gone;
+    });
+  let hers = '';
+  let code = '';
+
+  beforeAll(async () => {
+    await pg.exec(`insert into auth.users values ('${COACH}', 'dcoach@example.test'), ('${ANA}', 'ana@example.test'), ('${FINDER}', null)`);
+    await as(COACH, () => pg.query(`select public.set_account_type('trainer')`));
+    const made = await as(COACH, () => pg.query<{ id: string; invite_code: string }>(`select * from public.create_space('ana')`));
+    hers = made.rows[0]!.id;
+    code = made.rows[0]!.invite_code;
+    await join(ANA, code);
+  });
+
+  it("erases what a client wrote over a trainer's records, keeps the program, and retires the invite code", async () => {
+    await as(COACH, () =>
+      push(hers, [
+        rec('programs', 'plan', 1, 100, { name: 'coach plan', weeks: 4 }),
+        rec('exercises', 'row', 1, 100, { programId: 'plan', name: 'row' }),
+        rec('setPlans', 'goal', 1, 100, { programId: 'plan', exerciseId: 'row', targetWeight: 40 }),
+        // The trainer logged these first, in person. The client then corrected one.
+        rec('setLogs', 'corrected', 1, 100, { programId: 'plan', actualWeight: 40 }),
+        rec('setLogs', 'coachs', 1, 100, { programId: 'plan', actualWeight: 50 }),
+      ]),
+    );
+    await as(ANA, () =>
+      push(hers, [
+        rec('setLogs', 'corrected', 2, 200, { programId: 'plan', actualWeight: 45 }),
+        rec('setLogs', 'own', 2, 200, { programId: 'plan', actualWeight: 47 }),
+        rec('exerciseNotes', 'note', 2, 200, { programId: 'plan', text: 'knee hurts' }),
+        rec('setPlans', 'goal', 2, 200, { programId: 'plan', exerciseId: 'row', targetWeight: 45 }),
+      ]),
+    );
+    // From before the server recorded who created a record.
+    await pg.query(`update public.records set created_by = null where space_id = $1 and id = 'own'`, [hers]);
+    expect(await deleted(ANA)).toBe(false);
+    await as(ANA, () => pg.query('select public.delete_account()'));
+
+    const rows = Object.fromEntries((await as(COACH, () => pull(hers, 0))).map((r) => [r.id, r.data as Record<string, unknown>]));
+    for (const id of ['corrected', 'own', 'note']) {
+      expect(rows[id]!.deletedAt).toBeGreaterThan(0);
+      expect(rows[id]).not.toHaveProperty('actualWeight');
+      expect(rows[id]).not.toHaveProperty('text');
+    }
+    expect(rows.coachs).toMatchObject({ actualWeight: 50 });
+    expect(rows.plan).toMatchObject({ name: 'coach plan' });
+    expect(rows.goal).toMatchObject({ targetWeight: 45 });
+    // No row still names the account.
+    expect((await pg.query('select id from public.records where created_by = $1 or pushed_by = $1', [ANA])).rows).toEqual([]);
+    expect((await pg.query('select 1 from public.space_members where user_id = $1', [ANA])).rows).toEqual([]);
+    expect((await join(FINDER, code)).rows).toEqual([]);
+  });
+
+  it('can be asked again after a lost reply, and nothing sent afterwards lands', async () => {
+    // The access token outlives the login for up to an hour.
+    await as(ANA, () => pg.query('select public.delete_account()'));
+    await expect(as(ANA, () => push(hers, [rec('setLogs', 'late', 3, 300, { programId: 'plan' })]))).rejects.toThrow(/not a member/);
+    await expect(as(ANA, () => pg.query(`select * from public.create_space('mine', true)`))).rejects.toThrow(/foreign key/);
+    expect((await as(COACH, () => pull(hers, 0))).some((r) => r.id === 'late')).toBe(false);
+  });
+
+  it('tells a phone without a sign-in only whether an account is gone', async () => {
+    expect(await deleted(ANA)).toBe(true);
+    expect(await deleted(COACH)).toBe(false);
+    expect(await deleted(null)).toBe(false);
+    expect((await as(COACH, () => pg.query<{ gone: boolean }>('select public.account_deleted($1) as gone', [COACH]))).rows[0]!.gone).toBe(false);
+  });
+
+  it("deletes a trainer's client spaces with everything in them", async () => {
+    await as(COACH, () => pg.query('select public.delete_account()'));
+    expect((await pg.query('select 1 from public.spaces where id = $1', [hers])).rows).toEqual([]);
+    expect((await pg.query('select 1 from public.records where space_id = $1', [hers])).rows).toEqual([]);
+  });
+});
+
 describe('shared exercise library', () => {
   const A = '00000000-0000-0000-0000-0000000000a1';
   const B = '00000000-0000-0000-0000-0000000000b2';
@@ -640,6 +725,132 @@ describe('personal records', () => {
   it('goes with the account', async () => {
     await as(CLIENT, () => pg.query('select public.delete_account()'));
     expect((await pg.query('select * from public.account_records where user_id = $1', [CLIENT])).rows).toEqual([]);
+  });
+});
+
+/*
+ * A set plan holds two things that change on their own: the goals the app works out, and the goal
+ * someone set by hand (override, with the time it was set or cleared in overrideAt). See docs/adr/0012.
+ */
+describe('goals set by hand', () => {
+  const COACH = '00000000-0000-0000-0000-0000000000d1';
+  const LIFTER = '00000000-0000-0000-0000-0000000000d2';
+  type Plan = { id: string; updatedAt: number } & Record<string, unknown>;
+  let spaceId = '';
+  let n = 0;
+  /** A set plan of its own for each test. */
+  const slot = () => ({ ...goalMerge.plan, id: `squat:w4:s${++n}`, setNumber: n });
+  const pushPlans = (user: string, ...plans: Plan[]) =>
+    as(user, () => pushAll(spaceId, plans.map((p) => ({ kind: 'setPlans', id: p.id, data: p, updated_at: p.updatedAt }))));
+  const stored = async (id: string) =>
+    (await pg.query<{ data: Plan; updated_at: string; rev: string }>(`select data, updated_at, rev from public.records where space_id = $1 and kind = 'setPlans' and id = $2`, [spaceId, id])).rows[0]!;
+  const goal = (weight: number, at?: number) => ({ override: { weight, reps: 5, propagate: false }, ...(at === undefined ? {} : { overrideAt: at }) });
+
+  beforeAll(async () => {
+    await pg.exec(`insert into auth.users values ('${COACH}', 'goals@example.test'), ('${LIFTER}', 'lifter@example.test')`);
+    await as(COACH, () => pg.query(`select public.set_account_type('trainer')`));
+    const s = await as(COACH, () => pg.query<{ id: string; invite_code: string }>(`select * from public.create_space('goals')`));
+    spaceId = s.rows[0]!.id;
+    await join(LIFTER, s.rows[0]!.invite_code);
+  });
+
+  describe.each(goalMerge.cases.map((c) => [c.name, c] as const))('%s', (_name, { versions, merged }) => {
+    it.each([
+      ['in that order', [0, 1]],
+      ['the other way round', [1, 0]],
+    ] as const)('%s', async (_, order) => {
+      const plan = slot();
+      const want = { ...plan, ...merged } as Plan;
+      let back: Returned[] = [];
+      const sent = order.map((i) => ({ ...plan, ...versions[i] }) as Plan);
+      for (const p of sent) back = await pushPlans(COACH, p);
+      const row = await stored(plan.id);
+      expect(row.data).toEqual(want);
+      expect(Number(row.updated_at)).toBe(want.updatedAt);
+      // The phone that pushed last is told what was stored, unless that's what it sent.
+      if (JSON.stringify(sent[1]) === JSON.stringify({ ...plan, ...merged })) expect(back).toEqual([]);
+      else expect(back).toEqual([expect.objectContaining({ id: plan.id, data: want, refused: null })]);
+
+      // Sent again, as after a lost reply: nothing changes, so nothing goes out to other phones.
+      for (const p of sent) await pushPlans(COACH, p);
+      expect(await stored(plan.id)).toEqual(row);
+    });
+  });
+
+  it('merges a phone that logged offline with a goal its trainer set meanwhile, whoever syncs first', async () => {
+    const plan = slot();
+    await pushPlans(COACH, { ...plan, goalWeight: 45, updatedAt: 1000 });
+    await pushPlans(COACH, { ...plan, goalWeight: 45, ...goal(80, 2000), updatedAt: 2000 });
+    const [back] = await pushPlans(LIFTER, { ...plan, goalWeight: 50, updatedAt: 3000 });
+    expect(back!.data).toMatchObject({ goalWeight: 50, ...goal(80, 2000), updatedAt: 3001 });
+    // What the phone takes from that is the stored row, so it has nothing left to send.
+    expect(await pushPlans(LIFTER, back!.data as Plan)).toEqual([]);
+    // The lifter may set goals too, and the later choice wins whoever made it.
+    expect(await pushPlans(LIFTER, { ...(back!.data as Plan), ...goal(85, 4000), updatedAt: 4000 })).toEqual([]);
+    expect((await stored(plan.id)).data).toMatchObject({ goalWeight: 50, ...goal(85, 4000) });
+  });
+
+  it("a goal changed in an app from before goal times can't be undone by a phone that hasn't seen it", async () => {
+    const plan = slot();
+    await pushPlans(COACH, { ...plan, goalWeight: 45, ...goal(80, 2000), updatedAt: 2000 });
+    // The old app sets 90 and keeps the 2000 it downloaded. The other phone still has 80, and works its goals out again.
+    await pushPlans(LIFTER, { ...plan, goalWeight: 45, ...goal(90, 2000), updatedAt: 3000 });
+    const [back] = await pushPlans(COACH, { ...plan, goalWeight: 50, ...goal(80, 2000), updatedAt: 5000 });
+    expect(back!.data).toMatchObject({ goalWeight: 50, ...goal(90, 3000) });
+  });
+
+  it('gives a goal dated ahead the server time, and still takes one set after it', async () => {
+    const plan = slot();
+    const before = nowMs();
+    const ahead = before + 7_200_000;
+    const [back] = await pushPlans(COACH, { ...plan, ...goal(80, ahead), updatedAt: before });
+    const at = back!.data as unknown as { overrideAt: number };
+    expect(at.overrideAt).toBeGreaterThanOrEqual(before);
+    expect(at.overrideAt).toBeLessThanOrEqual(nowMs());
+    const later = nowMs() + 1000;
+    expect(await pushPlans(COACH, { ...plan, ...goal(85, later), updatedAt: later })).toEqual([]);
+    expect((await stored(plan.id)).data).toMatchObject(goal(85, later));
+  });
+
+  it('counts a goal as later than the one it replaced, even with both clocks ahead', async () => {
+    const plan = slot();
+    const halfHourAhead = nowMs() + 1_800_000;
+    await pushPlans(COACH, { ...plan, ...goal(80, halfHourAhead), updatedAt: halfHourAhead });
+    // This phone is two hours ahead. It has the 80, and its user picks 85 instead.
+    const twoHoursAhead = nowMs() + 7_200_000;
+    const [back] = await pushPlans(LIFTER, { ...plan, ...goal(85, twoHoursAhead), updatedAt: twoHoursAhead });
+    expect(back!.data).toMatchObject(goal(85, halfHourAhead + 1));
+    // The first phone still has 80 and hasn't seen the 85.
+    const [first] = await pushPlans(COACH, { ...plan, goalWeight: 50, ...goal(80, halfHourAhead), updatedAt: halfHourAhead + 5000 });
+    expect(first!.data).toMatchObject({ goalWeight: 50, ...goal(85, halfHourAhead + 1) });
+  });
+
+  it("treats a time that isn't a number as none", async () => {
+    const plan = slot();
+    await pushPlans(COACH, { ...plan, ...goal(80, 2000), updatedAt: 2000 });
+    const [back] = await pushPlans(COACH, { ...plan, goalWeight: 50, ...goal(60), overrideAt: 'soon', updatedAt: 5000 });
+    expect(back).toMatchObject({ refused: null, data: { goalWeight: 50, ...goal(80, 2000) } });
+  });
+
+  it('has a check for the SQL editor that says whether the database does this, and stores nothing', async () => {
+    const check = readFileSync(new URL('../../supabase/checks/goal-times.sql', import.meta.url), 'utf8');
+    const counts = async () => (await pg.query('select (select count(*) from public.spaces) as spaces, (select count(*) from public.space_members) as members, (select count(*) from public.records) as records')).rows;
+    const before = await counts();
+    await pg.exec(check);
+    await forgetGoalTimes(pg);
+    try {
+      await expect(pg.exec(check)).rejects.toThrow(/does not keep goals set by hand yet/);
+    } finally {
+      await pg.exec(schemaSql());
+    }
+    await pg.exec(check);
+    expect(await counts()).toEqual(before);
+  });
+
+  it('leaves every other kind of record to its own time', async () => {
+    const at = (updatedAt: number, overrideAt: number) => ({ kind: 'setLogs', id: 'log', data: { id: 'log', updatedAt, overrideAt, createdAt: 1 }, updated_at: updatedAt });
+    await as(COACH, () => pushAll(spaceId, [at(2000, 9000)]));
+    expect(await as(COACH, () => pushAll(spaceId, [at(3000, 1)]))).toEqual([]);
   });
 });
 

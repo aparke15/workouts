@@ -19,8 +19,9 @@ ios/scripts/verify.sh --filter 'testReplayV2|testKillBeforeCommit'
 ios/scripts/verify.sh
 ```
 
-See [verification on Gaius](docs/verification.md) for runtime selection,
-fresh simulators, two-pass checks, result bundles and test isolation.
+See [verification](docs/verification.md) for running the tests on GitHub or
+Gaius, runtime selection, fresh simulators, two-pass checks, result bundles
+and test isolation.
 Use [synthetic fixtures](../fixtures/parity/README.md) for every rehearsal.
 
 ## Find a feature
@@ -33,6 +34,7 @@ Use [synthetic fixtures](../fixtures/parity/README.md) for every rehearsal.
 | Library | [Guides](docs/guides.md), [demo player](docs/demo-player.md) |
 | Release | [Privacy, support and version](docs/privacy-and-release.md), [device setup](docs/device-setup.md) |
 | Account | [Files and settings](docs/files-settings.md), [phone backups and program files](docs/phone-backups.md), [themes](docs/themes.md), [trainer and client](docs/trainer-client.md) |
+| App Store | [Screenshots](AppStore/README.md), [listing and review](../docs/app-store/README.md) |
 | Design | [Theme coverage](docs/ui-polish.md), [visual comparisons](docs/offline-training.md) |
 
 ## Architecture
@@ -45,8 +47,9 @@ Use [synthetic fixtures](../fixtures/parity/README.md) for every rehearsal.
 [SQLite and domain parity](docs/store-and-parity.md) explains local writes.
 Read [replication and first load](docs/replication.md) and
 [account recovery and goal review](docs/account-recovery.md) for the sync
-protocol. [Authentication](docs/auth-sync.md#the-live-gate) lists the checks
-needed to enable a live provider.
+protocol. [The isolated Supabase test](docs/isolated-supabase.md) exercises
+both clients against a disposable local database. [Authentication](docs/auth-sync.md#the-live-gate)
+lists the checks needed to enable a live provider.
 
 ## Before wider testing
 

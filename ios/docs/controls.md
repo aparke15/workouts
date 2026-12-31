@@ -34,6 +34,24 @@ Timed sets share the header and Log/Skip actions and keep their TimedInput.
   workout.swap, workout.log and workout.skip. IntervalEntry still has its
   own buttons. Preserve its label queries until that screen is migrated.
 
+## Keeping Log set on screen
+
+`PinnedLog` in `SetLog.swift` holds **Log set** below the list, for sets
+and interval sets. The rule:
+
+- Accessibility text sizes always pin it. The row may not exist yet at
+  these sizes, because the list builds rows as they come into view.
+- Other sizes compare the bottom of the row with the bottom of the screen
+  while the list is at the top. If it doesn't fit, **Log set** is pinned
+  until the workout closes, so it doesn't move between sets.
+- With the keyboard open in landscape there's no room for both the bar and
+  the field, so the bar hides until **Done**.
+
+Typed values live in `SetDraft` and `IntervalResultDraft`, owned by
+WorkoutView. The pinned button can then save them when the fields have
+scrolled away. A draft lasts as long as its set is the next one.
+`LogReachTests` checks the button's frame at the largest text size.
+
 ## Verification on Gaius
 
 Run from a committed checkout. Use the pinned Xcode 26.3 (17C529), Swift

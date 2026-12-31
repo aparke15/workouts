@@ -122,7 +122,7 @@ private struct ProgramEditForm: View {
         .disabled(model.saving)
         .navigationDestination(item: $dayID) { id in
             if let index = edit.days.firstIndex(where: { $0.id == id }) {
-                ProgramDayEditor(day: $edit.days[index], mobility: edit.type == .mobility)
+                ProgramDayEditor(program: edit.id, day: $edit.days[index], mobility: edit.type == .mobility)
             }
         }
         .toolbar {

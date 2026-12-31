@@ -713,6 +713,89 @@ extension WorkoutStoreTests {
         XCTAssertEqual(remote.events.filter { $0 == .signOut }.count, 2)
     }
 
+    func testSessionAbandonRetriesInterruptedUpgradeCopyCleanupOffline() async throws {
+        let url = try temporaryStoreURL()
+        let files = FileManager.default
+        // A real v11 upgrade with an unsent account record and an active workout.
+        do {
+            let db = try Database(url: url)
+            for (index, migrate) in Database.migrations.prefix(11).enumerated() {
+                try migrate(db, home)
+                try db.execute("INSERT INTO migrations VALUES (?)", [.integer(Int64(index + 1))])
+            }
+            try db.execute("""
+                INSERT INTO records(owner, record_set, kind, id, payload, updated_at, pending)
+                VALUES ('account:sam', 'account', 'accountSettings', 'settings', ?, 1, 1)
+                """, [.text(settings)])
+            try db.execute("INSERT INTO active_session VALUES ('account:sam', 'personal', X'01')")
+        }
+        let store = try WorkoutStore(url: url)
+        let copy = url.appendingPathExtension("v11.recovery")
+        do {
+            let db = try Database(url: copy, readOnly: true)
+            XCTAssertEqual(try db.integer("SELECT count(pending) FROM records"), 1)
+            XCTAssertEqual(try db.integer("SELECT count(*) FROM active_session"), 1)
+        }
+        let partial = copy.appendingPathExtension("partial")
+        try files.copyItem(at: copy, to: partial)
+        let obstacle = URL(fileURLWithPath: partial.path + "-wal")
+        try files.createDirectory(at: obstacle, withIntermediateDirectories: false)
+        let marker = obstacle.appending(path: "keep")
+        try Data([1]).write(to: marker)
+        let remote = SyntheticAuth()
+        let first = try await remote.open(store)
+        do { try await first.abandon(online: false); XCTFail("incomplete cleanup") }
+        catch is POSIXError {}
+        XCTAssertEqual(try Data(contentsOf: marker), Data([1]), "never remove a directory recursively")
+        XCTAssertFalse(files.fileExists(atPath: copy.path))
+        XCTAssertFalse(files.fileExists(atPath: partial.path))
+        try await store.withWriter { db in
+            XCTAssertEqual(try db.integer("SELECT count(*) FROM account_session WHERE phase = 'clearing'"), 1)
+            XCTAssertEqual(try db.integer("SELECT count(pending) FROM records"), 1)
+            XCTAssertEqual(try db.integer("SELECT count(*) FROM active_session"), 1)
+        }
+        try files.removeItem(at: marker)
+        try files.removeItem(at: obstacle)
+        try Data([2]).write(to: obstacle)
+        let retry = try await remote.open(WorkoutStore(url: url))
+        await fails(SessionError.pendingSignOut) { try await retry.login() }
+        try await retry.resume(online: false)
+        try await assertRemoved(store, remote)
+        XCTAssertFalse(files.fileExists(atPath: obstacle.path))
+        try await store.withWriter {
+            XCTAssertEqual(try $0.integer("SELECT count(*) FROM active_session"), 0)
+        }
+        XCTAssertTrue(remote.events.isEmpty)
+    }
+
+    func testSessionSignOutDiscardsOnlyThisStoresUpgradeFiles() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let remote = SyntheticAuth()
+        let session = try await remote.open(store)
+        try await session.login()
+        try await store.withWriter { db in
+            try db.execute("INSERT INTO active_session VALUES ('anonymous', 'local', X'01')")
+        }
+        let files = FileManager.default
+        let neighbor = url.deletingLastPathComponent().appending(path: "other.sqlite.v2.recovery")
+        let keep = [neighbor, url.appendingPathExtension("v1.recovery"), url.appendingPathExtension("v2.recovery.json")]
+        for file in keep { try Data([1]).write(to: file) }
+        let link = url.appendingPathExtension("v2.recovery")
+        try files.createSymbolicLink(at: link, withDestinationURL: neighbor)
+        let current = url.appendingPathExtension("v\(Database.migrations.count).recovery")
+        let artifacts = [current, current.appendingPathExtension("partial")].flatMap { file in
+            ["", "-journal", "-wal", "-shm"].map { URL(fileURLWithPath: file.path + $0) }
+        }
+        for file in artifacts { try Data([2]).write(to: file) }
+        try await session.signOut()
+        for file in keep { XCTAssertEqual(try Data(contentsOf: file), Data([1])) }
+        for file in artifacts + [link] { XCTAssertFalse(files.fileExists(atPath: file.path)) }
+        try await store.withWriter {
+            XCTAssertEqual(try $0.integer("SELECT count(*) FROM active_session WHERE owner = 'anonymous'"), 1)
+        }
+    }
+
     func testSessionAbandonInterruptedCleanupFinishesOfflineAfterRelaunch() async throws {
         let url = try temporaryStoreURL()
         let store = try WorkoutStore(url: url)
@@ -1096,14 +1179,24 @@ extension WorkoutStoreTests {
                 XCTAssertEqual(try db.integer("SELECT count(refused) FROM records"), 1)
             }
             let next = try await remote.open(WorkoutStore(url: url))
-            do { try await next.login(); XCTFail("scope change must require reopen") }
-            catch LifecycleError.denied { XCTAssertEqual(action, "removed") }
-            catch SessionError.scopeChanged { XCTAssertNotEqual(action, "removed") }
+            // The answer to a deletion was recorded before the wipe failed.
+            // It finishes offline and never asks the server again.
+            let answered = action == "deleteAccount"
+            if answered {
+                await fails(SessionError.pendingSignOut) { try await next.login() }
+                try await next.resume(online: false)
+            } else {
+                do { try await next.login(); XCTFail("scope change must require reopen") }
+                catch LifecycleError.denied { XCTAssertEqual(action, "removed") }
+                catch SessionError.scopeChanged { XCTAssertNotEqual(action, "removed") }
+            }
             await fails(SessionError.locked) { try await next.writeSetting() }
-            XCTAssertEqual(remote.state.withLock { $0.departures }, departure.map { [$0, $0] } ?? [])
+            XCTAssertEqual(remote.state.withLock { $0.departures }, departure.map { answered ? [$0] : [$0, $0] } ?? [])
             XCTAssertFalse(remote.events.contains(.membership) || remote.events.contains(.records))
             let changed = try await store.shownSpace()
             let forgotten = action == "forget" || action == "deleteAccount"
+            XCTAssertEqual(FileManager.default.fileExists(atPath: url.appendingPathExtension("v10.recovery").path),
+                           !forgotten, "Only account removal discards the upgrade snapshot")
             XCTAssertEqual(changed.owner, forgotten ? .anonymous : home.owner)
             XCTAssertEqual(changed.id, "local")
             XCTAssertEqual(changed.generation, 8)

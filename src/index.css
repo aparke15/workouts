@@ -5,6 +5,12 @@
 @source not '../ios';
 @source not '../docs/adr';
 
+/* A screen under 28 lines or so tall: text enlarged in the browser, or a phone on its side. Bars that
+ * stay put would leave no room to bring a button into the clear. `em` here is the browser's own text size. */
+@custom-variant short (@media (max-height: 28em));
+/* A screen under 18em wide: a phone with text enlarged in the browser. A row that fits at the normal size wraps. */
+@custom-variant narrow (@media (max-width: 18em));
+
 /*
  * Colors are tokens; a theme is a set of values for them (see src/ui/theme.ts). The values here
  * are the default theme, midnight. Components use only these (bg-base, text-on-ink, ...), never

@@ -251,9 +251,10 @@ extension PhoneBackupTests {
         await expect(RoleRestoreError.wrongAccount) {
             try await store.installRestoreSession(accountID: "alex", membership: .awaitingFirstSpace, in: .local)
         }
-        await expect(PhoneBackupError.unsupportedSource) {
-            _ = try await store.previewPhoneRestore(bytes, in: .local, includeAccount: true, now: stamp.at)
-        }
+        // Signed out, web takes any section of a server backup, and so does this.
+        let offered = try await store.previewPhoneRestore(bytes, in: .local, includeAccount: true, now: stamp.at)
+        XCTAssertEqual(offered.sections.count, 2)
+        XCTAssertTrue(offered.sections.allSatisfy { $0.refusal == nil })
         let otherAccount = try await store.switchShownSpace(owner: .account("eve"), id: coach.id)
         try await store.command(in: otherAccount) { tx in
             try tx.write(.accountSettings, ["id": "settings", "unit": "lb", "updatedAt": 1])
@@ -267,9 +268,6 @@ extension PhoneBackupTests {
         try await store.installRestoreSession(accountID: "alex", membership: client, in: space)
         let old = try await store.previewRoleRestore(bytes, in: space, selection: choice, now: stamp.at)
         XCTAssertEqual(old.changes, 4)
-        await expect(PhoneBackupError.unsupportedDestination) {
-            _ = try await store.exportPhoneBackup(in: space, at: stamp.at)
-        }
         let phone = try BackupRules.phoneSnapshot([:], at: stamp.at).jsonData()
         await expect(PhoneBackupError.unsupportedDestination) {
             _ = try await store.previewPhoneRestore(phone, in: space, includeAccount: false, now: stamp.at)

@@ -1,4 +1,5 @@
 import Foundation
+import WorkoutDomain
 import WorkoutStore
 
 /// Everything a build needs to reach an identity provider and the record
@@ -50,7 +51,11 @@ public actor AccountService {
     private var phase: AccountSnapshot.Phase = .unavailable
     private var context: AccountContext?
     private var activity: AccountSnapshot.Activity = .idle
-    private var pending = 0, refused = 0
+    // Network failures and retries cannot release a first-load lock. Only
+    // the store for this grant knows when training may open.
+    private var spaceLocked = false
+    private var pending = 0, refused = 0, refusedInSpace = 0
+    private var refusals: [RefusedChange] = []
     private var lastSyncedAt: Int64?
     private var goalReview: GoalConflict?
     /// Why the last goal choices were not saved.
@@ -58,6 +63,7 @@ public actor AccountService {
     private var attempt: SignInAttempt?
     private var localTraining = LocalTraining.empty
     private var syncing = false
+    private var accountDeleted = false
     /// Coaching's view of the open grant. Replaced whenever a grant ends.
     private var life = CoachingLife()
     /// A chosen account type never changes, so it is asked for once.
@@ -76,10 +82,11 @@ public actor AccountService {
         revision &+= 1
         return AccountSnapshot(
             revision: revision, phase: phase, context: context, activity: activity,
-            pending: pending, refused: refused, lastSyncedAt: lastSyncedAt,
+            spaceLocked: spaceLocked, pending: pending, refused: refused, refusedInSpace: refusedInSpace, refusals: refusals,
+            lastSyncedAt: lastSyncedAt,
             goalReview: goalReview, attempt: attempt,
             localTraining: phase == .signedOut ? localTraining : .empty, captchaRequired: environment.captchaRequired,
-            googleAvailable: environment.google != nil)
+            googleAvailable: environment.google != nil, accountDeleted: phase == .signedOut && accountDeleted)
     }
 
     public func snapshot() -> AccountSnapshot { publish() }
@@ -99,8 +106,11 @@ public actor AccountService {
         life.end()
         life = CoachingLife()
         context = nil
+        spaceLocked = false
         pending = 0
         refused = 0
+        refusedInSpace = 0
+        refusals = []
         lastSyncedAt = nil
         goalReview = nil
         activity = .idle
@@ -116,15 +126,32 @@ public actor AccountService {
         return next
     }
 
-    private func signedOut() async {
+    private func signedOut(deleted: Bool = false) async {
         invalidate()
         phase = .signedOut
+        accountDeleted = deleted
         attempt = nil
         await readLocalTraining()
     }
 
     private func readLocalTraining() async {
         localTraining = (try? await store.localTraining()) ?? .empty
+    }
+
+    /// Close the account and say why. A confirmed deletion stays one until
+    /// the server answers. A refused session may mean another device
+    /// deleted the account.
+    private func close(_ error: Error, _ session: SessionCoordinator?) async {
+        let deleting = await session?.deletionPending() ?? false
+        lock(error)
+        if deleting {
+            // Once the server has answered, only this iPhone's cleanup is left.
+            let answered = (try? await session?.status()) == .pendingSignOut
+            let ended = phase == .locked(.signInAgain) || phase == .locked(.storage)
+            phase = .deleting(ended && !answered ? .signIn : .waiting)
+        } else if phase == .locked(.signInAgain), await session?.accountGone() == true, phase == .locked(.signInAgain) {
+            phase = .locked(.deleted)
+        }
     }
 
     private func lock(_ error: Error) {
@@ -170,19 +197,21 @@ public actor AccountService {
         attempt = nil
         invalidate()
         await previous?.settle()
+        var deleting = false
         for _ in 0..<3 {
             do {
                 let next = try await claim()
+                if await next.deletionPending() { deleting = true }
                 switch try await next.status() {
                 case .signedOut:
-                    await signedOut()
+                    await signedOut(deleted: deleting)
                     return publish()
                 case .pendingSignOut: phase = .signingOut
-                case .locked, .ready: phase = .locked(.checking)
+                case .locked, .ready: phase = deleting ? .deleting(.waiting) : .locked(.checking)
                 }
                 try await next.resume(online: online)
                 if try await next.status() == .signedOut {
-                    await signedOut()
+                    await signedOut(deleted: deleting)
                     return publish()
                 }
                 try await establish(next)
@@ -193,7 +222,7 @@ public actor AccountService {
                     coordinator = nil
                     continue
                 }
-                lock(error)
+                await close(error, coordinator)
                 return publish()
             }
         }
@@ -209,9 +238,18 @@ public actor AccountService {
         phase = .ready
         context = AccountContext(scope: ScopeToken(epoch: epoch, account: account, shown: backlog.shown),
                                  role: role.map(AccountRole.init), spaces: [], accountType: nil, accountTypeKnown: false)
+        apply(backlog)
+    }
+
+    private func apply(_ backlog: SyncBacklog) {
         pending = backlog.pending
         refused = backlog.refused
-        activity = backlog.availability == .locked ? .loading : .idle
+        refusedInSpace = backlog.refusedInSpace
+        refusals = backlog.refusals
+        // A sync of this grant is newer than what was read at launch.
+        if lastSyncedAt == nil { lastSyncedAt = backlog.lastSyncedAt }
+        spaceLocked = backlog.availability == .locked
+        if backlog.availability == .ready { goalReview = nil }
     }
 
     // MARK: sign-in
@@ -228,7 +266,7 @@ public actor AccountService {
         case .signedOut:
             await readLocalTraining()
             do { try await store.checkFirstSignIn() } catch { throw AccountError.from(error) }
-        case .locked: break
+        case .locked, .deleting: break
         case .ready: throw AccountError.busy
         case .signingOut: throw AccountError.pendingSignOut
         case .unavailable: throw AccountError.notConfigured
@@ -257,6 +295,7 @@ public actor AccountService {
         }
         do { try await session.verify(id, code: code, captcha: captcha) }
         catch {
+            if let settled = await settledDeletion() { return settled }
             let mapped = signInFailure(error)
             let retryable = [AccountError.invalidCode, .captchaRequired, .offline, .refused]
             if attempt?.id == id, !retryable.contains(where: { $0 == mapped as? AccountError }) { attempt = nil }
@@ -293,9 +332,25 @@ public actor AccountService {
         catch is CancellationError {
             if callback == nil || parsed == .cancelled { throw AccountError.cancelled }
             throw AccountError.unavailable
-        } catch { throw signInFailure(error) }
+        } catch {
+            if let settled = await settledDeletion() { return settled }
+            throw signInFailure(error)
+        }
         do { try await establish(session) } catch { lock(error) }
         return publish()
+    }
+
+    /// Signing in again as the owner of a deletion still waiting for its
+    /// answer sends it first. Show where that ended: signed out, or the
+    /// account open again after a refusal. Nil when this sign-in had none,
+    /// or it is still waiting.
+    private func settledDeletion() async -> AccountSnapshot? {
+        guard case .deleting = phase, let session = coordinator, await !session.deletionPending() else { return nil }
+        if (try? await session.status()) == .signedOut {
+            await signedOut(deleted: true)
+            return publish()
+        }
+        return await reopen(online: true)
     }
 
     public func cancelSignIn() async -> AccountSnapshot {
@@ -319,7 +374,17 @@ public actor AccountService {
         var refreshed = refreshed
         guard environment.isConfigured else { return publish() }
         switch phase {
-        case .locked(let reason) where online && reason != .signInAgain && reason != .storage:
+        case .locked(.signInAgain) where online:
+            // Only the server's word that the account is gone changes this.
+            if attempt == nil, await coordinator?.accountGone() == true, phase == .locked(.signInAgain) {
+                phase = .locked(.deleted)
+            }
+            return publish()
+        case .deleting where online:
+            // Reopening would end a sign-in that is waiting for its code.
+            guard attempt == nil else { return publish() }
+            return await reopen(online: true)
+        case .locked(let reason) where online && reason != .storage && reason != .deleted:
             let reopened = await reopen(online: true)
             guard reopened.phase == .ready else { return reopened }
             refreshed = true
@@ -330,12 +395,12 @@ public actor AccountService {
         }
         guard let session = coordinator, let scope = context?.scope else { return publish() }
         guard online else {
-            if activity != .loading { activity = .offline }
+            activity = .offline
             return publish()
         }
         guard !syncing else { return publish() }
         syncing = true
-        if activity != .loading { activity = .syncing }
+        activity = .syncing
         let list: [Membership]
         let renewals = await session.renewals
         do {
@@ -349,17 +414,26 @@ public actor AccountService {
         }
         syncing = false
         guard context?.scope == scope else { return publish() }
-        lastSyncedAt = environment.now()
+        let syncedAt = environment.now()
+        lastSyncedAt = syncedAt
+        // For the backup reminder and the next launch. If it can't be saved, the sync still counts.
+        try? await store.noteSync(at: syncedAt, owner: scope.shown.owner)
+        guard context?.scope == scope else { return publish() }
         goalReview = nil
         apply(list, to: scope)
         do {
             let backlog = try await session.command { try $0.syncBacklog() }
             guard context?.scope == scope else { return publish() }
-            pending = backlog.pending
-            refused = backlog.refused
-            activity = backlog.availability == .locked ? .loading : .idle
+            apply(backlog)
+            activity = .idle
         } catch {
+            guard context?.scope == scope else { return publish() }
             activity = .failed(.unavailable)
+        }
+        // A deleted account's token still works until it expires, and finds
+        // nothing. Don't leave it open that long.
+        if list.isEmpty, await session.closeIfGone(), context?.scope == scope {
+            return await syncFailed(SessionError.unauthorized, session: session, scope: scope, refreshed: true)
         }
         if !scope.hasSpace { return await onboard(session, scope: scope, list: list) }
         return publish()
@@ -405,8 +479,7 @@ public actor AccountService {
         guard let backlog = try? await session.command({ try $0.syncBacklog() }), context?.scope == scope else {
             return publish()
         }
-        pending = backlog.pending
-        refused = backlog.refused
+        apply(backlog)
         return backlog.pending > 0 ? await sync(online: online) : publish()
     }
 
@@ -430,14 +503,14 @@ public actor AccountService {
         } else if let failure = error as? SessionError {
             switch failure {
             case .unauthorized:
-                lock(failure)
+                await close(failure, session)
                 return publish()
             case .expired:
                 // Renew once, then finish the run. If the server still calls
                 // the session expired, wait for the next trigger. Training
                 // stays open throughout.
                 guard !refreshed else {
-                    activity = activity == .loading ? .loading : .failed(.unavailable)
+                    activity = .failed(.unavailable)
                     break
                 }
                 do { try await session.renew() } catch {
@@ -449,7 +522,7 @@ public actor AccountService {
                 return await sync(online: true, refreshed: true, resolution: resolution)
             case .scopeChanged:
                 return await settle(refreshed: refreshed)
-            case .offline: activity = activity == .loading ? .loading : .offline
+            case .offline: activity = .offline
             case .busy: break
             default: activity = .failed(.unavailable)
             }
@@ -470,10 +543,7 @@ public actor AccountService {
             activity = .failed(.unavailable)
         }
         if let backlog = try? await session.command({ try $0.syncBacklog() }), context?.scope == scope {
-            pending = backlog.pending
-            refused = backlog.refused
-            if backlog.availability == .locked, activity == .idle { activity = .loading }
-            if backlog.availability == .ready { goalReview = nil }
+            apply(backlog)
         }
         return publish()
     }
@@ -614,11 +684,54 @@ public actor AccountService {
         return publish()
     }
 
+    // MARK: deleting the account
+
+    /// Read just before asking the person to confirm. Needs a connection.
+    public func reviewDeletion(from scope: ScopeToken, online: Bool) async throws -> AccountDeletionReview {
+        guard let session = current(scope) else { throw AccountError.scopeChanged }
+        guard online else { throw AccountError.offline }
+        guard !syncing else { throw AccountError.busy }
+        syncing = true
+        defer { syncing = false }
+        do {
+            let review = try await session.deletionReview()
+            guard current(scope) != nil else { throw AccountError.scopeChanged }
+            return AccountDeletionReview(
+                account: scope.account, clients: review.spaces.filter { $0.role == .trainer }.map { AccountSpace($0) },
+                losses: AccountLosses(changes: review.changes, activeWorkout: review.activeWorkout))
+        } catch { throw AccountError.from(error) }
+    }
+
+    /// Call only after the person confirmed `reviewDeletion`. Returns signed
+    /// out with `accountDeleted`, or `deleting` when the answer didn't
+    /// arrive: training stays closed and every online trigger asks again.
+    /// Throws when nothing was deleted and the account is still open.
+    public func deleteAccount(from scope: ScopeToken, online: Bool) async throws -> AccountSnapshot {
+        guard let session = current(scope) else { throw AccountError.scopeChanged }
+        guard online else { throw AccountError.offline }
+        guard !syncing else { throw AccountError.busy }
+        syncing = true
+        do { try await session.deleteAccount() }
+        catch {
+            syncing = false
+            if await session.deletionPending() { return await reopen(online: true) }
+            if error as? LifecycleError == .denied {
+                _ = await reopen(online: true)
+                throw AccountError.deletionRefused
+            }
+            if (try? await session.status()) != .ready { _ = await reopen(online: true) }
+            throw AccountError.from(error)
+        }
+        syncing = false
+        await signedOut(deleted: true)
+        return publish()
+    }
+
     // MARK: removal without a session
 
     private func removable() async throws -> SessionCoordinator {
         switch phase {
-        case .locked(.signInAgain), .locked(.storage), .signingOut: break
+        case .locked(.signInAgain), .locked(.storage), .locked(.deleted), .signingOut, .deleting: break
         default: throw AccountError.locked
         }
         do { return try await claim() } catch { throw AccountError.from(error) }
@@ -660,6 +773,52 @@ public actor AccountService {
         do { result = try await session.command(body) } catch { throw AccountError.from(error) }
         guard current(scope) != nil else { throw AccountError.scopeChanged }
         return result
+    }
+
+    /// One backup file with every space this account can see, read from the
+    /// server, with this phone's unsent changes on top (web makeBackup).
+    /// Without the server, only what this phone has: check `source`.
+    /// Cancel the task to stop. Nothing is written anywhere.
+    public func backup(in scope: ScopeToken, online: Bool, at: Int64,
+                       progress: @escaping @Sendable (AccountBackup.Progress) -> Void = { _ in }) async throws -> AccountBackup {
+        guard let session = current(scope), let opened = context else { throw AccountError.scopeChanged }
+        // Refuses a loading space or a workout in progress before any request.
+        let unsent = try await perform(in: scope) { try $0.unsentRecords() }
+        let shown = opened.shownSpace
+        var reason = AccountBackup.Reason.offline
+        if online {
+            do {
+                let reader = BackupPages(shown: scope.shown.id, spaces: { try await session.backupSpaces() },
+                                         page: { try await session.backupPage($0) },
+                                         unsent: { try await session.command { try $0.unsentRecords() } },
+                                         phone: {
+                                             guard let info = shown?.backupInfo else { throw SessionError.scopeChanged }
+                                             let file = try RecordValue(json: await session.command { try $0.phoneBackup(as: info, at: at) })
+                                             return .init(info: info, records: file["spaces"].elements?.first?["records"] ?? [:])
+                                         },
+                                         progress: progress)
+                let made = try await reader.read(unsent, at: at)
+                guard current(scope) != nil else { throw AccountError.scopeChanged }
+                return made
+            } catch {
+                try Task.checkCancellation()
+                // Switching or signing out closes the session this was reading with.
+                guard current(scope) != nil else { throw AccountError.scopeChanged }
+                let failure = AccountError.from(error)
+                if failure as? AccountError == .signInAgain {
+                    // A switch or sync in progress settles the account itself.
+                    if syncing { throw AccountError.scopeChanged }
+                    lock(SessionError.unauthorized)
+                }
+                switch failure as? AccountError {
+                case .offline?: break
+                case .unavailable?, .expired?, .refused?, .denied?: reason = .unavailable
+                default: throw failure
+                }
+            }
+        }
+        let data = try await perform(in: scope) { try $0.phoneBackup(as: shown?.backupInfo, at: at) }
+        return try AccountBackup(data, at: at, source: .phone(reason, space: shown?.title))
     }
 
     /// Feature calls (coaching, #122) under the exact grant. See ScopedRequest.

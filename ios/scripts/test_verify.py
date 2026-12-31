@@ -1,9 +1,16 @@
 """Desktop regression checks for the native verification runner."""
+import json
+import plistlib
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from subprocess import TimeoutExpired
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
+import slim
 import verify
 
 
@@ -20,12 +27,12 @@ class VerificationTests(unittest.TestCase):
             verify.host_selection(self.names, ["Store/", "typo"])
 
     def test_partial_xml_cannot_define_the_expected_set(self):
-        with TemporaryDirectory() as folder, patch.object(verify, "run"), patch.object(
+        with TemporaryDirectory() as folder, patch.object(verify, "run", return_value=0), patch.object(
                 verify, "output", return_value="\n".join(self.names)):
             xml = Path(folder) / "results.xml"
             xml.write_text('<testsuite><testcase classname="Kit.Store" name="testSave"/></testsuite>')
-            with self.assertRaisesRegex(SystemExit, "testSaveAgain"):
-                verify.host_tests(["swift", "test"], ["Store/"], xml, False)
+            with self.assertRaisesRegex(SystemExit, "1 did not run: Kit/Store/testSaveAgain"):
+                verify.host_tests(["swift", "test"], ["Store/"], xml, False, {})
 
     def test_only_named_host_passes_can_be_skipped(self):
         keep = {"WorkoutDomainTests/RuleTests/testNewIntegration",
@@ -35,14 +42,118 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(verify.selection(all_tests, all_tests, []), keep)
         self.assertEqual(verify.selection(all_tests, keep, []), all_tests)
 
+    def test_every_way_a_result_can_fall_short(self):
+        def case(name, result="Passed"):
+            return {"id": name, "result": result, "messages": []}
+        self.assertEqual(verify.problems({"a", "b"}, [case("a"), case("b")]), {})
+        self.assertEqual(verify.problems({"a", "b", "c"}, [case("a", "Failed"), case("b", "Skipped"), case("d"), case("d")]),
+                         {"failed": ["a", "b"], "did not run": ["c"], "unexpected": ["d"], "ran twice": ["d"]})
+        self.assertEqual(verify.problems(set(), []), {"did not run": ["any test"]})
+        with self.assertRaisesRegex(SystemExit, "exited with 65"):
+            verify.check("Simulator", {"a"}, [case("a")], 65)
+
+    def test_results_come_from_the_whole_tree(self):
+        test = {"nodeType": "Test Case", "result": "Failed", "durationInSeconds": 2.5,
+                "nodeIdentifierURL": "test://com.apple.xcode/WorkoutGuy/WorkoutGuyUITests/TrainingTests/testRest",
+                "children": [{"nodeType": "Test Case Run", "name": "iPhone 17", "children": [
+                    {"nodeType": "Failure Message", "name": "TrainingTests.swift:9: XCTAssertTrue failed"},
+                    {"nodeType": "Failure Message", "name": "XCTAssertEqual failed", "sourceLocation": {
+                        "filePath": "/Users/runner/ios/WorkoutGuyUITests/UITestCase.swift", "lineNumber": 41}}]}]}
+        tree = {"nodeType": "Test Plan", "children": [{"nodeType": "UI test bundle", "children": [test]}]}
+        self.assertEqual(list(verify.test_cases(tree)), [
+            {"id": "WorkoutGuyUITests/TrainingTests/testRest", "result": "Failed", "seconds": 2.5,
+             "messages": ["TrainingTests.swift:9: XCTAssertTrue failed", "UITestCase.swift:41: XCTAssertEqual failed"]}])
+
+    def test_parts_cover_every_test_once(self):
+        tests = {f"WorkoutGuyUITests/A/test{n}" for n in range(17)} | {"WorkoutKitTests/B/testUnit"}
+        parts = [verify.split(tests, part, 5) for part in range(1, 6)]
+        self.assertEqual(sorted(test for part in parts for test in part), sorted(tests))
+        self.assertLessEqual(max(map(verify.count_ui, parts)) - min(map(verify.count_ui, parts)), 1)
+
+    def simulators(self, *names, **settings):
+        found = {f"com.apple.CoreSimulator.SimRuntime.iOS-{name}":
+                 [{"udid": f"{name}-{phone}", "name": phone, "deviceTypeIdentifier": phone}
+                  for phone in ("iPhone 17", "iPhone Air")] for name in names}
+        with patch.object(verify, "output", return_value=json.dumps({"devices": found})), patch.dict(
+                verify.os.environ, settings), patch("builtins.print"):
+            return verify.template()[0]
+
+    def test_the_simulator_is_the_pinned_one_or_the_newest_of_a_version(self):
+        self.assertEqual(self.simulators("26-2", "26-3-1", "27-0"), "26-3-1-iPhone 17")
+        self.assertEqual(self.simulators("26-2", "26-10", "26-9", "27-0", SIMULATOR_IOS="26"), "26-10-iPhone 17")
+        self.assertEqual(self.simulators("26-3", SIMULATOR_UDID="26-3-iPhone Air"), "26-3-iPhone Air")
+        with self.assertRaisesRegex(SystemExit, "SIMULATOR_UDID"):
+            self.simulators("26-3", SIMULATOR_IOS="27")
+
+    def test_a_slim_simulator_keeps_the_services_that_tests_need(self):
+        with TemporaryDirectory() as root:
+            slim.turn_off("ID", Path(root))
+            store = Path(root) / "com.apple.CoreSimulator.SimDevice.ID/disabled.plist"
+            off = {name.removeprefix("com.apple.") for name, value in plistlib.loads(store.read_bytes()).items() if value}
+        self.assertTrue({"chronod", "suggestd", "cloudd"} <= off)
+        files = {"bird", "searchd", "corespotlightservice"}
+        # simslim found that without these a simulator hangs, leaks memory or starts apps slowly.
+        fragile = {"assistantd", "biomed", "biomesyncd", "gamed", "routined", "sharingd"}
+        self.assertFalse((files | fragile) & off)
+
+    def use_a_simulator(self, *stuck, tests=lambda: None):
+        """What happens, step by step, on a Mac where these simctl commands never end. Also the log."""
+        steps, new, log = [], iter("AB"), StringIO()
+
+        def answer(command, timeout=None, **_):
+            udid = next(new) if command[2] == "create" else command[3]
+            steps.append(f"{command[2]} {udid}")
+            if steps[-1] in stuck:
+                self.assertIsNotNone(timeout, f"{steps[-1]} would never end")
+                raise TimeoutExpired(command, timeout)
+            return udid
+
+        def run(command, **settings):
+            answer(command, **settings)
+            return SimpleNamespace(returncode=0)
+
+        with patch.object(verify.subprocess, "check_output", answer), patch.object(
+                verify.subprocess, "run", run), patch.dict(verify.os.environ, SIMULATOR_SLIM="0"), redirect_stdout(log):
+            try:
+                with verify.simulator("Test", "iPhone 17", "iOS 26") as udid:
+                    steps.append(f"test on {udid}")
+                    tests()
+            except SystemExit as end:
+                steps.append(end.code)
+        return steps, log.getvalue()
+
+    def test_a_simulator_that_hangs_is_replaced_once(self):
+        steps, _ = self.use_a_simulator()
+        self.assertEqual(steps, ["create A", "bootstatus A", "test on A", "delete A"])
+        steps, log = self.use_a_simulator("bootstatus A")
+        self.assertEqual(steps, ["create A", "bootstatus A", "delete A", "create B", "bootstatus B", "test on B", "delete B"])
+        self.assertIn("Simulator A didn't finish starting in 10 minutes", log)
+        steps, _ = self.use_a_simulator("bootstatus A", "bootstatus B")
+        self.assertEqual(steps, ["create A", "bootstatus A", "delete A", "create B", "bootstatus B", "delete B",
+                                 "Two new simulators didn't finish starting. Restart CoreSimulatorService"])
+
+    def test_a_stuck_simctl_ends_the_run(self):
+        steps, log = self.use_a_simulator("bootstatus A", "delete A", "create B")
+        self.assertEqual(steps, ["create A", "bootstatus A", "delete A", "create B",
+                                 "simctl create didn't answer in 5 minutes. Restart CoreSimulatorService"])
+        self.assertIn("Simulator A is still there", log)
+
+    def test_a_stuck_delete_keeps_the_result_of_the_tests(self):
+        def fail():
+            raise SystemExit("1 failed")
+        steps, _ = self.use_a_simulator("delete A", tests=fail)
+        self.assertEqual(steps, ["create A", "bootstatus A", "test on A", "delete A", "1 failed"])
+        self.assertEqual(self.use_a_simulator("delete A")[0], ["create A", "bootstatus A", "test on A", "delete A"])
+
     def passes(self, *extra):
-        with TemporaryDirectory() as folder, patch.object(verify, "run") as run, patch.object(
+        with TemporaryDirectory() as folder, patch.object(verify, "run", return_value=0) as run, patch.object(
                 verify, "host_tests", return_value={"host"}), patch.object(
                 verify, "template", return_value=("id", "type", "runtime")), patch.object(
                 verify, "discover", return_value={"WorkoutGuyUITests/A/b"}), patch.object(
                 verify, "selection", return_value={"WorkoutGuyUITests/A/b"}), patch.object(
-                verify, "check"), patch.object(verify, "passed_cases", return_value=[]), patch.object(
-                verify, "output", return_value='{"testNodes": []}'), patch.object(verify.subprocess, "run"):
+                verify, "check"), patch.object(
+                verify, "output", return_value='{"testNodes": []}'), patch.dict(
+                verify.os.environ, SIMULATOR_SLIM="0"):
             build = Path(folder)
             (build / "xcode/Build/Products").mkdir(parents=True)
             (build / "xcode/Build/Products/App.xctestrun").touch()

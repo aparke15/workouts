@@ -82,7 +82,8 @@ test of that part.
    **Account → Backups → Export to Files** and save the file outside the app,
    such as in iCloud Drive.
 2. Install the new app. Both apps are now on the phone.
-3. In the new app, choose **Account → Backups → Restore from Files**, pick
+3. In the new app, before signing in (restoring while signed in is still
+   off), choose **Account → Backups → Restore from Files**, pick
    that file and choose **Include account records**, which brings body
    weight, saved timers and settings.
 4. Compare the two apps: programs, the current week, recent workouts and

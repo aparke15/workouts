@@ -113,8 +113,11 @@ export async function finishWorkout(t = now()): Promise<Workout | undefined> {
  * Drops the workout: sets logged since it started are cleared, exercises added just for it go
  * (and notes first written in it), and no workout is saved. A one-off goes altogether: its day
  * and every exercise in it.
+ *
+ * `keepNotes`: for a trainer in a client's space. The notes there are the client's, and the server
+ * refuses a trainer's change to one, its deletion too.
  */
-export async function discardWorkout(t = now()): Promise<void> {
+export async function discardWorkout(t = now(), { keepNotes = false } = {}): Promise<void> {
   await tx(async () => {
     const s = await currentSession();
     if (!s) return;
@@ -136,7 +139,7 @@ export async function discardWorkout(t = now()): Promise<void> {
       }
     }
     // Notes first written during it go too; one written before keeps its latest text.
-    const notes = await db.exerciseNotes.where('programId').equals(s.programId).toArray();
+    const notes = keepNotes ? [] : await db.exerciseNotes.where('programId').equals(s.programId).toArray();
     for (const n of notes) {
       if (n.deletedAt === undefined && n.week === s.week && exIds.has(n.exerciseId) && n.createdAt >= s.startedAt) {
         await db.exerciseNotes.update(n.id, { deletedAt: t, updatedAt: t });

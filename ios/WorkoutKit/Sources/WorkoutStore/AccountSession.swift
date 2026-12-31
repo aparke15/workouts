@@ -256,6 +256,9 @@ extension WorkoutStore {
             let clearing = try database.transaction(persistRemoval: true) {
                 guard let saved = try accountSession() else { throw ReplicationError.invalidated }
                 try database.execute("UPDATE account_session SET phase = 'clearing'")
+                // An unanswered decision ends here. One still waiting while
+                // clearing means the server confirmed the deletion.
+                if saved.phase != .clearing { try database.execute("DELETE FROM lifecycle_pending") }
                 return AccountSession(id: saved.id, phase: .clearing, space: saved.space)
             }
             state.invalidate()
@@ -278,7 +281,7 @@ extension WorkoutStore {
             try remove()
             let result = try database.transaction {
                 try forgetAccounts()
-                // Only an abandoned account can still have a decision waiting.
+                // A confirmed account deletion is still recorded here.
                 try database.execute("DELETE FROM lifecycle_pending")
                 try database.execute("DELETE FROM account_session")
                 try database.execute("""

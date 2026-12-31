@@ -30,6 +30,7 @@ final class TrainingStore: Sendable {
         return nil
     }
 
+    @discardableResult
     func command<T: Sendable>(in space: ShownSpace,
                               _ body: @Sendable (borrowing StoreCommand) throws -> T) async throws -> T {
         switch route {

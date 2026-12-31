@@ -322,6 +322,19 @@ extension Database {
                     owner TEXT PRIMARY KEY, data BLOB NOT NULL
                 ) STRICT
                 """)
+        },
+        { db, _ in
+            // About this phone's storage, so never a synced record. A saved
+            // file and "Later" stay through a sign-out. The last sync goes
+            // with its account (web LAST_EXPORT, SNOOZED_UNTIL, LAST_SYNCED).
+            try db.execute("""
+                CREATE TABLE backup_times (
+                    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                    exported_at INTEGER, snoozed_until INTEGER, synced_owner TEXT, synced_at INTEGER,
+                    CHECK ((synced_owner IS NULL) = (synced_at IS NULL))
+                ) STRICT
+                """)
+            try db.execute("INSERT INTO backup_times(singleton) VALUES (1)")
         }
     ]
 
@@ -365,11 +378,11 @@ extension Database {
         }
     }
 
-    func migrate(url: URL, initialSpace: ShownSpace) throws {
+    func migrate(initialSpace: ShownSpace) throws {
         try transaction {
             let version = try schemaVersion()
             if version > 0, version < Self.migrations.count {
-                try keepRecoveryCopy(of: url, version: version)
+                try keepRecoveryCopy(version: version)
             }
             for index in version..<Self.migrations.count {
                 try Self.migrations[index](self, initialSpace)
@@ -378,31 +391,45 @@ extension Database {
             guard try integer("""
                 SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN
                 ('shown_space', 'records', 'active_session', 'undo', 'loading', 'staged', 'cursors', 'sync_regeneration', 'sync_swapped_plans', 'sync_returned_plans',
-                 'workout_swap_slots', 'lifecycle_pending', 'restored_programs', 'restored_goals', 'account_session', 'standalone_runs')
-                """) == 16, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
+                 'workout_swap_slots', 'lifecycle_pending', 'restored_programs', 'restored_goals', 'account_session', 'standalone_runs', 'backup_times')
+                """) == 17, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
                 throw StoreError.unrecognizedDatabase
             }
         }
     }
 
-    /// BEGIN IMMEDIATE serializes attempts. Even a failed upgrade may be followed
-    /// by more writes from the old app before the next attempt.
-    private func keepRecoveryCopy(of url: URL, version: Int) throws {
-        let recovery = url.appendingPathExtension("v\(version).recovery")
-        let temporary = recovery.appendingPathExtension("partial")
+    private func recoveryURL(version: Int) -> URL {
+        url.appendingPathExtension("v\(version).recovery")
+    }
 
-        // A killed backup may leave SQLite sidecars. Unlink only these names:
-        // never follow a symlink or recursively remove a directory.
-        func removeTemporaryFiles() throws {
-            for suffix in ["", "-journal", "-wal", "-shm"] {
-                if unlink(temporary.path + suffix) != 0, errno != ENOENT {
-                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-                }
+    // A killed backup may leave SQLite sidecars. Unlink only these names:
+    // never follow a symlink or recursively remove a directory.
+    private func unlinkRecoveryFiles(at copy: URL) throws {
+        for suffix in ["", "-journal", "-wal", "-shm"] {
+            if unlink(copy.path + suffix) != 0, errno != ENOENT {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
             }
         }
+    }
 
-        try removeTemporaryFiles()
-        defer { try? removeTemporaryFiles() }
+    /// Every version since v2 can hold account rows. Include the current
+    /// version in case a newer build attempted an upgrade and rolled back.
+    /// The writer holds BEGIN IMMEDIATE until the removal marker is cleared.
+    func discardAccountRecoveryCopies() throws {
+        for version in 2...Self.migrations.count {
+            let copy = recoveryURL(version: version)
+            try unlinkRecoveryFiles(at: copy)
+            try unlinkRecoveryFiles(at: copy.appendingPathExtension("partial"))
+        }
+    }
+
+    /// BEGIN IMMEDIATE serializes attempts. Even a failed upgrade may be followed
+    /// by more writes from the old app before the next attempt.
+    private func keepRecoveryCopy(version: Int) throws {
+        let recovery = recoveryURL(version: version)
+        let temporary = recovery.appendingPathExtension("partial")
+        try unlinkRecoveryFiles(at: temporary)
+        defer { try? unlinkRecoveryFiles(at: temporary) }
         try Database(url: url, readOnly: true).backup(to: temporary)
         // A same-directory rename publishes the complete standalone file atomically.
         guard rename(temporary.path, recovery.path) == 0 else {

@@ -273,6 +273,54 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(unit.settlesOnScreen())
         tap(id)
         XCTAssertTrue(refused.waitForExistence(timeout: 10))
+        // The person learns what it was, why, and when the last sync finished.
+        XCTAssertEqual(refused.label, "1 change couldn’t sync")
+        XCTAssertEqual(app.staticTexts["account.refusedChange"].label, "Your settings: the server can’t read it")
+        XCTAssertTrue(app.staticTexts["account.lastSynced"].label.hasPrefix("Last synced today "))
+    }
+
+    /// The edit is sent about two seconds later, while Undo is still offered.
+    func testSignedInSwapAndDiscardOfferUndo() {
+        launch()
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        tap("Start A")
+        tap("workout.log")
+        see("1 of 2 sets logged")
+        tap("workout.swap")
+        type("Pulldown", into: "Replacement name")
+        tap("Done")
+        type("15", into: "swap.weight")
+        tap("Done")
+        tap("Save swap")
+        see("Set 1 · 15 kg")
+        undo("Row swapped for today.")
+        see("Set 2 · 20 kg")
+        tap("Workout options")
+        tap("Discard workout")
+        let alert = app.alerts["Discard this workout?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Discard"].tap()
+        undo("Workout discarded.")
+        see("1 of 2 sets logged")
+        // Tabs are hidden during a workout.
+        tap("Workout options")
+        tap("Finish early")
+        tap("Finish and skip")
+        tap("tab.account")
+        tap("account.syncNow")
+        let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
+        XCTAssertTrue(status.wait(for: \.label, toEqual: "Sync: synced", timeout: 12))
+        XCTAssertFalse(app.staticTexts["account.refused"].exists)
+    }
+
+    private func undo(_ notice: String, line: UInt = #line) {
+        let text = app.staticTexts["correction.notice"]
+        XCTAssertTrue(text.waitForExistence(timeout: 5), notice, line: line)
+        XCTAssertEqual(text.label, notice, line: line)
+        app.buttons["correction.undo"].tap()
+        XCTAssertTrue(app.staticTexts["Change undone."].waitForExistence(timeout: 5), notice, line: line)
     }
 
     func testClientsAreNotOfferedNewPrograms() {
@@ -390,6 +438,40 @@ final class AccountSyncTests: XCTestCase {
         never("Program A")
     }
 
+    func testStoppedFirstLoadSaysSoAndTryAgainOpensTraining() {
+        launch(["-syntheticLoadFails"])
+        signIn("a@example.invalid")
+        let stopped = app.descendants(matching: .any)["gate.loadingStopped"]
+        XCTAssertTrue(stopped.waitForExistence(timeout: 12))
+        XCTAssertFalse(app.descendants(matching: .any)["gate.loading"].exists)
+        never("Program A")
+        tap("gate.retry")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        XCTAssertFalse(stopped.exists)
+    }
+
+    func testStoppedFirstLoadCanSignOut() {
+        launch(["-syntheticLoadFails"])
+        signIn("a@example.invalid")
+        XCTAssertTrue(app.descendants(matching: .any)["gate.loadingStopped"].waitForExistence(timeout: 12))
+        tap("gate.signOut")
+        tap("account.confirmSignOut")
+        XCTAssertTrue(app.buttons["account.signIn"].waitForExistence(timeout: 12))
+        tap("tab.workout")
+        XCTAssertFalse(app.descendants(matching: .any)["account.gate"].exists)
+        never("Program A")
+    }
+
+    /// Nothing else syncs before the five-minute timer.
+    func testStoppedFirstLoadRetriesByItself() {
+        launch(["-syntheticLoadFailsOnce"])
+        signIn("a@example.invalid")
+        XCTAssertTrue(app.buttons["tab.workout"].waitForExistence(timeout: 45))
+        tap("tab.workout")
+        see("Program A")
+    }
+
     func testExpiredSessionRelaunchOfflineOffersRetryAndKeepsTrainingClosed() {
         let issued = Int64(Date.now.timeIntervalSince1970 * 1000)
         app.launchEnvironment["WORKOUT_TEST_NOW"] = String(issued)
@@ -490,6 +572,36 @@ final class AccountSyncTests: XCTestCase {
     func testCaptchaBuildsUseAFreshSyntheticTokenPerStep() {
         launch(["-syntheticCaptcha"])
         signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+    }
+
+    func testEmailVerificationCancelRetryAndFreshCheckForEachStep() {
+        launch(["-syntheticCaptcha", "-syntheticVerificationPage"])
+        tap("tab.account")
+        tap("account.signIn")
+        type("a@example.invalid", into: "signIn.email")
+        tap("signIn.send")
+        tap("verification.cancel")
+        XCTAssertTrue(app.buttons["verification.cancel"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["signIn.email"].value as? String, "a@example.invalid")
+        XCTAssertFalse(app.staticTexts["signIn.sent"].exists)
+
+        tap("signIn.send")
+        tap("Expire check")
+        XCTAssertTrue(app.staticTexts["verification.failed"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.staticTexts["signIn.sent"].exists)
+        tap("verification.retry")
+        tap("Complete check")
+        XCTAssertTrue(app.staticTexts["signIn.sent"].waitForExistence(timeout: 6))
+        type("000000", into: "signIn.code")
+        tap("signIn.verify")
+        tap("verification.cancel")
+        XCTAssertTrue(app.buttons["verification.cancel"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["signIn.code"].value as? String, "000000")
+        tap("signIn.verify")
+        tap("Complete check")
+        XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
         tap("tab.workout")
         see("Program A", timeout: 12)
     }

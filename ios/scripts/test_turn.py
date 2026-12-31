@@ -1,6 +1,8 @@
 """Desktop checks for the verification queue."""
 import atexit
 import os
+import subprocess
+import sys
 import threading
 import time
 import unittest
@@ -43,6 +45,13 @@ class TurnTests(unittest.TestCase):
         first.unlink()
         waiter.join(5)
         self.assertTrue(done[0].exists())
+
+    def test_a_run_that_gives_up_leaves_the_queue(self):
+        code = ("import sys, pathlib, turn; "
+                "print(turn.take_turn(pathlib.Path(sys.argv[1]), 0.01, lambda: 1e12).exists()); sys.exit('gave up')")
+        run = subprocess.run([sys.executable, "-B", "-c", code, str(self.queue)], cwd=Path(__file__).parent,
+                             capture_output=True, text=True)
+        self.assertEqual((run.stdout.strip(), run.returncode, list(self.queue.iterdir())), ("True", 1, []))
 
     def test_a_killed_run_loses_its_place(self):
         dead = self.ticket(1, 999_002)

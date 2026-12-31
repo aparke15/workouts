@@ -1297,8 +1297,8 @@
   },
   "setup": [],
   "source": {
-    "commit": "86b0f81457e8020c517bde73f240d400d9b46e0f",
-    "tree": "e48161a7d2fd2df973ab968456600386d73f5da9"
+    "commit": "50368d743a4903e689499ed9c5f91f2316294c73",
+    "tree": "f4a5c7795c3e7e54bba7709d94487db450aae9aa"
   },
   "title": "Set types: planned last sets (amrap, drop), warm-ups and drops left out of goals, records and the calendar; a logged amrap set changed back to normal",
   "zone": "Europe/Paris"

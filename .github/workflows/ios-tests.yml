@@ -1,0 +1,199 @@
+name: ios-tests
+
+# The iPhone suite, for a release and on request. It takes hours of Mac time and GitHub runs five Macs
+# at once for the whole account, so pull requests don't start it. See ios/docs/verification.md.
+on:
+  push:
+    branches: ['release/ios-*']
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: "Only these, written as for verify.sh: --filter 'REGEX' or -only-testing:Target/Class/test. Empty runs all."
+        type: string
+      ios:
+        description: iOS version
+        type: choice
+        options: [both, '27', '26']
+        default: both
+
+# Starting a full run again on a branch replaces the one before. Runs of a few tests don't replace anything.
+concurrency:
+  group: ios-tests-${{ inputs.tests && github.run_id || format('{0}-{1}', github.ref, inputs.ios) }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  VERIFY_NO_QUEUE: 1
+  # GitHub's Macs have 3 cores and 7 GB. A normal simulator alone overloads them for ten minutes or more.
+  SIMULATOR_SLIM: 1
+  SIMULATOR_WORKERS: 1
+
+jobs:
+  # Checks the inputs and picks the jobs (ios/scripts/ci.py).
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      focused: ${{ steps.plan.outputs.focused }}
+      swift: ${{ steps.plan.outputs.swift }}
+      builds: ${{ steps.plan.outputs.builds }}
+      parts: ${{ steps.plan.outputs.parts }}
+      reports: ${{ steps.plan.outputs.reports }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s ios/scripts
+      - id: plan
+        env:
+          TESTS: ${{ inputs.tests }}
+          IOS: ${{ inputs.ios || 'both' }}
+        run: |
+          set -euo pipefail
+          python3 ios/scripts/ci.py plan | tee -a "$GITHUB_OUTPUT"
+
+  # A few tests: build and run them on one machine per iOS version.
+  focused:
+    name: focused, iOS ${{ matrix.ios }}
+    needs: plan
+    if: needs.plan.outputs.focused != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.focused) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    env:
+      DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
+      SIMULATOR_IOS: ${{ matrix.ios }}
+      RESULT_BUNDLE: ${{ matrix.name }}.xcresult
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo mdutil -a -i off  # Spotlight would index everything the tests write.
+      - run: ios/scripts/verify.sh --report "$NAME.json"
+        env:
+          NAME: ${{ matrix.name }}
+          VERIFY_ARGS: ${{ inputs.tests }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-${{ matrix.name }}
+          path: ${{ matrix.name }}.json
+          if-no-files-found: ignore
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcresult-${{ matrix.name }}
+          path: ${{ matrix.name }}.xcresult
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Everything: the Swift tests, one build per iOS version, then the simulator tests in parts.
+  swift:
+    name: swift, Xcode ${{ matrix.ios }}
+    needs: plan
+    if: needs.plan.outputs.swift != '[]'
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.swift) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - run: ios/scripts/verify.sh --filter . --report swift.json
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-swift
+          path: swift.json
+          if-no-files-found: ignore
+
+  build:
+    name: build, iOS ${{ matrix.ios }}
+    needs: plan
+    if: needs.plan.outputs.builds != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.builds) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - run: ios/scripts/verify.sh --build build
+      # A tar keeps the permissions and links an artifact would lose.
+      - run: tar -C build/Build/Products -czf products.tgz .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: products-ios${{ matrix.ios }}
+          path: products.tgz
+          compression-level: 0
+          retention-days: 3  # A repeat of the failed jobs needs it again.
+
+  part:
+    name: iOS ${{ matrix.ios }}, part ${{ matrix.part }}
+    needs: [plan, build]
+    strategy:
+      # Let every part finish, so the report has all the failures.
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.parts) }}
+    # GitHub runs five Macs at once for the whole account. The parts of all full runs, of any branch, take
+    # turns on three of them. All other jobs take the next free Mac.
+    concurrency:
+      group: ios-tests-mac-${{ matrix.mac }}
+      queue: max
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    env:
+      DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
+      SIMULATOR_IOS: ${{ matrix.ios }}
+      RESULT_BUNDLE: ${{ matrix.name }}.xcresult
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: products-ios${{ matrix.ios }}
+      - run: sudo mdutil -a -i off  # Spotlight would index everything the tests write.
+      - run: mkdir products && tar -C products -xzf products.tgz && rm products.tgz
+      - run: ios/scripts/verify.sh --products products --part "$PART" --report "$NAME.json"
+        env:
+          NAME: ${{ matrix.name }}
+          PART: ${{ matrix.part }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-${{ matrix.name }}
+          path: ${{ matrix.name }}.json
+          if-no-files-found: ignore
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcresult-${{ matrix.name }}
+          path: ${{ matrix.name }}.xcresult
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The one result to look at. It joins the reports, lists what failed on the run's page, and fails if
+  # any test failed, ran twice or never ran, or if a job stopped before it had results.
+  report:
+    name: report
+    needs: [plan, focused, swift, build, part]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: report-*
+          path: reports
+          merge-multiple: true
+      - env:
+          REPORTS: ${{ needs.plan.outputs.reports }}
+        run: python3 ios/scripts/ci.py report reports
