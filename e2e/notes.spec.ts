@@ -72,6 +72,11 @@ test("a trainer's exercise notes reach the client, and the client's workout note
   await reply.fill('drop 5 lb next week and film the set');
   await reply.blur();
   await expect(region.getByLabel('your reply')).toHaveValue('drop 5 lb next week and film the set');
+  // A report starts an email to us, with nothing of theirs in it.
+  await expect(region.getByRole('link', { name: 'report a problem' })).toHaveAttribute(
+    'href',
+    'mailto:support@integratedsoftware.dev?subject=workout%20guy%3A%20report%20a%20problem&body=what%20happened%3A%0A%0A',
+  );
   await trainer.goto('/#/sync');
   await trainer.getByRole('button', { name: 'sync now' }).click();
   await expect(trainer.getByText('up to date')).toBeVisible();
@@ -87,4 +92,31 @@ test("a trainer's exercise notes reach the client, and the client's workout note
   await client.getByRole('button', { name: /dumbbell back squat/ }).click();
   await expect(client.getByLabel('workout notes')).toHaveValue('left knee felt off on the last set');
   await expect(client.getByText('coach: drop 5 lb next week and film the set')).toBeVisible();
+});
+
+test("a program file's workout notes stay out of a client's space, where the server would refuse them", async ({ page }) => {
+  await stubGoogle(page.context());
+  await signIn(page, uniqueEmail('trainer'), 'trainer');
+  await page.getByRole('button', { name: 'account', exact: true }).click();
+  await page.getByRole('button', { name: 'switch' }).click();
+  await page.getByRole('button', { name: '+ add a client' }).click();
+  await page.getByLabel("client's name").fill('anna');
+  await page.getByRole('button', { name: 'add client' }).click();
+  await expect(page.getByRole('button', { name: /showing anna \(client\)/ })).toBeVisible();
+  await page.getByRole('button', { name: 'workout', exact: true }).click();
+  const at = { createdAt: 1, updatedAt: 1 };
+  const file = {
+    format: 'liftlog', version: 1, exportedAt: '2026-12-01T00:00:00.000Z',
+    program: { id: 'p', name: 'old block', weeks: 1, isTemplate: false, ...at },
+    days: [{ id: 'd', programId: 'p', name: 'A', type: 'strength', order: 0, ...at }],
+    exercises: [], setPlans: [], setLogs: [],
+    exerciseNotes: [{ id: 'e:w1:note', programId: 'p', exerciseId: 'e', week: 1, text: 'knee hurt', ...at }],
+    noteReplies: [{ id: 'e:w1:reply', programId: 'p', exerciseId: 'e', week: 1, text: 'go lighter', ...at }],
+  };
+  await page.getByLabel('import file').setInputFiles({ name: 'old.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await expect(page.getByRole('status').filter({ hasText: 'imported' })).toContainText('its workout notes were left out: only your client writes them here');
+  await page.getByRole('button', { name: 'account', exact: true }).click();
+  await page.getByRole('button', { name: 'sync now' }).click();
+  await expect(page.getByLabel('storage')).toContainText('nothing waiting');
+  await expect(page.locator('#refused')).toHaveCount(0);
 });

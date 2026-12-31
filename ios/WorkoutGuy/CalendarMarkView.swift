@@ -8,6 +8,8 @@ struct CalendarMarkView: View {
     /// The selected day sits on an ink fill: its mark follows the text color.
     var picked = false
     var dot: CGFloat = 5
+    /// A fixed emoji size, for a row that keeps its height at every text size.
+    var side: CGFloat?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.workoutTheme) private var theme
 
@@ -28,7 +30,7 @@ struct CalendarMarkView: View {
             // Size the pictogram like a symbol. It must fit in one of seven
             // columns even when the surrounding text grows. Swatch buttons
             // announce the emoji and dates announce their workout count.
-            let side = dot > 5 ? swatchSize * 1.3 : min(calendarSize * 1.3, 32)
+            let side = side ?? (dot > 5 ? swatchSize * 1.3 : min(calendarSize * 1.3, 32))
             Canvas { context, size in
                 let glyph = Text(verbatim: emoji).font(.system(size: min(size.width, size.height) / 1.3))
                 context.draw(glyph, at: CGPoint(x: size.width / 2, y: size.height / 2))

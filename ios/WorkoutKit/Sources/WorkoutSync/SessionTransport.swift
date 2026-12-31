@@ -12,6 +12,8 @@ package enum SessionError: Error, Equatable {
     /// The server knows this session but does not allow the request, for
     /// example a client pushing a new program. The session stays valid.
     case denied
+    /// The server deleted the account. Only local cleanup is left.
+    case deleted
 }
 
 package struct SessionCredentials: Codable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
@@ -63,6 +65,21 @@ package protocol SessionTransport: Sendable {
     /// owns the mapping from an operation name to an existing server call
     /// and refuses any name it does not know. The default refuses all.
     func scoped(_ request: ScopedRequest, for binding: SyncBinding, access: String) async throws -> Data
+    /// Read one page for a backup, from any space the account is in. The same
+    /// rows and normalized reply as a sync pull, and never a write.
+    func backupPage(_ page: BackupPage, for binding: SyncBinding, access: String) async throws -> Data
+    /// Whether the account no longer exists. Needs no session, because a
+    /// deleted account can't authenticate. An adapter that can't tell throws.
+    func accountDeleted(_ account: String) async throws -> Bool
+}
+
+/// A nil space reads the account's own records.
+package struct BackupPage: Sendable, Equatable {
+    package static let limit: Int64 = 1_000
+    package let space: String?
+    package let after: Int64
+
+    var kinds: [RecordKind] { RecordKind.allCases.filter { $0.set == (space == nil ? .account : .space) } }
 }
 
 extension SessionTransport {
@@ -74,11 +91,17 @@ extension SessionTransport {
         throw SessionError.unavailable
     }
 
+    package func accountDeleted(_ account: String) async throws -> Bool { throw SessionError.unavailable }
+
     package func account(_ request: AccountRequest, for binding: SyncBinding, access: String) async throws -> AccountReply {
         throw SessionError.unavailable
     }
 
     package func scoped(_ request: ScopedRequest, for binding: SyncBinding, access: String) async throws -> Data {
+        throw SessionError.unavailable
+    }
+
+    package func backupPage(_ page: BackupPage, for binding: SyncBinding, access: String) async throws -> Data {
         throw SessionError.unavailable
     }
 }
@@ -119,6 +142,14 @@ final class SessionPermit: Sendable {
 
     init(_ expiresAt: Int64, _ now: @escaping @Sendable () -> Int64) {
         state = OSAllocatedUnfairLock(initialState: State(expiresAt: expiresAt))
+        self.now = now
+    }
+
+    /// For a session read from this device. Its access token counts as
+    /// expired whatever the clock says, so the server must confirm the
+    /// session with a renewal before any request.
+    init(reopened now: @escaping @Sendable () -> Int64) {
+        state = OSAllocatedUnfairLock(initialState: State(phase: .promoted, expiresAt: 0, expired: true))
         self.now = now
     }
 

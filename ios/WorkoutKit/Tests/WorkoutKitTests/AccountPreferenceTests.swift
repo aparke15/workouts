@@ -180,7 +180,7 @@ extension WorkoutStoreTests {
         }
     }
 
-    func testSetsExportStaysOnTheSignedOutPhoneAndSkipsEmptyHistories() async throws {
+    func testSetsExportReadsOnlyTheShownSpaceAndSkipsEmptyHistories() async throws {
         let store = try WorkoutStore(url: temporaryStoreURL())
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
@@ -193,8 +193,11 @@ extension WorkoutStoreTests {
             let csv = try XCTUnwrap(try tx.exportSets(calendar: calendar))
             XCTAssertEqual(csv, SetsCSV.header.joined(separator: ",") + "\r\n")
         }
+        // Signed in, only the shown space's sets. Another space's never show up.
         let shared = try await store.switchShownSpace(owner: .account("sam"), id: "personal")
-        try await store.command(in: shared) { [calendar] tx in
+        try await store.command(in: shared) { [calendar] tx in XCTAssertNil(try tx.exportSets(calendar: calendar)) }
+        let empty = try await store.switchShownSpace(owner: .account("sam"), id: ShownSpace.local.id)
+        try await store.command(in: empty) { [calendar] tx in
             XCTAssertThrowsError(try tx.exportSets(calendar: calendar)) {
                 XCTAssertEqual($0 as? PhoneBackupError, .unsupportedDestination)
             }

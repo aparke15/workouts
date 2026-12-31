@@ -55,6 +55,8 @@ struct AccountCoaching: ViewModifier {
             }
             .task(id: Session(provider: account.snapshot.phase != .unavailable, scope: account.snapshot.trainingScope)) {
                 coaching.onSpacesChanged = { [weak account = account] in account?.sync() }
+                coaching.onOpened = { [weak account = account] in account?.opened($0.label) }
+                coaching.onDeparting = { [weak account = account] in account?.departing($0) }
                 await coaching.follow(account.coaching(), ready: account.snapshot.trainingScope != nil)
             }
     }

@@ -263,6 +263,22 @@ test forces a table creation failure, inspects the version 11 recovery
 copy, retries and verifies the pending timer survives. Forgetting an
 account clears its private run along with the account cache.
 
+Version 13 adds the single row `backup_times`: when a backup file was last
+saved, until when the reminder is hidden, and the account's last sync. No
+record changes during upgrade. Forgetting an account clears only the sync.
+See [the reminder](phone-backups.md#using-files).
+
+Version 14 adds a nullable `membership` to `account_session`: the shown
+space's role, name, trainer email and member count from the last list the
+server returned, with the generation it belongs to. An offline launch needs
+it. It is cleared when the shown space changes and removed at sign-out.
+
+Version 15 adds `shared_library`, one row per account with the saved
+[shared exercises](training.md#shared-exercise-library), the suggestions
+waiting to be sent and when the list was read. It starts empty and changes
+no existing row. `testSharedLibraryUpgradeFromThirteenKeepsRowsAndRetries`
+forces a failed upgrade, then retries it.
+
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.
 A row is pending or refused, never both. The web keeps an edited refused record

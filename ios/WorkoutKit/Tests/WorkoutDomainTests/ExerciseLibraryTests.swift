@@ -201,6 +201,9 @@ final class ExerciseLibraryTests: XCTestCase {
         XCTAssertTrue(typing.suggestions.allSatisfy { $0.metric == "weight_reps" })
         XCTAssertEqual(names(typing.suggestions), names(library.search("squat", metric: "weight_reps", limit: 5)))
         XCTAssertEqual(library.match("squat", limit: 2).suggestions.count, 2)
+        // The add form searches however each is logged. A swap keeps to the planned exercise's metric.
+        XCTAssertEqual(library.match("plan").suggestions.first { $0.name == "plank" }?.metric, "time")
+        XCTAssertFalse(names(library.match("plan", metric: "weight_reps").suggestions).contains("plank"))
         // A custom name, or nothing typed: no entry and nothing offered. The text is left alone.
         for custom in ["Zorb press 9000", "", "   "] {
             let none = library.match(custom, metric: "weight_reps")

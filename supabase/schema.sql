@@ -42,6 +42,9 @@ do $$ begin
   alter table public.space_members add constraint space_members_role check (role in ('trainer', 'client'));
 exception when duplicate_object then null;
 end $$;
+-- One stay in a space. Someone who leaves and joins again gets a new one, so a request that names
+-- it (depart_space) can never act on a later stay.
+alter table public.space_members add column if not exists membership uuid not null default gen_random_uuid();
 -- Spaces made before roles existed: the creator is the trainer.
 update public.space_members m set role = 'trainer'
   from public.spaces s where s.id = m.space_id and s.created_by = m.user_id and m.role <> 'trainer';
@@ -92,6 +95,20 @@ create table if not exists public.join_attempts (
 );
 create index if not exists join_attempts_user_at on public.join_attempts (user_id, at);
 
+-- Leaving and deleting that went through (see depart_space), by the id the app chose for the
+-- request. Kept until the account is deleted, so a phone that lost the answer can ask again however
+-- much later. No reference to the space: it outlives a deleted one.
+create table if not exists public.departures (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  operation uuid not null,
+  action text not null check (action in ('leave', 'deleteSpace')),
+  space_id uuid not null,
+  membership uuid not null,
+  decided_at timestamptz not null default now(),
+  primary key (user_id, operation)
+);
+create index if not exists departures_membership on public.departures (user_id, membership);
+
 -- ---------- access ----------
 -- The app reads one table directly (records, its members' rows only). Everything else goes
 -- through the functions below; no table can be written directly.
@@ -123,6 +140,7 @@ alter table public.spaces enable row level security;
 alter table public.space_members enable row level security;
 alter table public.records enable row level security;
 alter table public.join_attempts enable row level security;
+alter table public.departures enable row level security;
 
 drop policy if exists "read own profile" on public.profiles;
 drop policy if exists "members read their spaces" on public.spaces;
@@ -133,7 +151,7 @@ create policy "members read records" on public.records
   for select to authenticated using (public.is_space_member(space_id));
 
 -- Supabase grants new tables to anon and authenticated by default; take all of it back.
-revoke all on public.profiles, public.spaces, public.space_members, public.records, public.join_attempts from anon, authenticated;
+revoke all on public.profiles, public.spaces, public.space_members, public.records, public.join_attempts, public.departures from anon, authenticated;
 revoke all on sequence public.records_rev from anon, authenticated;
 grant select on public.records to authenticated;
 
@@ -188,10 +206,11 @@ begin
 end;
 $$;
 
--- Every space this account belongs to, with its role there. Only the trainer gets the invite code.
+-- Every space this account belongs to, with its role there and the id of its stay (depart_space
+-- asks for it). Only the trainer gets the invite code.
 drop function if exists public.my_spaces();
 create function public.my_spaces()
-returns table (id uuid, name text, invite_code text, invite_expires_at timestamptz, personal boolean, trainer_email text, role text, members int)
+returns table (id uuid, name text, invite_code text, invite_expires_at timestamptz, personal boolean, trainer_email text, role text, members int, membership uuid)
 language sql
 stable
 security definer
@@ -201,7 +220,8 @@ as $$
     case when m.role = 'trainer' and not s.personal then s.invite_code end,
     case when m.role = 'trainer' and not s.personal then s.invite_expires_at end,
     s.personal, s.trainer_email, m.role,
-    (select count(*)::int from public.space_members x where x.space_id = s.id)
+    (select count(*)::int from public.space_members x where x.space_id = s.id),
+    m.membership
   from public.space_members m
   join public.spaces s on s.id = m.space_id
   where m.user_id = auth.uid()
@@ -213,7 +233,7 @@ $$;
 drop function if exists public.create_space(text);
 drop function if exists public.create_space(text, boolean);
 create function public.create_space(p_name text default 'workout guy', p_personal boolean default false)
-returns table (id uuid, name text, invite_code text, invite_expires_at timestamptz, personal boolean, trainer_email text, role text, members int)
+returns table (id uuid, name text, invite_code text, invite_expires_at timestamptz, personal boolean, trainer_email text, role text, members int, membership uuid)
 language plpgsql
 security definer
 set search_path = ''
@@ -252,7 +272,7 @@ $$;
 -- for the rest of that hour.
 drop function if exists public.join_space(text);
 create function public.join_space(p_code text)
-returns table (id uuid, name text, invite_code text, invite_expires_at timestamptz, personal boolean, trainer_email text, role text, members int)
+returns table (id uuid, name text, invite_code text, invite_expires_at timestamptz, personal boolean, trainer_email text, role text, members int, membership uuid)
 language plpgsql
 security definer
 set search_path = ''
@@ -269,7 +289,9 @@ begin
   if (select count(*) from public.join_attempts a where a.user_id = auth.uid() and a.at > now() - interval '1 hour') >= 10 then
     raise exception 'too many wrong codes. try again in an hour.' using errcode = '54000';
   end if;
-  select * into s from public.spaces sp where sp.invite_code = v_code and not sp.personal and length(v_code) = 16;
+  -- Locked, so a code that's being replaced (the client left or was removed) can't let anyone in,
+  -- and two people can't use one code at once.
+  select * into s from public.spaces sp where sp.invite_code = v_code and not sp.personal and length(v_code) = 16 for update;
   if not found then
     -- Not an exception: that would roll back the attempt we're counting.
     insert into public.join_attempts (user_id) values (auth.uid());
@@ -291,7 +313,7 @@ $$;
 -- The trainer replaces a client space's invite code (the old one stops working).
 drop function if exists public.new_invite_code(uuid);
 create function public.new_invite_code(p_space uuid)
-returns table (id uuid, name text, invite_code text, invite_expires_at timestamptz, personal boolean, trainer_email text, role text, members int)
+returns table (id uuid, name text, invite_code text, invite_expires_at timestamptz, personal boolean, trainer_email text, role text, members int, membership uuid)
 language plpgsql
 security definer
 set search_path = ''
@@ -309,7 +331,7 @@ $$;
 -- The trainer removes the client from a space. The program stays; a new invite code replaces the old one.
 drop function if exists public.remove_client(uuid);
 create function public.remove_client(p_space uuid)
-returns table (id uuid, name text, invite_code text, invite_expires_at timestamptz, personal boolean, trainer_email text, role text, members int)
+returns table (id uuid, name text, invite_code text, invite_expires_at timestamptz, personal boolean, trainer_email text, role text, members int, membership uuid)
 language plpgsql
 security definer
 set search_path = ''
@@ -361,9 +383,72 @@ begin
 end;
 $$;
 
+-- Leaves a trainer ('leave') or deletes a client space ('deleteSpace'), so that a lost answer can
+-- be asked for again. The app picks p_operation and saves it before sending. It also names the
+-- space and the stay in it (my_spaces' membership) that the person was looking at.
+--   * The same operation again returns the first answer and does nothing more.
+--   * It acts only on that stay: never on a later one, nor another space.
+--   * An operation belongs to the account that sent it. The same id from anyone else is their own
+--     request, about a stay that isn't theirs, so it's refused.
+--   * A second device asking about a stay that already ended this way is told it's done.
+-- Accepted answers are kept until the account is deleted. A refusal isn't stored, because it can't
+-- change: a stay that has ended never comes back, and its role never changes.
+drop function if exists public.depart_space(uuid, text, uuid, uuid);
+create function public.depart_space(p_operation uuid, p_action text, p_space uuid, p_membership uuid)
+returns table (operation uuid, accepted boolean)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_done public.departures;
+  v_role text;
+begin
+  if auth.uid() is null then
+    raise exception 'sign in first' using errcode = '28000';
+  end if;
+  if p_operation is null or p_space is null or p_membership is null or p_action is null or p_action not in ('leave', 'deleteSpace') then
+    raise exception 'invalid request' using errcode = '22023';
+  end if;
+  -- One at a time per account, and after any push to the space.
+  perform pg_advisory_xact_lock(hashtextextended(auth.uid()::text, 2));
+  perform pg_advisory_xact_lock(hashtextextended(p_space::text, 0));
+
+  select * into v_done from public.departures d where d.user_id = auth.uid() and d.operation = p_operation;
+  if found then
+    return query select p_operation, v_done.action = p_action and v_done.space_id = p_space and v_done.membership = p_membership;
+    return;
+  end if;
+
+  if not exists (
+    select 1 from public.departures d
+    where d.user_id = auth.uid() and d.membership = p_membership and d.space_id = p_space and d.action = p_action
+  ) then
+    select m.role into v_role from public.space_members m
+      join public.spaces s on s.id = m.space_id
+      where m.space_id = p_space and m.user_id = auth.uid() and m.membership = p_membership and not s.personal;
+    if v_role is distinct from (case p_action when 'leave' then 'client' else 'trainer' end) then
+      return query select p_operation, false;
+      return;
+    end if;
+    if p_action = 'leave' then
+      perform public.leave_space(p_space);
+    else
+      perform public.delete_space(p_space);
+    end if;
+    insert into public.departures (user_id, operation, action, space_id, membership)
+      values (auth.uid(), p_operation, p_action, p_space, p_membership);
+  end if;
+  return query select p_operation, true;
+end;
+$$;
+
 -- Deletes this account: its own spaces (personal and client spaces it trains) with everything in
--- them, and in a trainer's space it was a client of, the records it wrote are blanked to
--- deletion markers (so every device drops them). Then the login itself.
+-- them, and in a trainer's space it was a client of, what it wrote is blanked to deletion markers
+-- (so every device drops them): records it created, and sets, workouts and notes it was the last
+-- to write. The trainer's own program stays, and forgets who changed it. The invite code it joined
+-- with stops working, as when it leaves. Then the login itself. Calling it again does nothing.
 drop function if exists public.delete_account();
 create function public.delete_account()
 returns void
@@ -381,8 +466,18 @@ begin
   delete from public.spaces s where s.created_by = auth.uid();
   -- Library suggestions not yet approved go; approved ones stay, with no link to the account.
   delete from public.library_exercises l where l.created_by = auth.uid() and l.status <> 'approved';
-  for v_space in select distinct r.space_id from public.records r where r.created_by = auth.uid() loop
+  for v_space in
+    select m.space_id from public.space_members m where m.user_id = auth.uid()
+    union
+    select r.space_id from public.records r where r.created_by = auth.uid() or r.pushed_by = auth.uid()
+    order by 1
+  loop
+    -- After any push in progress; one that waits for this finds it's no longer a member.
     perform pg_advisory_xact_lock(hashtextextended(v_space::text, 0));
+    delete from public.space_members m where m.space_id = v_space and m.user_id = auth.uid();
+    if found then
+      update public.spaces s set invite_code = public.fresh_invite_code(), invite_expires_at = now() + interval '14 days' where s.id = v_space;
+    end if;
     update public.records r set
       data = jsonb_strip_nulls(jsonb_build_object(
         'id', r.data->'id', 'programId', r.data->'programId', 'dayId', r.data->'dayId', 'exerciseId', r.data->'exerciseId',
@@ -392,13 +487,28 @@ begin
       rev = nextval('public.records_rev'),
       pushed_by = null,
       created_by = null
-    where r.space_id = v_space and r.created_by = auth.uid();
+    where r.space_id = v_space
+      and (r.created_by = auth.uid() or (r.pushed_by = auth.uid() and r.kind in ('setLogs', 'workouts', 'exerciseNotes')));
+    update public.records r set pushed_by = null where r.space_id = v_space and r.pushed_by = auth.uid();
   end loop;
   -- Body weight, settings and shares go with the login (cascade), but say so.
   delete from public.account_records a where a.user_id = auth.uid();
   delete from public.body_shares b where b.user_id = auth.uid();
   delete from auth.users u where u.id = auth.uid();
 end;
+$$;
+
+-- Whether an account is gone, for a phone that asked to delete it and never heard back, or whose
+-- sign-in stopped working: its login can't answer any more, so this needs none. It takes the
+-- account's random id and says nothing else about it. An id that never existed reads as deleted.
+create or replace function public.account_deleted(p_account uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_account is not null and not exists (select 1 from auth.users u where u.id = p_account);
 $$;
 
 -- ---------- personal records ----------
@@ -1011,6 +1121,11 @@ begin
   end if;
   -- One push per space at a time, so revisions commit in order.
   perform pg_advisory_xact_lock(hashtextextended(p_space::text, 0));
+  -- They may have left or deleted their account, or the space may be gone, while this waited for its
+  -- turn (see depart_space and delete_account). Nothing they sent may land after that.
+  if public.member_role(p_space) is distinct from v_role then
+    raise exception 'not a member of this space' using errcode = '42501';
+  end if;
 
   create temp table if not exists pg_temp.incoming (kind text, id text, data jsonb, sent jsonb, updated_at bigint, refused text) on commit drop;
   truncate pg_temp.incoming;
@@ -1153,7 +1268,7 @@ begin
   foreach f in array array[
     'public.is_space_member(uuid)', 'public.member_role(uuid)', 'public.my_account_type()', 'public.set_account_type(text)',
     'public.my_spaces()', 'public.create_space(text, boolean)', 'public.join_space(text)', 'public.new_invite_code(uuid)',
-    'public.remove_client(uuid)', 'public.leave_space(uuid)', 'public.delete_space(uuid)', 'public.delete_account()',
+    'public.remove_client(uuid)', 'public.leave_space(uuid)', 'public.delete_space(uuid)', 'public.depart_space(uuid, text, uuid, uuid)', 'public.delete_account()',
     'public.push_records(uuid, jsonb)', 'public.library_is_admin()', 'public.library_list()',
     'public.library_submit(text, text, text[], text[], integer, jsonb)', 'public.library_pending()',
     'public.library_review(uuid, boolean, text, text, text[], text[], integer, jsonb, boolean)',
@@ -1164,6 +1279,9 @@ begin
     execute format('revoke execute on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);
   end loop;
+  -- Asked without a sign-in: the account in question may no longer have one.
+  revoke execute on function public.account_deleted(uuid) from public;
+  grant execute on function public.account_deleted(uuid) to anon, authenticated;
   -- Helpers, not called by the app.
   revoke execute on function public.now_ms() from public, anon, authenticated;
   revoke execute on function public.goal_time(jsonb) from public, anon, authenticated;

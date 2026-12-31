@@ -15,9 +15,15 @@ import WorkoutSync
 @MainActor @Observable
 final class CoachingModel {
     enum CardOrder: String, CaseIterable, Identifiable {
-        case attention, name
+        case attention, quiet, name
         var id: String { rawValue }
-        var title: String { self == .attention ? "needs attention" : "name" }
+        var title: String {
+            switch self {
+            case .attention: "needs attention"
+            case .quiet: "quietest"
+            case .name: "name"
+            }
+        }
     }
 
     enum Access {
@@ -36,8 +42,12 @@ final class CoachingModel {
     private(set) var cards: [ClientCard] = []
     private(set) var loadingCards = false
     private(set) var busy = false
+    /// The client whose card was tapped, while their space opens.
+    private(set) var opening: String?
     private(set) var thisWeek: (week: String, row: RecordValue?)?
     private(set) var departure: DepartureReview?
+    /// A confirmed leave or delete that is running.
+    private(set) var departing: CoachingDeparture?
     var order: CardOrder = .attention
     /// Shown in an alert. Messages carry no record text or address.
     var problem: CoachingError?
@@ -47,9 +57,16 @@ final class CoachingModel {
     /// The account's list of spaces changed here. The app then syncs, which
     /// updates its switcher and settles a space that is gone.
     @ObservationIgnored var onSpacesChanged: (() -> Void)?
+    /// A client was opened from their card. The app closes this screen and
+    /// lands on their Workout tab. The offline host has nowhere to land.
+    @ObservationIgnored var onOpened: ((CoachingSpace) -> Void)?
+    /// A leave or delete starts or ends here, so the app root doesn't also announce it.
+    @ObservationIgnored var onDeparting: ((Bool) -> Void)?
     @ObservationIgnored private var coordinator: CoachingCoordinator?
     /// `show` is changing the session itself and refreshes when it is done.
     @ObservationIgnored private var showing = false
+    /// A departure just ended. The scope it opened must not clear what it said.
+    @ObservationIgnored private var departed = false
     @ObservationIgnored private let rules: ClientOverviewRules
     /// The coordinator's clock: fixed in DEBUG scenarios so captures are stable.
     @ObservationIgnored let now: @Sendable () -> Int64
@@ -66,8 +83,6 @@ final class CoachingModel {
     }
 
     var available: Bool { access == .ready }
-    /// Leaving a trainer and deleting a client's space.
-    var offersDepartures: Bool { coordinator?.allowsDepartures ?? false }
 
     /// The app follows its account session: a new scope drops everything
     /// shown, and an ended one closes the screen. `coordinator` is nil until
@@ -79,8 +94,11 @@ final class CoachingModel {
         guard !(ready && showing) else { return }
         clear()
         state = nil
-        problem = nil
-        notice = nil
+        if !(ready && departed) {
+            problem = nil
+            notice = nil
+        }
+        departed = false
         loadFailed = false
         await coordinator?.invalidate()
         if ready && presented { await refresh() }
@@ -92,8 +110,14 @@ final class CoachingModel {
     var sortedCards: [ClientCard] {
         switch order {
         case .name: cards
-        case .attention: ClientOverviewRules.sortNeedsAttention(cards, name: { $0.space.name }, summary: { $0.summary })
+        case .quiet: ClientOverviewRules.sortQuietest(cards, name: { $0.space.name }, summary: Self.counted)
+        case .attention: ClientOverviewRules.sortNeedsAttention(cards, name: { $0.space.name }, summary: Self.counted)
         }
+    }
+
+    /// A client who hasn't joined has no training to sort by (web `counted`).
+    private static func counted(_ card: ClientCard) -> ClientSummary? {
+        card.space.awaitingClient ? nil : card.summary
     }
 
     // MARK: Plumbing
@@ -165,14 +189,42 @@ final class CoachingModel {
     }
 
     func show(_ space: CoachingSpace) async {
+        await settle(moved: await move(to: space))
+    }
+
+    /// Opens a client from their card, the way the switcher does: unsent
+    /// changes go up first, or it stays here and says why.
+    func open(_ space: CoachingSpace) async {
+        guard opening == nil, !busy else { return }
+        opening = space.id
+        defer { opening = nil }
+        let shown = state?.shown?.id.utf8.elementsEqual(space.id.utf8) ?? false
+        let moved = shown ? true : await move(to: space)
+        guard moved, let onOpened else {
+            await settle(moved: moved)
+            // A change underneath is refused without a message of its own.
+            if !moved, access == .ready, problem == nil { problem = .stale }
+            return
+        }
+        // Nothing of the old space may show if this screen opens again.
         clear()
+        state = nil
+        presented = false
+        onOpened(space)
+    }
+
+    private func move(to space: CoachingSpace) async -> Bool {
         showing = true
-        let moved: Void? = await run({ try await $0.show(space.id) })
-        showing = false
-        // A refused switch dropped the cards above. Read them again.
+        defer { showing = false }
+        return await run({ try await $0.show(space.id) }) != nil
+    }
+
+    private func settle(moved: Bool) async {
+        // The cards are from before the switch, or before its refusal. Read them again.
+        clear()
         let refused = problem
         await refresh()
-        if moved == nil, problem == nil { problem = refused }
+        if !moved, problem == nil { problem = refused }
     }
 
     @discardableResult
@@ -332,26 +384,41 @@ final class CoachingModel {
 
     func cancelDeparture() { departure = nil }
 
-    /// After the person confirmed the reviewed message. Unsent edits are
-    /// sent first; dropping them needs `dropUnsent` from a second confirmation.
-    func depart(dropUnsent: Bool) async {
+    /// After the person confirmed the reviewed message. Unsent edits go up
+    /// first when leaving, and nothing happens if they can't.
+    func depart() async {
         guard let review = departure else { return }
         departure = nil
-        if review.unsent > 0 && !dropUnsent {
-            _ = await run({ try await $0.syncNow() })
-        }
-        // A fresh review after the sync: the old one names an older grant.
-        var current: DepartureReview? = review
-        if review.unsent > 0 && !dropUnsent {
-            current = await run({ try await $0.review(review.action) })
-        }
-        guard let current else { return }
-        guard await run({ try await $0.depart(current, confirmed: true, dropUnsent: dropUnsent) }) != nil else {
-            if case .unsentChanges? = problem { departure = current }
+        departing = review.action
+        showing = true
+        onDeparting?(true)
+        let done: Void? = await run({ try await $0.depart(review, confirmed: true) })
+        let failure = problem
+        // No answer yet: the account is closed and its own screen says so.
+        guard failure != .departureUnconfirmed else {
+            problem = nil
+            finishDeparting()
             return
         }
+        departed = true
         clear()
-        notice = review.action == .leave ? "you left \(review.space.label)." : "\(review.space.name) was deleted."
+        if done != nil {
+            notice = review.action == .leave ? "you left \(review.space.counterpart)." : "\(review.space.name)'s space was deleted."
+        }
         await refresh()
+        if done == nil {
+            // Something replaced the reviewed space before anything was sent.
+            problem = failure ?? .departureRefused
+        } else if problem == .locked {
+            // No space is left to show coaching in. The app root says it worked.
+            problem = nil
+        }
+        finishDeparting()
+    }
+
+    private func finishDeparting() {
+        showing = false
+        departing = nil
+        onDeparting?(false)
     }
 }

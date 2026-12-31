@@ -61,6 +61,14 @@ final class TrainingDebug {
         return WriteFault(inject: failPreference)
     }
 
+    /// One Undo finds the program changed, as when a sync brought a change.
+    private var staleUndo = ProcessInfo.processInfo.arguments.contains("-staleUndo")
+    func undoIsStale(_ action: CorrectionAction) -> Bool {
+        guard Self.testing, staleUndo, action.isUndo else { return false }
+        staleUndo = false
+        return true
+    }
+
     /// Preserve the original one-shot failure flags when an action gains Undo.
     func correctionFault(_ action: CorrectionAction) -> WriteFault {
         switch action {
@@ -165,7 +173,7 @@ final class TrainingDebug {
 
     var backupClockRewound: Bool { Self.testing && rewoundBackupClock }
 
-    func beforeRestore(_ store: WorkoutStore, in space: ShownSpace, resolution: GoalResolution?) async throws {
+    func beforeRestore(_ store: TrainingStore, in space: ShownSpace, resolution: GoalResolution?) async throws {
         if Self.testing && resolution != nil && staleGoalRestore {
             staleGoalRestore = false
             try await store.command(in: space) { tx in
@@ -192,7 +200,7 @@ final class TrainingDebug {
         }
     }
 
-    func beforeImport(_ store: WorkoutStore, in space: ShownSpace) async throws {
+    func beforeImport(_ store: TrainingStore, in space: ShownSpace) async throws {
         if Self.testing && staleNextImport {
             staleNextImport = false
             try await store.command(in: space) { tx in
@@ -212,7 +220,7 @@ final class TrainingDebug {
         }
     }
 
-    func saveFault(logging: Bool, change: PauseChange?, correction: DurationCorrection?,
+    func saveFault(logging: Bool, change: ClockChange?, correction: DurationCorrection?,
                    edit: TrainingModel.Edit?, draft: TrainingModel.DraftRoute?) -> WriteFault {
         let inject = (logging && failNextLog) || (change == .pause && failNextPause)
             || (correction != nil && failNextCorrection)

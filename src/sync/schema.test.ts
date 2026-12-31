@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import type { PGlite } from '@electric-sql/pglite';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import goalMerge from '../../fixtures/goal-merge.json' with { type: 'json' };
 import { ACCOUNT_KINDS, CLIENT_WRITABLE, RECORD_KINDS, TRAINER_UNWRITABLE } from '../domain/kinds';
 import { db } from '../db/db';
@@ -324,6 +325,136 @@ describe('supabase schema', () => {
     expect((await pg.query('select 1 from public.spaces where id = $1', [bo.id])).rows).toEqual([]);
   });
 
+  describe('leaving and deleting by operation (depart_space)', () => {
+    type Mine = { id: string; invite_code: string; membership: string; members: number };
+    const mine = async (user: string, id: string) => (await as(user, () => pg.query<Mine>('select * from public.my_spaces() where id = $1', [id]))).rows[0];
+    const depart = (user: string, operation: string, action: string, id: string, membership: string) =>
+      as(user, () => pg.query<{ operation: string; accepted: boolean }>('select * from public.depart_space($1, $2, $3, $4)', [operation, action, id, membership])).then((r) => {
+        expect(r.rows).toEqual([{ operation, accepted: r.rows[0]!.accepted }]);
+        return r.rows[0]!.accepted;
+      });
+    let kit: Mine;
+    let stay = '';
+    const rejoin = async () => {
+      await join(OTHER, (await mine(ME, kit.id))!.invite_code);
+      stay = (await mine(OTHER, kit.id))!.membership;
+    };
+
+    beforeEach(async () => {
+      await pg.query('delete from public.join_attempts');
+      kit = (await as(ME, () => pg.query<Mine>(`select * from public.create_space('kit')`))).rows[0]!;
+      await rejoin();
+      return async () => {
+        await pg.query('delete from public.spaces where id = $1', [kit.id]);
+        await pg.query('delete from public.departures');
+        await pg.query('delete from public.join_attempts');
+      };
+    });
+
+    it('answers a repeated leave the same way, and never acts on a later stay', async () => {
+      const op = randomUUID();
+      const code = (await mine(ME, kit.id))!.invite_code;
+      expect(await depart(OTHER, op, 'leave', kit.id, stay)).toBe(true);
+      expect(await mine(OTHER, kit.id)).toBeUndefined();
+      expect((await join(OTHER, code)).rows).toEqual([]);
+      const old = stay;
+      await rejoin();
+      expect(stay).not.toBe(old);
+      const fresh = (await mine(ME, kit.id))!.invite_code;
+      expect(await depart(OTHER, op, 'leave', kit.id, old)).toBe(true);
+      expect(await depart(OTHER, randomUUID(), 'leave', kit.id, old)).toBe(true);
+      // Used again for something else, an operation does nothing.
+      expect(await depart(OTHER, op, 'leave', kit.id, stay)).toBe(false);
+      expect((await mine(OTHER, kit.id))!.membership).toBe(stay);
+      expect((await mine(ME, kit.id))!.invite_code).toBe(fresh);
+      // The schema can be run again without changing anyone's stay or answer.
+      await pg.exec(schemaSql());
+      expect((await mine(OTHER, kit.id))!.membership).toBe(stay);
+      expect(await depart(OTHER, op, 'leave', kit.id, old)).toBe(true);
+    });
+
+    it('tells a second device that asks at once that it is done, and changes the code only once', async () => {
+      const [a, b] = [randomUUID(), randomUUID()];
+      expect(await depart(OTHER, a, 'leave', kit.id, stay)).toBe(true);
+      const code = (await mine(ME, kit.id))!.invite_code;
+      expect(await depart(OTHER, b, 'leave', kit.id, stay)).toBe(true);
+      expect((await mine(ME, kit.id))!.invite_code).toBe(code);
+      expect((await pg.query('select operation from public.departures')).rows).toEqual([{ operation: a }]);
+    });
+
+    it('deletes a client space once; the answer outlives the space', async () => {
+      const op = randomUUID();
+      const { membership } = (await mine(ME, kit.id))!;
+      expect(await depart(ME, op, 'deleteSpace', kit.id, membership)).toBe(true);
+      expect((await pg.query('select 1 from public.spaces where id = $1', [kit.id])).rows).toEqual([]);
+      expect(await depart(ME, op, 'deleteSpace', kit.id, membership)).toBe(true);
+      // The client asking to leave what's gone already is refused, and has nothing left there.
+      expect(await depart(OTHER, randomUUID(), 'leave', kit.id, stay)).toBe(false);
+      expect(await mine(OTHER, kit.id)).toBeUndefined();
+    });
+
+    it("refuses the wrong role, a personal space, another stay and someone else's operation", async () => {
+      const op = randomUUID();
+      const trainer = (await mine(ME, kit.id))!.membership;
+      expect(await depart(OTHER, op, 'deleteSpace', kit.id, stay)).toBe(false);
+      expect(await depart(ME, op, 'leave', kit.id, trainer)).toBe(false);
+      expect(await depart(ME, op, 'deleteSpace', kit.id, stay)).toBe(false);
+      const own = (await as(ME, () => pg.query<Mine>(`select * from public.create_space('mine', true)`))).rows[0]!;
+      expect(await depart(ME, op, 'deleteSpace', own.id, own.membership)).toBe(false);
+      expect(await depart(ME, op, 'deleteSpace', kit.id, own.membership)).toBe(false);
+      for (const user of [STRANGER, ME]) expect(await depart(user, op, 'leave', kit.id, stay)).toBe(false);
+      expect((await mine(ME, kit.id))!.members).toBe(2);
+      expect(await depart(OTHER, op, 'leave', kit.id, stay)).toBe(true);
+      // Theirs now, and still nothing to anyone who has the ids.
+      for (const user of [STRANGER, ME]) expect(await depart(user, op, 'leave', kit.id, stay)).toBe(false);
+      for (const user of [OTHER, ME]) await expect(as(user, () => pg.query('select * from public.departures'))).rejects.toThrow(/permission denied/);
+      await expect(depart(OTHER, op, 'sell', kit.id, stay)).rejects.toThrow(/invalid request/);
+    });
+
+    it('keeps a refusal after a removal, even once they are back', async () => {
+      const op = randomUUID();
+      const code = (await mine(ME, kit.id))!.invite_code;
+      const removed = (await as(ME, () => pg.query<Mine>('select * from public.remove_client($1)', [kit.id]))).rows[0]!;
+      expect(removed.invite_code).not.toBe(code);
+      expect((await join(OTHER, code)).rows).toEqual([]);
+      const old = stay;
+      expect(await depart(OTHER, op, 'leave', kit.id, old)).toBe(false);
+      await rejoin();
+      expect(await depart(OTHER, op, 'leave', kit.id, old)).toBe(false);
+      expect((await mine(OTHER, kit.id))!.membership).toBe(stay);
+    });
+
+    it.each([
+      ['they left', 'delete from public.space_members m where m.space_id = p_space and m.user_id = auth.uid();'],
+      ['their role changed', "update public.space_members m set role = 'trainer' where m.space_id = p_space and m.user_id = auth.uid();"],
+    ])('refuses a push if %s while it waited for its turn', async (_what, change) => {
+      // One connection can't wait for itself, so the change happens inside the push, as it gets the lock.
+      const lock = 'perform pg_advisory_xact_lock(hashtextextended(p_space::text, 0));';
+      const { def } = (await pg.query<{ def: string }>(`select pg_get_functiondef('public.push_records(uuid, jsonb)'::regprocedure) def`)).rows[0]!;
+      expect(def.split(lock)).toHaveLength(2);
+      const send = (id: string) => as(OTHER, () => push(kit.id, [rec('setLogs', id, 1, 100)]));
+      await send('before');
+      await pg.exec(def.replace(lock, () => `${lock} ${change}`));
+      try {
+        await expect(send('after')).rejects.toThrow(/not a member of this space/);
+      } finally {
+        await pg.exec(def);
+      }
+      expect((await pg.query('select id from public.records where space_id = $1', [kit.id])).rows).toEqual([{ id: 'before' }]);
+    });
+
+    it('is not for signed-out callers, and forgets an account with the account', async () => {
+      await pg.exec('set role anon');
+      await expect(pg.query('select * from public.depart_space($1, $2, $3, $4)', [randomUUID(), 'leave', kit.id, stay])).rejects.toThrow(/permission denied/);
+      await pg.exec('reset role');
+      const user = randomUUID();
+      await pg.query(`insert into auth.users values ($1, 'gone@example.test')`, [user]);
+      await pg.query('insert into public.departures (user_id, operation, action, space_id, membership) values ($1, $2, $3, $4, $5)', [user, randomUUID(), 'leave', kit.id, stay]);
+      await as(user, () => pg.query('select public.delete_account()'));
+      expect((await pg.query('select 1 from public.departures where user_id = $1', [user])).rows).toEqual([]);
+    });
+  });
+
   it('caps a trainer at 50 client spaces', async () => {
     const n = Number((await pg.query<{ n: string }>(`select count(*) n from public.spaces where created_by = $1 and not personal`, [ME])).rows[0]!.n);
     for (let i = n; i < 50; i++) await as(ME, () => pg.query(`select * from public.create_space('c${i}')`));
@@ -345,6 +476,89 @@ describe('supabase schema', () => {
     expect(log.data).not.toHaveProperty('actualWeight');
     // The trainer's records stay.
     expect((await as(ME, () => pull(space, 0))).some((r) => r.id === 'p1')).toBe(true);
+  });
+});
+
+/** What the delete screen and the privacy policy promise (web's Sync.tsx, the iPhone's AccountDeletionView.swift). */
+describe('deleting an account', () => {
+  const COACH = '00000000-0000-0000-0000-0000000000d1';
+  const ANA = '00000000-0000-0000-0000-0000000000d2';
+  const FINDER = '00000000-0000-0000-0000-0000000000d3';
+  const deleted = (id: string | null) =>
+    pg.transaction(async (tx) => {
+      await tx.exec('set local role anon');
+      return (await tx.query<{ gone: boolean }>('select public.account_deleted($1) as gone', [id])).rows[0]!.gone;
+    });
+  let hers = '';
+  let code = '';
+
+  beforeAll(async () => {
+    await pg.exec(`insert into auth.users values ('${COACH}', 'dcoach@example.test'), ('${ANA}', 'ana@example.test'), ('${FINDER}', null)`);
+    await as(COACH, () => pg.query(`select public.set_account_type('trainer')`));
+    const made = await as(COACH, () => pg.query<{ id: string; invite_code: string }>(`select * from public.create_space('ana')`));
+    hers = made.rows[0]!.id;
+    code = made.rows[0]!.invite_code;
+    await join(ANA, code);
+  });
+
+  it("erases what a client wrote over a trainer's records, keeps the program, and retires the invite code", async () => {
+    await as(COACH, () =>
+      push(hers, [
+        rec('programs', 'plan', 1, 100, { name: 'coach plan', weeks: 4 }),
+        rec('exercises', 'row', 1, 100, { programId: 'plan', name: 'row' }),
+        rec('setPlans', 'goal', 1, 100, { programId: 'plan', exerciseId: 'row', targetWeight: 40 }),
+        // The trainer logged these first, in person. The client then corrected one.
+        rec('setLogs', 'corrected', 1, 100, { programId: 'plan', actualWeight: 40 }),
+        rec('setLogs', 'coachs', 1, 100, { programId: 'plan', actualWeight: 50 }),
+      ]),
+    );
+    await as(ANA, () =>
+      push(hers, [
+        rec('setLogs', 'corrected', 2, 200, { programId: 'plan', actualWeight: 45 }),
+        rec('setLogs', 'own', 2, 200, { programId: 'plan', actualWeight: 47 }),
+        rec('exerciseNotes', 'note', 2, 200, { programId: 'plan', text: 'knee hurts' }),
+        rec('setPlans', 'goal', 2, 200, { programId: 'plan', exerciseId: 'row', targetWeight: 45 }),
+      ]),
+    );
+    // From before the server recorded who created a record.
+    await pg.query(`update public.records set created_by = null where space_id = $1 and id = 'own'`, [hers]);
+    expect(await deleted(ANA)).toBe(false);
+    await as(ANA, () => pg.query('select public.delete_account()'));
+
+    const rows = Object.fromEntries((await as(COACH, () => pull(hers, 0))).map((r) => [r.id, r.data as Record<string, unknown>]));
+    for (const id of ['corrected', 'own', 'note']) {
+      expect(rows[id]!.deletedAt).toBeGreaterThan(0);
+      expect(rows[id]).not.toHaveProperty('actualWeight');
+      expect(rows[id]).not.toHaveProperty('text');
+    }
+    expect(rows.coachs).toMatchObject({ actualWeight: 50 });
+    expect(rows.plan).toMatchObject({ name: 'coach plan' });
+    expect(rows.goal).toMatchObject({ targetWeight: 45 });
+    // No row still names the account.
+    expect((await pg.query('select id from public.records where created_by = $1 or pushed_by = $1', [ANA])).rows).toEqual([]);
+    expect((await pg.query('select 1 from public.space_members where user_id = $1', [ANA])).rows).toEqual([]);
+    expect((await join(FINDER, code)).rows).toEqual([]);
+  });
+
+  it('can be asked again after a lost reply, and nothing sent afterwards lands', async () => {
+    // The access token outlives the login for up to an hour.
+    await as(ANA, () => pg.query('select public.delete_account()'));
+    await expect(as(ANA, () => push(hers, [rec('setLogs', 'late', 3, 300, { programId: 'plan' })]))).rejects.toThrow(/not a member/);
+    await expect(as(ANA, () => pg.query(`select * from public.create_space('mine', true)`))).rejects.toThrow(/foreign key/);
+    expect((await as(COACH, () => pull(hers, 0))).some((r) => r.id === 'late')).toBe(false);
+  });
+
+  it('tells a phone without a sign-in only whether an account is gone', async () => {
+    expect(await deleted(ANA)).toBe(true);
+    expect(await deleted(COACH)).toBe(false);
+    expect(await deleted(null)).toBe(false);
+    expect((await as(COACH, () => pg.query<{ gone: boolean }>('select public.account_deleted($1) as gone', [COACH]))).rows[0]!.gone).toBe(false);
+  });
+
+  it("deletes a trainer's client spaces with everything in them", async () => {
+    await as(COACH, () => pg.query('select public.delete_account()'));
+    expect((await pg.query('select 1 from public.spaces where id = $1', [hers])).rows).toEqual([]);
+    expect((await pg.query('select 1 from public.records where space_id = $1', [hers])).rows).toEqual([]);
   });
 });
 

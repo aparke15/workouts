@@ -25,9 +25,13 @@ public struct CoachingSpace: Sendable, Equatable, Identifiable {
     public let personal: Bool
     public let trainerEmail: String?
     public let members: Int
+    /// This account's current stay. Leaving or deleting names it, so a
+    /// repeat can't end a later one. Nil when the server doesn't give one.
+    public let membership: UUID?
 
     public init(id: String, name: String, inviteCode: String? = nil, inviteExpiresAt: Int64? = nil,
-                role: CoachingRole, personal: Bool, trainerEmail: String? = nil, members: Int) {
+                role: CoachingRole, personal: Bool, trainerEmail: String? = nil, members: Int,
+                membership: UUID? = nil) {
         self.id = id
         self.name = name
         self.inviteCode = inviteCode
@@ -36,6 +40,7 @@ public struct CoachingSpace: Sendable, Equatable, Identifiable {
         self.personal = personal
         self.trainerEmail = trainerEmail
         self.members = members
+        self.membership = membership
     }
 
     /// A trainer's client space where the client has not joined yet.

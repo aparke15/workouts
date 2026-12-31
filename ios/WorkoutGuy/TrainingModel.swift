@@ -10,6 +10,7 @@ struct RandomIDs: IDSource {
 @MainActor @Observable
 final class TrainingModel {
     let alerts: RestAlerts
+    @ObservationIgnored private let restCue = RestCue()
 
     init() {
         let center: any RestNotificationCenter
@@ -20,12 +21,24 @@ final class TrainingModel {
         #endif
         alerts = RestAlerts(center: center, now: { TrainingModel.now })
         alerts.onExpiry = { [weak self] _ in self?.persistExpiry() }
+        alerts.onCue = { [restCue] _ in restCue.play() }
     }
 
     private(set) var recoveryClock = TrainingModel.now
 
     func refreshRecoveryClock() {
         recoveryClock = Self.now
+    }
+
+    /// Updates the reminder in place. Notices with Undo stay on screen.
+    func updateBackupFacts(_ change: (inout BackupFacts) -> Void) {
+        guard var latest = snapshot, var facts = latest.backup else { return }
+        change(&facts)
+        latest.backup = facts
+        let (copied, recovered) = (copyNotice, recoveryNotice)
+        snapshot = latest
+        copyNotice = copied
+        recoveryNotice = recovered
     }
 
     func activate() {
@@ -60,8 +73,25 @@ final class TrainingModel {
     func committed(to store: TrainingStore) {
         if self.store === store, !store.isLocal { onAccountEdit?() }
     }
+    /// The built-in catalog, plus the shared exercises saved for this account.
+    private(set) var library = ExerciseLibrary.builtIn
+
+    /// After entering an account, sharing an exercise or a refresh from the server.
+    func loadLibrary() async {
+        guard let store, !store.isLocal, let space,
+              let shared = try? await store.command(in: space, { try $0.sharedEntries() }),
+              self.store === store else { return }
+        let merged = ExerciseLibrary.builtIn.merging(shared)
+        guard merged.entries != library.entries else { return }
+        library = merged
+        // Muscles are worked out when history loads.
+        historyRevision += 1
+    }
+
     /// False while a client's space is shown: only their trainer makes programs.
     var canEditPrograms = true
+    /// False while a trainer shows a client's space: the notes there are the client's.
+    var canWriteNotes = true
     var snapshot: TrainingSnapshot? {
         willSet { copyNotice = nil; recoveryNotice = nil }
     }
@@ -220,6 +250,7 @@ extension TrainingModel {
             space = scope.shown
             store = route
             alerts.update(snapshot?.session?.rest, pausedAt: snapshot?.session?.pausedAt)
+            await loadLibrary()
         } catch {
             guard account?.scope == scope else { return }
             openFailed = true
@@ -239,6 +270,7 @@ extension TrainingModel {
         draftProblem = nil
         createdInactive = nil
         openCues = []
+        library = .builtIn
         invalidateShownSpace()
         openFailed = false
         historyRevision += 1
@@ -276,23 +308,27 @@ extension TrainingModel {
 }
 
 extension TrainingModel {
-    /// Backups, program files and CSV stay local-only (ADR 0010): the raw
-    /// writer is handed out only while the local scope is shown.
-    func backupDestination() throws -> (WorkoutStore, ShownSpace) {
-        guard let store, store.isLocal, let writer, let space, !saving else { throw StoreError.wrongSpace }
-        return (writer, space)
+    /// Program files, restores and CSV work on the shown space, signed in or
+    /// out, through the same scoped store as every other edit.
+    func backupDestination() throws -> (TrainingStore, ShownSpace) {
+        guard let store, let space, !saving else { throw StoreError.wrongSpace }
+        return (store, space)
     }
 
     // A change of generation needs a fresh preview. Never carry a preview
     // across an owner or space change, even after a failed confirmation.
     func refreshBackupDestination() async throws {
-        let (store, _) = try backupDestination()
-        let shown = try await store.shownSpace()
-        guard shown.owner == .anonymous, shown.id == ShownSpace.local.id else {
-            throw PhoneBackupError.unsupportedDestination
+        let (store, current) = try backupDestination()
+        var shown = current
+        // A signed-in scope never gets a newer generation. It is replaced.
+        if store.isLocal, let writer {
+            shown = try await writer.shownSpace()
+            guard shown.owner == .anonymous, shown.id == ShownSpace.local.id else {
+                throw PhoneBackupError.unsupportedDestination
+            }
         }
         let latest = try await store.command(in: shown) { try $0.trainingSnapshot() }
-        guard self.store?.isLocal == true else { throw StoreError.wrongSpace }
+        guard self.store === store else { throw StoreError.wrongSpace }
         space = shown
         snapshot = latest
         historyRevision += 1
@@ -303,6 +339,14 @@ extension TrainingModel {
         guard let store, let space else { throw StoreError.wrongSpace }
         return try await store.command(in: space) { try $0.workoutHistory(dates) }
     }
+
+    /// The Workout tab's week: workouts on each day, Sunday first, and the calendar's mark.
+    func week(at now: Int64, _ dates: LocalDates) async throws -> (workouts: [Int], mark: CalendarMark?) {
+        guard let store, let space else { throw StoreError.wrongSpace }
+        return try await store.command(in: space) {
+            (try $0.weekWorkouts(at: now, dates), try $0.accountPreferences().storedMark)
+        }
+    }
 }
 
 extension TrainingModel {
@@ -311,8 +355,8 @@ extension TrainingModel {
     enum Edit { case history, startInterval, plates, focus, finishDraft, programStructure }
 
     /// An expiry may commit by itself or alongside the next user action.
-    func save(logging: Bool = false, change: PauseChange? = nil, edit: Edit? = nil, draft: DraftRoute? = nil,
-              _ mutation: Mutation? = nil) {
+    func save(logging: Bool = false, change: ClockChange? = nil, edit: Edit? = nil, draft: DraftRoute? = nil,
+              sharing: LibrarySuggestion? = nil, _ mutation: Mutation? = nil) {
         guard let store, let space, !saving, mutation != nil || draft != nil || alerts.observed != nil else { return }
         if !canEditPrograms, draft?.makesProgram == true {
             draftProblem = Self.trainerOnly
@@ -350,6 +394,7 @@ extension TrainingModel {
                 case nil: break
                 }
                 try mutation?(tx, stamp)
+                if let sharing { try tx.queueSuggestion(sharing) }
                 #if DEBUG
                 try fault.check()
                 #endif
@@ -361,6 +406,7 @@ extension TrainingModel {
             do {
                 let committed = try await pending.value
                 self.committed(to: store)
+                if sharing != nil { Task { await loadLibrary() } }
                 // The grant or shown space changed while this was saving:
                 // leaveScope already cleared the screen and the flag.
                 guard self.store === store else { return }
@@ -437,10 +483,10 @@ extension TrainingModel {
                 // The space changed while this was saving. The screen is already another scope's.
             } catch StoreError.wrongSpace {
                 invalidateShownSpace()
-            } catch is ProgramPermissionError {
+            } catch let refusal as ProgramPermissionError {
                 saving = false
                 editor = nil
-                draftProblem = Self.trainerOnly
+                draftProblem = Self.refusal(refusal)
             } catch let error where error is ProgramScheduleError || error is WorkoutInputError || error is PlateSettingsError {
                 editor = nil
                 historyEditor = nil
@@ -467,13 +513,21 @@ extension TrainingModel {
                 correction = request
             } catch {
                 saving = false
-                retry = { [weak self] in self?.save(logging: logging, change: change, edit: edit, draft: draft, mutation) }
+                retry = { [weak self] in self?.save(logging: logging, change: change, edit: edit, draft: draft,
+                                             sharing: sharing, mutation) }
                 showFailure = true
             }
         }
     }
 
-    static let trainerOnly = "Nothing changed. Only your trainer can change programs here."
+    nonisolated static func refusal(_ error: ProgramPermissionError) -> String {
+        switch error {
+        case .trainerOnly: trainerOnly
+        case .clientWritesNotes: "Nothing changed. Only your client writes workout notes here. You can reply to them."
+        }
+    }
+
+    nonisolated static let trainerOnly = "Nothing changed. Only your trainer can change programs here."
 
     static func backupEditMessage(_ problem: PhoneBackupError) -> String {
         if case .rowsWouldBeSkipped(let skipped) = problem, (skipped["future"].int ?? 0) > 0 {

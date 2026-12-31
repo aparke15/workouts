@@ -504,6 +504,41 @@ extension ProgramLineupTests {
 }
 
 extension ProgramLineupTests {
+    /// At large text the week leaves the top to the program, so a small phone still shows Start workout.
+    func testLargeTextPutsTheWeekBelowTheProgram() {
+        launch()
+        create("Block", first: true)
+        let week = app.buttons["workout.week"], program = app.buttons["program.edit.strength"]
+        XCTAssertTrue(program.waitForExistence(timeout: 8))
+        XCTAssertLessThan(week.frame.maxY, program.frame.minY)
+        app.terminate()
+        launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXL"])
+        XCTAssertTrue(program.waitForExistence(timeout: 8))
+        XCTAssertTrue(week.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(week.frame.minY, program.frame.maxY)
+    }
+
+    func testFinishedProgramOffersTheNextOneFromTheWorkoutTab() {
+        launch()
+        create("Block", first: true)
+        XCTAssertFalse(app.buttons["workout.startNext"].exists)
+        select("Current strength program, Block")
+        tap("End program")
+        tap("Confirm end")
+        see("Done. Nice work.")
+        see("Block")
+        tap("workout.results")
+        see("0 of 0 sets done")
+        tap("Cancel")
+        tap("workout.startNext")
+        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["Program name"].value as? String, "Block (next)")
+        tap("Next: edit program")
+        tap("Create program")
+        see("Week 1 of 6")
+        XCTAssertFalse(app.buttons["workout.startNext"].exists)
+    }
+
     func testProgramRecoveryUntrainedImmediateDeleteAndUndo() {
         launch()
         create("Spare", first: true)

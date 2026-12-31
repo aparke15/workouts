@@ -78,12 +78,15 @@ final class SyncGate: Sendable {
 package final class SyncBinding: Sendable {
     package let space: ShownSpace
     let valid: @Sendable () -> Bool
-    private let client = OSAllocatedUnfairLock(initialState: false)
+    private let role = OSAllocatedUnfairLock(initialState: (client: false, trainsClient: false))
 
-    /// From the latest membership list read under this binding. A signed-in
-    /// store never opens before one, so false means the account may edit.
-    package var isClient: Bool { client.withLock { $0 } }
-    package func recordRole(isClient: Bool) { client.withLock { $0 = isClient } }
+    /// From the latest membership list read under this binding, or the one
+    /// saved for this space when it opened without a connection. A signed-in
+    /// store never opens before either, so false means the account may edit.
+    package var isClient: Bool { role.withLock { $0.client } }
+    /// A client's space seen by their trainer. The notes there are the client's.
+    package var trainsClient: Bool { role.withLock { $0.trainsClient } }
+    package func recordRole(isClient: Bool, trainsClient: Bool) { role.withLock { $0 = (isClient, trainsClient) } }
 
     init(_ space: ShownSpace, valid: @escaping @Sendable () -> Bool = { true }) {
         self.space = space

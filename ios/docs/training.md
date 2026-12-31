@@ -137,7 +137,32 @@ even during pause. Only a running rest can schedule an alert. A matching
 notification still visible in Notification Center proves delivery even
 if the clock now precedes the deadline. The app completes that rest
 without scheduling it again. Pausing, undoing, dismissing, replacing or
-finishing cancels the old request. The foreground cue is text.
+finishing cancels the old request.
+
+**The end of a rest with the app open.** The phone beeps three times, vibrates
+three times and VoiceOver says "Rest complete". The sound mixes with music and
+silent mode mutes it. The vibration also works in silent mode, unless haptics
+are turned off in Settings. iOS shows no banner for an app that is in front, so
+the two never come together. `RestAlerts` decides when to give the cue and
+`RestCue` plays it.
+
+- It comes once for each rest. A retry of a failed save, activation or a
+  relaunch never repeats it.
+- A rest whose deadline passed before the app came to the front gets no cue.
+  The alert covers that one. Control Center or a call on top doesn't count as
+  leaving the app.
+- There is none while the workout is paused, after **Dismiss rest**, or for a
+  rest that a notification already completed.
+
+The countdown stays at the top of the screen when the header scrolls away. It
+has no buttons, so it stays one line high at every text size and leaves room for
+a pinned **Log set** at the bottom. In landscape it doesn't appear.
+
+**−15 sec** and **+15 sec** follow web's `adjustRest`. They show while the rest
+is counting down, with no upper limit. Taking off more than is left ends the
+rest now, with its cue. The new deadline is saved in the session, so it survives
+a force-quit, and it replaces the pending alert. A deadline that passes between
+the tap and the commit gives no cue.
 
 Notification Center runs outside SQLite. Termination between commit and
 scheduling or cancellation may leave a missed or stale alert. iOS does
@@ -150,6 +175,14 @@ expiry write can be retried also loses the in-memory observation.
 
 Run `ios/scripts/verify.sh` from the repository root. The tests use
 synthetic records and the same v2 reference revision as W1.
+
+- `RestAlertTests` checks when the cue comes: once in front of the person,
+  not after leaving, closing, pausing, dismissing or a delivered alert. A
+  simulator can't show the sound or the vibration. Check 2.8 of the
+  [real-phone checklist](../../docs/specs/iphone-cutover.md#real-phone-checklist)
+  covers those.
+- `RestAlertTests.testAdjustedRestMovesTheAlertAndSurvivesRelaunchAndAFailedSave`
+  and `TrainingTests.testAdjustRestAcrossPauseAndRelaunch` check ±15 seconds.
 
 - `TrainingStoreTests.testW2PauseRestAndFinishAcrossSpaces` seeds
   `w2-workout-timing-pause-resume`, reopens during rest and pause, checks
@@ -234,6 +267,16 @@ shows. A fully swapped exercise or an earlier week’s replacement cannot
 intercept the tap. A repeated one-off copies the visible group with a
 fresh superset ID.
 
+A day's notes appear under the workout's title, two lines until tapped.
+A one-off from a template shows the template's guidance there.
+
+**Log set** is on screen whenever a workout opens. At accessibility text
+sizes it's pinned to the bottom, above the keyboard, and **Skip set** stays
+in the list. At other sizes it stays beside **Skip set** unless the row
+ends below the screen, as on a small phone or in landscape. It's then
+pinned for the rest of the workout. See
+[set controls](controls.md#keeping-log-set-on-screen).
+
 Use **Workout options** (ellipsis) to add an exercise just for today,
 write a workout note for the next exercise or choose **Discard workout**.
 **Keep workout** cancels. Confirming removes sets and notes created on
@@ -295,20 +338,25 @@ Run `ios/scripts/verify.sh` for these synthetic checks.
 
 The add-exercise and **Swap for today** forms suggest names from the web's
 built-in catalog. It ships inside the app, so it works signed out in
-airplane mode. A name is still any text. The library never renames an
+airplane mode. Signed in, the [shared library](#shared-exercise-library)
+is searched with it. A name is still any text. The library never renames an
 exercise, changes how it is logged or saves anything by itself.
 
 - **Add exercise.** Type part of a name, an alias such as "rdl" or several
   words in any order. Up to five suggestions appear under the field. Tapping
-  one fills in its name. Once the text is a library name, the form shows
+  one fills in its name. Names you have logged before come first, under
+  **Done before**, signed in or not. They match any metric, and picking one
+  also selects how you logged it. A name listed there isn't repeated in the
+  suggestions. Once the text is a library name, the form shows
   what it works and its **Coaching cues**. **Use coaching cues** copies them
   into **Notes** when the notes are empty. It is not offered over notes you
-  have written. Suggestions follow the selected metric, **Weight and reps**
-  or **Reps only**.
+  have written. Suggestions cover every metric. Picking one also selects
+  how it is logged. A new metric gets its own range. Rest and progression
+  follow unless you changed them.
 - **Swap for today.** Before you type, up to five **Similar exercises** to
   the planned one appear, ranked as on web. Typing searches exercises logged
-  the same way. Choosing one fills in the name. Add a starting weight if you
-  want one, then **Save swap**. Any other name still works. As on web, a
+  the same way, or all of them when you swap a timer. Choosing one fills
+  in the name. Add a starting weight if you want one, then **Save swap**. Any other name still works. As on web, a
   replacement starts without the planned exercise's notes.
 - **Logging.** Notes written on the exercise appear below **Log set** and
   **Skip set**. Without notes, an exercise named after a library entry or
@@ -335,6 +383,36 @@ The picker and logger keep their own lightweight cues even if the guide
 resource cannot be loaded. Only a resolved catalog name can be used to
 construct a demo search URL. Lookup itself makes no network request.
 
+### Shared exercise library
+
+Signed in, search, swap suggestions, the muscle map, coaching cues and
+[guides](guides.md) also know the exercises other people suggested and we
+approved, plus your own that are **Waiting for review**. A built-in name
+always wins over a shared one with the same name.
+
+- **Suggesting.** When a new name isn't in the library, the add-exercise
+  form offers **Add to the shared exercise library**. It starts on, as on
+  web, and turning it off keeps the exercise to yourself. Muscles, equipment
+  and a how-to are optional. The name, how it is logged and those choices
+  are sent, never sets, notes or who added it. A how-to that breaks a limit
+  or has a link says so and is left out. Timers are never shared.
+- **Review.** Suggestions are approved, corrected or rejected on the web only, by a
+  library admin. The phone has no review screen. Until one is
+  approved, only its author can see it.
+- **Offline.** The suggestion is saved in the same transaction as the
+  exercise and waits on the phone, up to 50 of them. It is
+  sent with a later sync, only for the account that made it. The last list
+  received stays on the phone, so shared exercises keep working when the
+  connection drops. Signing out sends what is waiting if it can, then clears
+  the saved list and the queue. See [Accounts and sync](auth-sync.md#shared-exercise-library).
+
+`SharedLibrary` in `WorkoutDomain` follows `parseSharedEntry` and
+`combineLibrary` in `src/domain/library.ts`. Everything from the server is
+untrusted text: a row with a bad name, metric or id is dropped, unknown
+muscles and equipment are removed, and a how-to outside the limits of
+`src/domain/howto.ts` is ignored. A shared exercise has no demo or external
+search.
+
 ### Refresh the bundled library
 
 Nothing in the bundled file is typed by hand. After changing the catalog
@@ -347,7 +425,10 @@ pnpm ios:library
 It writes the bundled library, exercise guides and
 `Tests/WorkoutDomainTests/LibraryCases/library-search.json`, the web's
 answers to synthetic searches, exact names, swap suggestions and cues as
-notes. `pnpm test` checks for outdated outputs, reconstructs the full
+notes. It also writes `LibraryCases/shared-library.json`: which server rows
+and how-tos the web accepts, and its search, swap and muscle answers with
+shared exercises added.
+`SharedLibraryTests` replays that file in Swift. `pnpm test` checks for outdated outputs, reconstructs the full
 instructions and checks every animation key against the catalog. It also
 applies the phone's rules to the bundled file for every name, alias and
 related name in the catalog and compares them with the web functions.
@@ -358,8 +439,7 @@ swap suggestions and cues after an offline relaunch in the simulator.
 
 ### Differences from web
 
-- Only the built-in catalog. The shared library, suggestions waiting for
-  review and "done before" names from your history are not on the phone.
+- Reviewing suggestions is on the web only.
 - [Exercise guides](guides.md) include offline instructions and
   [64 native demos](demo-player.md). Tap Play to load a demo.
   The app updates media with the installed build. External searches

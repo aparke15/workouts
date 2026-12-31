@@ -136,7 +136,7 @@ for (const answer of ['arrives', 'is lost'] as const) {
     await expect(client.getByText('on week 1 of 6')).toBeVisible();
 
     if (answer === 'is lost') {
-      await client.route('**/rest/v1/rpc/leave_space', async (route) => {
+      await client.route('**/rest/v1/rpc/depart_space', async (route) => {
         if (route.request().method() === 'POST') {
           await route.fetch();
           await route.abort();

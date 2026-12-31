@@ -418,6 +418,39 @@ extension WorkoutStoreTests {
         XCTAssertTrue(settled)
     }
 
+    /// A space opened from the phone trusts the first renewal to say whose
+    /// session it is.
+    func testSessionRenewedAsAnotherAccountClosesASavedSpaceUnsent() async throws {
+        let url = try temporaryStoreURL()
+        let remote = SyntheticAuth()
+        let first = try await remote.open(WorkoutStore(url: url))
+        try await first.login()
+        _ = try await first.switchTo("personal")
+        let loaded = try await remote.open(WorkoutStore(url: url))
+        try await loaded.resume(online: true)
+        try await loaded.sync { stamp() }
+        let store = try WorkoutStore(url: url)
+        let saved = try await remote.open(store)
+        let opened = try await saved.openSaved()
+        XCTAssertTrue(opened)
+        try await saved.writeSetting()
+        remote.state.withLock { $0.owner = "lee" }
+        let before = remote.events.count
+        await fails(SessionError.unauthorized) { try await saved.sync { stamp() } }
+        XCTAssertEqual(Array(remote.events[before...]), [.resume], "nothing is read or sent for the other account")
+        XCTAssertNil(remote.vault.load())
+        await fails(SessionError.locked) { _ = try await saved.hasSetting() }
+        let kept = try await store.withWriter { db in
+            (try db.integer("SELECT count(*) FROM account_session WHERE phase = 'denied'"),
+             try db.integer("SELECT count(*) FROM records WHERE owner = 'account:sam' AND pending IS NOT NULL"))
+        }
+        XCTAssertEqual(kept.0, 1)
+        XCTAssertEqual(kept.1, 1, "the edit waits for its owner")
+        let next = try await remote.open(WorkoutStore(url: url))
+        let reopened = try await next.openSaved()
+        XCTAssertFalse(reopened)
+    }
+
     func testSessionSignOutUsesTheTokenARunningRenewalLeaves() async throws {
         let store = try WorkoutStore(url: temporaryStoreURL())
         let remote = SyntheticAuth()
@@ -1179,11 +1212,19 @@ extension WorkoutStoreTests {
                 XCTAssertEqual(try db.integer("SELECT count(refused) FROM records"), 1)
             }
             let next = try await remote.open(WorkoutStore(url: url))
-            do { try await next.login(); XCTFail("scope change must require reopen") }
-            catch LifecycleError.denied { XCTAssertEqual(action, "removed") }
-            catch SessionError.scopeChanged { XCTAssertNotEqual(action, "removed") }
+            // The answer to a deletion was recorded before the wipe failed.
+            // It finishes offline and never asks the server again.
+            let answered = action == "deleteAccount"
+            if answered {
+                await fails(SessionError.pendingSignOut) { try await next.login() }
+                try await next.resume(online: false)
+            } else {
+                do { try await next.login(); XCTFail("scope change must require reopen") }
+                catch LifecycleError.denied { XCTAssertEqual(action, "removed") }
+                catch SessionError.scopeChanged { XCTAssertNotEqual(action, "removed") }
+            }
             await fails(SessionError.locked) { try await next.writeSetting() }
-            XCTAssertEqual(remote.state.withLock { $0.departures }, departure.map { [$0, $0] } ?? [])
+            XCTAssertEqual(remote.state.withLock { $0.departures }, departure.map { answered ? [$0] : [$0, $0] } ?? [])
             XCTAssertFalse(remote.events.contains(.membership) || remote.events.contains(.records))
             let changed = try await store.shownSpace()
             let forgotten = action == "forget" || action == "deleteAccount"

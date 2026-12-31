@@ -13,6 +13,30 @@ package struct AccountSession: Sendable {
     package let space: ShownSpace
 }
 
+/// The shown space as the last membership list described it. It opens that
+/// space without a connection, with the right permissions and name. It never
+/// authorizes a request.
+package struct SavedMembership: Codable, Sendable, Equatable {
+    package enum Role: String, Codable, Sendable { case personal, trainer, client }
+    package let role: Role
+    package let name: String
+    package let trainerEmail: String?
+    package let members: Int
+
+    package init(role: Role, name: String, trainerEmail: String?, members: Int) {
+        self.role = role
+        self.name = name
+        self.trainerEmail = trainerEmail
+        self.members = members
+    }
+}
+
+private struct StoredMembership: Codable, Equatable {
+    /// Every change of owner or space raises the generation.
+    let generation: Int64
+    let membership: SavedMembership
+}
+
 /// Only prepareAccount can pair a proposed destination with a new instance.
 /// A rotation continues an already confirmed instance.
 package struct AccountCandidate: Sendable {
@@ -48,7 +72,7 @@ extension WorkoutStore {
                 // Existing S4 stores have no trusted session. Require fresh
                 // authentication by that owner before reading their rows.
                 if case .account = try shownSpace().owner, try accountSession() == nil {
-                    try database.execute("INSERT INTO account_session VALUES (1, ?, 'denied')",
+                    try database.execute("INSERT INTO account_session(singleton, instance, phase) VALUES (1, ?, 'denied')",
                                          [.text(UUID().uuidString)])
                 }
                 return try accountSession()
@@ -62,6 +86,53 @@ extension WorkoutStore {
         try gate.locked { state in
             guard state.coordinator === lease else { throw ReplicationError.invalidated }
             return try accountSession()
+        }
+    }
+
+    private func savedMembership(in space: ShownSpace) throws -> SavedMembership? {
+        let data = try database.first("SELECT membership FROM account_session") { $0.text(0) } ?? nil
+        guard let data, let stored = try? JSONDecoder().decode(StoredMembership.self, from: Data(data.utf8)),
+              stored.generation == space.generation else { return nil }
+        return stored.membership
+    }
+
+    /// Call with a membership list the server just returned to this pass.
+    package func rememberMembership(_ membership: SavedMembership, _ pass: ReplicationPass) throws {
+        try gate.locked { state in
+            try state.check(pass)
+            guard try shownSpace() == pass.space else { throw StoreError.wrongSpace }
+            guard try savedMembership(in: pass.space) != membership else { return }
+            let stored = try JSONEncoder().encode(StoredMembership(generation: pass.space.generation, membership: membership))
+            try database.execute("UPDATE account_session SET membership = ?", [.text(String(decoding: stored, as: UTF8.self))])
+        }
+    }
+
+    /// Open the shown space from this device alone. The caller has matched the
+    /// stored credentials to this session and owner. Nil, with nothing opened,
+    /// unless a server confirmed this exact scope before, its first load
+    /// settled, and no sign-out, denial, departure or removal is recorded.
+    package func openSavedAccount(
+        _ lease: AccountLease, instance: UUID, valid: @escaping @Sendable () -> Bool
+    ) throws -> (binding: SyncBinding, membership: SavedMembership)? {
+        try gate.locked { state in
+            guard state.coordinator === lease, valid() else { throw ReplicationError.invalidated }
+            guard let saved = try accountSession(), saved.phase == .active, saved.id == instance,
+                  saved.space.id != ShownSpace.local.id, gate.unrecordedRemoval != saved.space,
+                  try database.integer("SELECT count(*) FROM lifecycle_pending") == 0,
+                  try FirstLoad.read(database, saved.space) == nil,
+                  try database.integer("""
+                      SELECT count(*) FROM cursors WHERE owner = ? AND record_set = 'space' AND space = ?
+                      """, saved.space.bindings) != 0,
+                  let membership = try savedMembership(in: saved.space) else { return nil }
+            state.invalidate()
+            state.coordinator = lease
+            let binding = SyncBinding(saved.space, valid: valid)
+            binding.recordRole(isClient: membership.role == .client, trainsClient: membership.role == .trainer)
+            state.binding = binding
+            // From an earlier launch. Local commands may run. Every sync
+            // still reads a new list before it moves a record.
+            state.membershipVerified = true
+            return (binding, membership)
         }
     }
 
@@ -172,8 +243,10 @@ extension WorkoutStore {
                     }
                     guard try shownSpace() == binding.space else { throw ReplicationError.invalidated }
                     if let newInstance = candidate.newInstance {
-                        try database.execute("INSERT OR REPLACE INTO account_session VALUES (1, ?, 'active')",
-                                             [.text(newInstance.uuidString)])
+                        try database.execute("""
+                            INSERT INTO account_session(singleton, instance, phase) VALUES (1, ?, 'active')
+                            ON CONFLICT(singleton) DO UPDATE SET instance = excluded.instance, phase = excluded.phase
+                            """, [.text(newInstance.uuidString)])
                         try save()
                         saved = true
                     }
@@ -256,6 +329,9 @@ extension WorkoutStore {
             let clearing = try database.transaction(persistRemoval: true) {
                 guard let saved = try accountSession() else { throw ReplicationError.invalidated }
                 try database.execute("UPDATE account_session SET phase = 'clearing'")
+                // An unanswered decision ends here. One still waiting while
+                // clearing means the server confirmed the deletion.
+                if saved.phase != .clearing { try database.execute("DELETE FROM lifecycle_pending") }
                 return AccountSession(id: saved.id, phase: .clearing, space: saved.space)
             }
             state.invalidate()
@@ -278,7 +354,7 @@ extension WorkoutStore {
             try remove()
             let result = try database.transaction {
                 try forgetAccounts()
-                // Only an abandoned account can still have a decision waiting.
+                // A confirmed account deletion is still recorded here.
                 try database.execute("DELETE FROM lifecycle_pending")
                 try database.execute("DELETE FROM account_session")
                 try database.execute("""

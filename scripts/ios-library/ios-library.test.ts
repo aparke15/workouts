@@ -5,6 +5,7 @@ import { BUILT_IN, findInLibrary, libraryKey, searchLibrary, similarTo } from '.
 import howtos from '../../src/data/howtos/howtos.json';
 import rig from '../../src/data/howtos/rig.json';
 import { CASES_PATH, GUIDES_PATH, LIBRARY_PATH, bundledEntries, cases, casesText, guidesText, libraryText, type BundledEntry } from './generate';
+import { SHARED_PATH, sharedCases, sharedText } from './shared';
 
 /*
  * The iPhone's bundled exercise library and its search cases (see generate.ts). With
@@ -34,7 +35,7 @@ beforeAll(() => {
 });
 
 it.runIf(WRITE)('writes the bundled library, guides and search cases', () => {
-  for (const [path, text] of [[LIBRARY_PATH, libraryText()], [GUIDES_PATH, guidesText()], [CASES_PATH, casesText()]] as const) {
+  for (const [path, text] of [[LIBRARY_PATH, libraryText()], [GUIDES_PATH, guidesText()], [CASES_PATH, casesText()], [SHARED_PATH, sharedText()]] as const) {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
   }
@@ -56,6 +57,7 @@ it.runIf(!WRITE)('the committed library and search cases match the catalog (pnpm
   expect(readFileSync(GUIDES_PATH, 'utf8')).toBe(guidesText());
   expect(readFileSync(CASES_PATH, 'utf8')).toBe(casesText());
   expect(casesText()).toBe(casesText());
+  expect(readFileSync(SHARED_PATH, 'utf8')).toBe(sharedText());
 });
 
 it('every bundled exercise has cues, and the cases cover matches, misses and each metric', () => {
@@ -70,6 +72,23 @@ it('every bundled exercise has cues, and the cases cover matches, misses and eac
   expect(c.swaps.some((s) => s.names.length === 5)).toBe(true);
   expect(c.swaps.some((s) => s.names.length === 0)).toBe(true);
   expect(c.find.some(([typed, name]) => name !== null && name !== typed.trim().toLowerCase())).toBe(true);
+});
+
+it('the shared library cases cover good and bad rows, clashes and names done before', () => {
+  const c = sharedCases();
+  const entries = c.parse.map((p) => p.entry);
+  expect(entries.filter((e) => e === null).length).toBeGreaterThan(20);
+  expect(entries.filter((e) => e?.howto).length).toBeGreaterThan(3);
+  expect(entries.some((e) => e?.status === 'pending' && e.mine)).toBe(true);
+  // A built-in name or alias and a second spelling lose; an approved entry replaces the pending one.
+  const merged = c.merged.map((e) => e.name);
+  expect(merged).not.toContain('RDL');
+  expect(c.merged.filter((e) => e.name.toLowerCase() === 'synthetic pull')).toEqual([{ name: 'Synthetic Pull', id: 'approved' }]);
+  expect(c.search.some((s) => s.names.includes('Synthetic press') === false && s.names.includes('synthetic press'))).toBe(true);
+  expect(c.swaps.find((s) => s.name === 'bench press')!.names.length).toBeGreaterThan(5);
+  expect(c.muscles.unknown.names).toContain('Synthetic mystery');
+  expect(c.done.some((d) => d.done.length === 3)).toBe(true);
+  expect(c.done.some((d) => d.known !== null && d.done.length === 0)).toBe(true);
 });
 
 // The phone's rules, from the bundled entries alone.

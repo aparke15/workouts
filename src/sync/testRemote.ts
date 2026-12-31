@@ -118,6 +118,8 @@ export class TestServer {
       joinSpace: (code) => one('select * from public.join_space($1)', [code], 'no trainer with that code'),
       newInviteCode: (space) => one('select * from public.new_invite_code($1)', [space], 'that space is gone'),
       removeClient: (space) => one('select * from public.remove_client($1)', [space], 'that space is gone'),
+      departSpace: async (d) =>
+        (await asUser(pg, user, (tx) => tx.query<{ accepted: boolean }>('select * from public.depart_space($1, $2, $3, $4)', [d.operation, d.action, d.space, d.membership]))).rows[0]!.accepted,
       leaveSpace: (space) => run('select public.leave_space($1)', [space]),
       deleteSpace: (space) => run('select public.delete_space($1)', [space]),
       myAccountType: () => scalar('select public.my_account_type() as t'),

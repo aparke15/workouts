@@ -103,6 +103,38 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertFalse(remote.events.contains { $0.contains("000000") || $0.contains("access-") })
     }
 
+    /// The backup reminder: a sync counts across a relaunch and goes with the
+    /// account. A saved file and "Later" belong to the phone.
+    func testAccountSyncTimeSurvivesRelaunchAndGoesOnSignOut() async throws {
+        let dir = try folder(), remote = server()
+        let url = dir.appending(path: "w.sqlite")
+        let store = try WorkoutStore(url: url)
+        try await store.noteBackup(at: 5)
+        try await store.snoozeBackupReminder(until: 6)
+        let account = service(store, remote, folder: dir)
+        _ = await account.start(online: true)
+        let ready = try await signIn(account, "a@example.invalid")
+
+        clock.withLock { $0 = 9_000 }
+        let relaunched = service(try WorkoutStore(url: url), remote, folder: dir)
+        // Validated, but not synced yet since the launch.
+        let start = await relaunched.start(online: true)
+        XCTAssertEqual(start.lastSyncedAt, ready.lastSyncedAt)
+        let scope = try XCTUnwrap(start.trainingScope)
+        let kept = try await relaunched.perform(in: scope) { try $0.trainingSnapshot().backup }
+        XCTAssertEqual(kept?.syncedAt, ready.lastSyncedAt)
+        XCTAssertEqual(kept?.exportedAt, 5)
+        XCTAssertEqual(kept?.signedIn, true)
+
+        _ = try await relaunched.signOut(discardUnsent: false, online: true)
+        let out = try WorkoutStore(url: url)
+        let shown = try await out.shownSpace()
+        let left = try await out.command(in: shown) { try $0.trainingSnapshot().backup }
+        XCTAssertEqual(left, BackupFacts(exportedAt: 5, snoozedUntil: 6))
+        let row = try await out.withWriter { try $0.integer("SELECT count(*) FROM backup_times WHERE synced_owner IS NOT NULL") }
+        XCTAssertEqual(row, 0)
+    }
+
     // MARK: data saved before sign-in (#204)
 
     /// A current program with one logged set, as local training leaves it.
@@ -664,61 +696,6 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(ready.phase, .ready)
     }
 
-    func testAccountOfflineRelaunchStaysClosedUntilValidated() async throws {
-        let dir = try folder()
-        let remote = server()
-        let url = dir.appending(path: "w.sqlite")
-        let first = service(try WorkoutStore(url: url), remote, folder: dir)
-        _ = await first.start(online: true)
-        _ = try await signIn(first, "a@example.invalid")
-        remote.setOnline(false)
-        let relaunched = service(try WorkoutStore(url: url), remote, folder: dir)
-        let locked = await relaunched.start(online: false)
-        XCTAssertEqual(locked.phase, .locked(.offline))
-        XCTAssertNil(locked.context)
-        XCTAssertEqual(locked.pending, 0)
-        let still = await relaunched.sync(online: false)
-        XCTAssertEqual(still.phase, .locked(.offline))
-        remote.setOnline(true)
-        let unlocked = await relaunched.sync(online: true)
-        let scope = try XCTUnwrap(unlocked.trainingScope)
-        XCTAssertEqual(scope.shown.id, "space-a")
-        let present = try await has(relaunched, scope, program: "program-a")
-        XCTAssertTrue(present)
-    }
-
-    func testAccountExpiredOfflineRelaunchRecoversWhenTheProviderReturns() async throws {
-        let dir = try folder()
-        let remote = server { $0.sessionLifetime = 8_000 }
-        let url = dir.appending(path: "w.sqlite")
-        let first = service(try WorkoutStore(url: url), remote, folder: dir)
-        _ = await first.start(online: true)
-        let signedIn = try await signIn(first, "a@example.invalid")
-        let original = try XCTUnwrap(signedIn.trainingScope)
-        let saved = try await has(first, original, program: "program-a")
-        XCTAssertTrue(saved)
-
-        clock.withLock { $0 += 60_000 }
-        remote.setOnline(false)
-        let relaunched = service(try WorkoutStore(url: url), remote, folder: dir)
-        // The path monitor may still report connectivity when the provider is unreachable.
-        let locked = await relaunched.start(online: true)
-        XCTAssertEqual(locked.phase, .locked(.offline))
-        XCTAssertNil(locked.context)
-        XCTAssertNil(locked.trainingScope)
-        let retry = await relaunched.sync(online: false)
-        XCTAssertEqual(retry.phase, .locked(.offline))
-        XCTAssertNil(retry.trainingScope)
-
-        remote.setOnline(true)
-        let recovered = await relaunched.sync(online: true)
-        let restored = try XCTUnwrap(recovered.trainingScope)
-        XCTAssertEqual(recovered.context?.account, "synthetic-a")
-        XCTAssertEqual(restored.shown.id, original.shown.id)
-        let present = try await has(relaunched, restored, program: "program-a")
-        XCTAssertTrue(present)
-    }
-
     func testAccountRevocationLocksButKeepsUnsentEditsForTheSameOwner() async throws {
         let dir = try folder()
         let remote = server()
@@ -888,7 +865,8 @@ final class AccountServiceTests: XCTestCase {
         _ = try await signIn(first, "a@example.invalid")
         let second = service(try WorkoutStore(url: url), remote, folder: dir)
         let offline = await second.start(online: false)
-        XCTAssertEqual(offline.phase, .locked(.offline))
+        XCTAssertEqual(offline.phase, .ready)
+        XCTAssertEqual(offline.activity, .offline)
         XCTAssertFalse(offline.canRemoveAccountData)
         await fails(.locked) { _ = try await second.removeAccountData(online: false) }
         try FileManager.default.removeItem(at: dir.appending(path: "synthetic-session"))
@@ -1126,10 +1104,11 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(again.trainingScope, scope)
         XCTAssertEqual(again.pending, 0)
         XCTAssertEqual(resumes(remote), before + 1)
-        // A relaunch is different: it stays closed until validated online.
+        // So does a relaunch, on a new grant (OfflineAccountTests).
         let relaunched = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
-        let closed = await relaunched.start(online: false)
-        XCTAssertEqual(closed.phase, .locked(.offline))
+        let reopened = await relaunched.start(online: false)
+        XCTAssertEqual(reopened.trainingScope?.shown, scope.shown)
+        XCTAssertEqual(resumes(remote), before + 1)
     }
 
     func testAccountRevokedWhileExpiredLocksAtTheNextRenewal() async throws {
@@ -1343,6 +1322,10 @@ final class AccountServiceTests: XCTestCase {
             { _ = try $0.beginDraft(name: "Mine", from: .builtIn, reviewing: $0.programLineup(), $1) },
             { _ = try $0.recoverProgram(.delete(id, confirmed: true), reviewing: $0.programLineup(), $1) },
             { _ = try $0.addDay(program: id, name: "B", $1) },
+            { tx, stamp in
+                let exercise = try XCTUnwrap(tx.trainingProgram(id).progress.exercises.first)
+                _ = try tx.correct(.editExercise(program: id, exercise: exercise, input: exercise), stamp)
+            },
             { try $0.changeProgram(id, action: .changeType(.cardio), reviewing: $0.programLineup(), confirmed: true, $1) },
         ]
         for (index, action) in refused.enumerated() {
@@ -1388,7 +1371,7 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(opened.context?.canEditPrograms, false)
     }
 
-    /// A signed-in swap or discard works. It offers no Undo.
+    /// A signed-in swap or discard works and offers Undo (SignedInUndoTests).
     func testAccountSwapsForTodayAndDiscardsAWorkout() async throws {
         let remote = server(), id: RecordKey = "program-a", day: RecordKey = "program-a-day"
         let (account, scope) = try await openSpace("a@example.invalid", "space-a", remote)
@@ -1397,14 +1380,14 @@ final class AccountServiceTests: XCTestCase {
         try await account.perform(in: scope) { try $0.startWorkout(program: id, day: day, week: 1, start) }
         let swapped = try await account.perform(in: scope) { tx in
             let target = try XCTUnwrap(tx.trainingSnapshot().target)
-            return try tx.correct(.swapToday(target, exercise: "program-a-row", name: "Pulldown", startWeight: 30), swap) == nil
+            return try tx.correct(.swapToday(target, exercise: "program-a-row", name: "Pulldown", startWeight: 30), swap)?.kind == .swappedToday
         }
         XCTAssertTrue(swapped)
         let live = try await account.perform(in: scope) { try $0.liveRows(.exercises, program: id).map { $0["name"].text } }
         XCTAssertEqual(Set(live), ["Row", "Pulldown"])
         let discarded = try await account.perform(in: scope) { tx in
             let target = try XCTUnwrap(tx.trainingSnapshot().target)
-            return try tx.correct(.discardWorkout(target), discard) == nil
+            return try tx.correct(.discardWorkout(target), discard)?.kind == .workoutDiscarded
         }
         XCTAssertTrue(discarded)
         let after = try await account.perform(in: scope) { tx in

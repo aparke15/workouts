@@ -120,7 +120,8 @@ with no errors. Nothing asks to send notifications.
 
 #### 1.2 Make a program
 
-**Setup.** Carry on from 1.1.
+**Setup.** Carry on from 1.1. In Account choose **kg**. Until you do, new
+exercises start in lb with an increment of 5.
 
 1. Tap **New Program** → **From scratch**. Name it "Test A", set 4 weeks and
    tap **Next: edit program**.
@@ -133,9 +134,12 @@ with no errors. Nothing asks to send notifications.
 5. On the Workout tab open Day 1. Under Bench press tap **Superset with next**,
    then **Set manual goal**. For set 1 enter 62.5 and 10, leave **Apply to
    future weeks** off and tap **Save goal**.
+6. Under Barbell row tap **Edit**. Check that the form has the values from step
+   3, add the note "Elbows in" and tap **Save exercise**.
 
-**Expect.** Day 1 shows the two exercises as a superset. Bench press shows
-62.5 kg × 10, then 60 kg × 12 twice. Barbell row shows 50 kg × 12 three times.
+**Expect.** After step 6 it says "Barbell row changed." and offers Undo. Day 1
+shows the two exercises as a superset. Bench press shows 62.5 kg × 10, then
+60 kg × 12 twice. Barbell row shows 50 kg × 12 three times.
 
 - [ ] Passed. What happened:
 
@@ -334,14 +338,21 @@ Disturb it waits in Notification Center. The countdown is right both times.
 
 **Setup.** Alerts on, app open, phone lying on a bench or the floor.
 
-1. Log a set and look away until you think the rest is over.
+1. Log a set and look away until the rest is over.
+2. Play music and log another set. Wait for the end of the rest.
+3. Turn on silent mode and log another set. Wait again.
+4. Log a set, tap **+15 sec** twice and **−15 sec** once, then lock the phone.
+5. Log a set and lock the phone. Open the app after the alert.
+6. Log a set and tap **Dismiss rest**. Log another and tap **Pause workout**.
+   Wait a minute each time.
+7. Turn on VoiceOver and log a set. Wait for the end of the rest.
 
-**Expect.** Today the text changes to "Rest complete" and nothing else happens.
-There's no sound, vibration or VoiceOver message. The web app beeps, and it has
-−15 and +15 buttons the iPhone doesn't. This is a
-[known gap](iphone-personal-coverage.md#missing-on-iphone). Write down whether
-you noticed the rest ending. If a cue is added, repeat this with silent mode on
-and with music playing.
+**Expect.** In step 1 you hear three beeps and the phone vibrates three times,
+once for the rest. No banner appears. In step 2 the music keeps playing under the
+beeps. In step 3 it only vibrates. In step 4 the alert comes 75 seconds after the
+set, not 60. In step 5 you get the alert, and nothing more when you open the app.
+Nothing happens in step 6. In step 7 VoiceOver says "Rest complete". Write down
+whether you noticed the end of the rest from where you normally put the phone.
 
 - [ ] Passed. What happened:
 
@@ -926,8 +937,8 @@ the same rows.
 3. Reconnect.
 
 **Expect.** The app opens on your workouts without a connection. The workout is
-on the web once after reconnecting. Builds without the offline opening work say
-"Connect to open your workouts" instead.
+on the web once after reconnecting. While offline, a line at the top says that
+changes are saved on the iPhone and will sync later.
 
 - [ ] Passed. What happened:
 

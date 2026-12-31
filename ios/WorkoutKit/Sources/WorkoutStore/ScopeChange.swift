@@ -2,6 +2,8 @@ import Foundation
 
 package enum LifecycleError: Error, Equatable {
     case pendingDecision, unsentChanges, activeWorkout, denied, incompatibleRestore
+    /// The account left and joined again since the person reviewed this stay.
+    case changed
 }
 
 package enum Departure: String, Sendable {
@@ -10,7 +12,26 @@ package enum Departure: String, Sendable {
 
 package struct PendingDeparture: Sendable, Equatable {
     package let action: Departure
+    /// Names this departure to the server, which answers a repeat the same way.
     package let request: UUID
+    /// The stay in the space the person reviewed. A later one is never ended.
+    package let membership: UUID?
+
+    package init(action: Departure, request: UUID, membership: UUID? = nil) {
+        self.action = action
+        self.request = request
+        self.membership = membership
+    }
+
+    /// `lifecycle_pending.request`: the operation, then the stay if it has one.
+    var saved: String { ([request] + [membership].compactMap { $0 }).map(\.uuidString).joined(separator: " ") }
+
+    init?(action: Departure, saved: String) {
+        let parts = saved.split(separator: " ", omittingEmptySubsequences: false)
+        let ids = parts.compactMap { UUID(uuidString: String($0)) }
+        guard (1...2).contains(parts.count), ids.count == parts.count else { return nil }
+        self.init(action: action, request: ids[0], membership: ids.count == 2 ? ids[1] : nil)
+    }
 }
 
 package enum LifecycleRecovery: Sendable {
@@ -41,14 +62,22 @@ extension WorkoutStore {
                 if row.text(3) == "removed", row.text(4) == "" { return .removed }
                 guard let action = row.text(3).flatMap(Departure.init(rawValue:)),
                       action == .deleteAccount || space.id != ShownSpace.local.id,
-                      let request = row.text(4).flatMap(UUID.init(uuidString:)) else { throw StoreError.unusable }
-                return .departure(PendingDeparture(action: action, request: request))
+                      let saved = row.text(4).flatMap({ PendingDeparture(action: action, saved: $0) })
+                else { throw StoreError.unusable }
+                return .departure(saved)
             }
     }
 
     private func pending(in space: ShownSpace) throws -> PendingDeparture? {
         guard let recovery = try recovery(in: space) else { return nil }
         guard case .departure(let saved) = recovery else { throw LifecycleError.pendingDecision }
+        return saved
+    }
+
+    /// A confirmed departure still waiting for its answer. For the account
+    /// screen only: it opens nothing and decides nothing.
+    package func waitingDeparture() throws -> PendingDeparture? {
+        guard case .departure(let saved)? = try recovery(in: shownSpace()) else { return nil }
         return saved
     }
 
@@ -72,21 +101,72 @@ extension WorkoutStore {
         }
     }
 
+    /// Whether this account's owner confirmed deleting it and no answer has
+    /// been recorded, or cleanup after one hasn't finished. Needs no session.
+    package func deletionPending(_ lease: AccountLease) throws -> Bool {
+        try gate.locked { state in
+            guard state.coordinator === lease else { throw ReplicationError.invalidated }
+            guard case .departure(let saved)? = try recovery(in: shownSpace()) else { return false }
+            return saved.action == .deleteAccount
+        }
+    }
+
+    /// The server deleted the account of a managed session. Close it for good
+    /// before anything is removed, so a killed app finishes at the next
+    /// launch, offline too. completeSignOut then removes the credentials and
+    /// every signed-in row. False without a managed session (package tests),
+    /// where changeScope removes the rows itself.
+    package func acceptDeletion(_ decision: PendingDeparture, _ pass: ReplicationPass) throws -> Bool {
+        try gate.locked { state in
+            try state.check(pass)
+            guard try pending(in: pass.space) == decision else { throw ReplicationError.invalidated }
+            guard let lease = state.coordinator else { return false }
+            try closeDeleted(lease, &state)
+            return true
+        }
+    }
+
+    /// The same, when the server says the account is gone but the session
+    /// that asked for it can no longer be used.
+    package func confirmDeletion(_ lease: AccountLease) throws {
+        try gate.locked { state in
+            guard state.coordinator === lease, case .departure(let saved)? = try recovery(in: shownSpace()),
+                  saved.action == .deleteAccount else { throw ReplicationError.invalidated }
+            try closeDeleted(lease, &state)
+        }
+    }
+
+    private func closeDeleted(_ lease: AccountLease, _ state: inout SyncGate.State) throws {
+        try database.transaction(persistRemoval: true) {
+            try database.execute("UPDATE account_session SET phase = 'clearing'")
+        }
+        state.invalidate()
+        state.coordinator = lease
+        restoreSession = nil
+    }
+
     /// No outbound mutation until the durable lock is committed. A lost
     /// response, cancellation or cleanup failure leaves it in place.
-    package func prepareDeparture(_ action: Departure, _ pass: ReplicationPass) throws -> PendingDeparture {
+    ///
+    /// Leaving waits for unsent edits, as on web: the trainer keeps the
+    /// client's log, so it has to reach them first. An edit the server refused
+    /// can never go up, so it does not hold anyone in the space. Deleting
+    /// waits for nothing, because it deletes the space for both people.
+    package func prepareDeparture(_ action: Departure, membership: UUID? = nil,
+                                  _ pass: ReplicationPass) throws -> PendingDeparture {
         guard pass.run.transition, action == .deleteAccount || pass.space.id != ShownSpace.local.id
         else { throw ReplicationError.invalidScope }
         return try gate.locked { state in
             try state.check(pass)
-            let decision = PendingDeparture(action: action, request: UUID())
+            let decision = PendingDeparture(action: action, request: UUID(), membership: membership)
             let version = try database.transaction {
                 guard try shownSpace() == pass.space else { throw StoreError.wrongSpace }
                 try checkLifecycleReady()
+                if action == .leave { try checkLeave(pass.space) }
                 try database.execute("""
                     INSERT INTO lifecycle_pending VALUES (1, ?, ?, ?, ?, ?)
                     """, pass.space.bindings + [.integer(pass.space.generation), .text(action.rawValue),
-                                               .text(decision.request.uuidString)])
+                                               .text(decision.saved)])
                 try database.execute("UPDATE shown_space SET version = version + 1")
                 return try database.integer("SELECT version FROM shown_space")
             }
@@ -227,6 +307,7 @@ extension WorkoutStore {
                     UPDATE shown_space SET owner = ?, space = ?, generation = generation + 1, version = version + 1
                     WHERE singleton = 1
                     """, [.text(owner.namespace), .text(next)])
+                try database.execute("UPDATE account_session SET membership = NULL")
                 let shown = try shownSpace()
                 let version = try database.integer("SELECT version FROM shown_space")
                 if case .switchTo(_, let personal) = change {
@@ -245,6 +326,13 @@ extension WorkoutStore {
         restoreSession = nil
         didCommit(version)
         return destination
+    }
+
+    private func checkLeave(_ from: ShownSpace) throws {
+        guard try database.integer("SELECT count(*) FROM records WHERE owner = ? AND space = ? AND pending IS NOT NULL",
+                                   from.bindings) == 0 else { throw LifecycleError.unsentChanges }
+        guard try database.integer("SELECT count(*) FROM active_session WHERE owner = ? AND space = ?",
+                                   from.bindings) == 0 else { throw LifecycleError.activeWorkout }
     }
 
     private func checkSwitch(_ from: ShownSpace) throws {
@@ -287,12 +375,14 @@ extension WorkoutStore {
             "DELETE FROM undo WHERE owner <> 'anonymous'",
             "DELETE FROM active_session WHERE owner <> 'anonymous'",
             "DELETE FROM standalone_runs WHERE owner <> 'anonymous'",
+            "DELETE FROM shared_library WHERE owner <> 'anonymous'",
             "DELETE FROM workout_swap_slots WHERE owner <> 'anonymous'",
             "DELETE FROM sync_returned_plans WHERE owner <> 'anonymous'",
             "DELETE FROM sync_regeneration WHERE owner <> 'anonymous'",
             "DELETE FROM loading WHERE owner <> 'anonymous'",
             "DELETE FROM cursors WHERE owner <> 'anonymous'",
             "DELETE FROM records WHERE owner <> 'anonymous'",
+            "UPDATE backup_times SET synced_owner = NULL, synced_at = NULL",
         ] { try database.execute(sql) }
         // An interrupted unlink leaves cleanup pending. Retrying is safe
         // even when an earlier attempt removed some files before rollback.

@@ -83,6 +83,10 @@ public struct LocalDates: Sendable {
         return milliseconds(
             calendar.date(byAdding: .day, value: 1 - calendar.component(.weekday, from: start), to: start)!)
     }
+    /// The seven days from `start`, a weekStart.
+    public func week(from start: Int64) -> [Int64] {
+        (0..<7).map { milliseconds(calendar.date(byAdding: .day, value: $0, to: date(start))!) }
+    }
     func daysBetween(_ then: Int64, _ now: Int64) -> Int {
         calendar.dateComponents(
             [.day], from: calendar.startOfDay(for: date(then)), to: calendar.startOfDay(for: date(now))

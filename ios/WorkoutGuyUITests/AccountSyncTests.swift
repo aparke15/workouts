@@ -332,6 +332,50 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(unit.settlesOnScreen())
         tap(id)
         XCTAssertTrue(refused.waitForExistence(timeout: 10))
+        // The person learns what it was, why, and when the last sync finished.
+        XCTAssertEqual(refused.label, "1 change couldn’t sync")
+        XCTAssertEqual(app.staticTexts["account.refusedChange"].label, "Your settings: the server can’t read it")
+        XCTAssertTrue(app.staticTexts["account.lastSynced"].label.hasPrefix("Last synced today "))
+    }
+
+    /// The edit is sent about two seconds later, while Undo is still offered.
+    func testSignedInSwapAndDiscardOfferUndo() {
+        launch()
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        tap("Start A")
+        tap("workout.log")
+        see("1 of 2 sets logged")
+        tap("workout.swap")
+        type("Pulldown", into: "Replacement name")
+        tap("Done")
+        type("15", into: "swap.weight")
+        tap("Done")
+        tap("Save swap")
+        see("Set 1 · 15 kg")
+        undo("Row swapped for today.")
+        see("Set 2 · 20 kg")
+        tap("Workout options")
+        tap("Discard workout")
+        let alert = app.alerts["Discard this workout?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Discard"].tap()
+        undo("Workout discarded.")
+        see("1 of 2 sets logged")
+        tap("tab.account")
+        tap("account.syncNow")
+        let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
+        XCTAssertTrue(status.wait(for: \.label, toEqual: "Sync: synced", timeout: 12))
+        XCTAssertFalse(app.staticTexts["account.refused"].exists)
+    }
+
+    private func undo(_ notice: String, line: UInt = #line) {
+        let text = app.staticTexts["correction.notice"]
+        XCTAssertTrue(text.waitForExistence(timeout: 5), notice, line: line)
+        XCTAssertEqual(text.label, notice, line: line)
+        app.buttons["correction.undo"].tap()
+        XCTAssertTrue(app.staticTexts["Change undone."].waitForExistence(timeout: 5), notice, line: line)
     }
 
     func testClientsAreNotOfferedNewPrograms() {
@@ -438,15 +482,15 @@ final class AccountSyncTests: XCTestCase {
         never("Program A")
     }
 
-    func testOfflineRelaunchStaysClosedUntilConnected() {
+    private var notice: XCUIElement { app.descendants(matching: .any)["account.offlineNotice"].firstMatch }
+
+    /// Loaded once, then closed.
+    private func signInAndLoad(_ email: String = "a@example.invalid", _ program: String = "Program A") {
         launch()
-        signIn("a@example.invalid")
+        signIn(email)
         tap("tab.workout")
-        see("Program A", timeout: 12)
+        see(program, timeout: 12)
         app.terminate()
-        launch(["-syntheticServerOffline"])
-        XCTAssertTrue(app.descendants(matching: .any)["gate.offline"].waitForExistence(timeout: 10))
-        never("Program A")
     }
 
     func testStoppedFirstLoadSaysSoAndTryAgainOpensTraining() {
@@ -483,7 +527,63 @@ final class AccountSyncTests: XCTestCase {
         see("Program A")
     }
 
-    func testExpiredSessionRelaunchOfflineOffersRetryAndKeepsTrainingClosed() {
+    /// `launch` waits for the home title, which an open workout or alert hides.
+    private func relaunch(_ flags: [String]) {
+        app.launchArguments = ["-checkOfflineLaunch", "-syntheticAccount", "-AppleLanguages", "(en)",
+                               "-AppleLocale", "en_US"] + flags
+        app.launch()
+    }
+
+    private func waitForSync(line: UInt = #line) {
+        tap("tab.account", line: line)
+        let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 8), line: line)
+        // Shown only when nothing is waiting or refused.
+        XCTAssertTrue(status.wait(for: \.label, toEqual: "Sync: synced", timeout: 12), status.label, line: line)
+    }
+
+    func testOfflineRelaunchTrainsAcrossACloseAndSyncsOnReconnect() {
+        signInAndLoad()
+        launch(["-syntheticServerOffline"])
+        see("Program A")
+        XCTAssertTrue(notice.waitForExistence(timeout: 8))
+        XCTAssertTrue(notice.label.contains("Changes are saved on this iPhone and will sync"), notice.label)
+        keepScreenshot("offline-home")
+        tap("Start A")
+        logSet()
+        see("1 of 2 sets logged")
+        app.terminate()
+
+        // Closed in the middle of the workout. It opens where it was.
+        relaunch(["-syntheticServerOffline"])
+        see("1 of 2 sets logged")
+        XCTAssertTrue(notice.waitForExistence(timeout: 8))
+        keepScreenshot("offline-workout")
+        logSet()
+        tap("Finish workout")
+        tap("tab.account")
+        let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 8))
+        XCTAssertEqual(status.label, "Sync: offline")
+        XCTAssertTrue((status.value as? String ?? "").contains("changes waiting"))
+        keepScreenshot("offline-account")
+        app.terminate()
+
+        launch(["-syntheticServerOnline"])
+        waitForSync()
+        XCTAssertFalse(notice.exists)
+    }
+
+    func testStalledServerNeverHoldsUpTraining() {
+        signInAndLoad()
+        launch(["-syntheticServerStalled"])
+        see("Program A")
+        tap("Start A")
+        logSet()
+        see("1 of 2 sets logged")
+    }
+
+    func testExpiredSessionStillOpensOfflineAndRenewsLater() {
         let issued = Int64(Date.now.timeIntervalSince1970 * 1000)
         app.launchEnvironment["WORKOUT_TEST_NOW"] = String(issued)
         launch(["-syntheticShortSession"])
@@ -495,16 +595,72 @@ final class AccountSyncTests: XCTestCase {
         // Move the fixture clock past the eight-second session without sleeping.
         app.launchEnvironment["WORKOUT_TEST_NOW"] = String(issued + 60_000)
         launch(["-syntheticServerOffline"])
-        let gate = app.descendants(matching: .any)["gate.offline"]
+        see("Program A")
+        XCTAssertTrue(notice.waitForExistence(timeout: 8))
+        app.terminate()
+        launch(["-syntheticServerOnline"])
+        waitForSync()
+    }
+
+    func testSessionRevokedWhileOfflineKeepsUnsentWorkForItsOwner() {
+        signInAndLoad()
+        launch(["-syntheticServerOffline"])
+        tap("Start A")
+        logSet()
+        see("1 of 2 sets logged")
+        app.terminate()
+
+        launch(["-syntheticServerOnline", "-syntheticRevoke"])
+        let gate = app.descendants(matching: .any)["gate.signInAgain"]
         XCTAssertTrue(gate.waitForExistence(timeout: 10))
-        let retry = app.buttons["gate.retry"]
-        XCTAssertTrue(retry.waitForExistence(timeout: 5))
-        XCTAssertTrue(retry.isHittable)
-        never("Program A")
-        tap("gate.retry")
-        XCTAssertTrue(gate.waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["tab.workout"].exists)
-        never("Program A")
+        XCTAssertTrue(gate.label.contains("Changes that haven’t synced are still on this iPhone"), gate.label)
+        never("sets logged")
+        keepScreenshot("offline-revoked")
+        // Someone else can't open them.
+        tap("gate.signIn")
+        finishSignIn("b@example.invalid")
+        XCTAssertTrue(app.alerts["Can’t sign in here yet"].waitForExistence(timeout: 8))
+        app.alerts.buttons["OK"].tap()
+        never("sets logged")
+        finishSignIn("a@example.invalid")
+        see("1 of 2 sets logged", timeout: 12)
+    }
+
+    func testRemovedFromASpaceWhileOfflineSaysWhatHappenedToUnsentWork() {
+        signInAndLoad("client@example.invalid", "Coach plan")
+        launch(["-syntheticServerOffline"])
+        see("Coach plan")
+        see("Training with coach@example.invalid")
+        app.terminate()
+        relaunch(["-syntheticServerOnline", "-syntheticRemoved"])
+        let alert = app.alerts["Space no longer available"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 12))
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@",
+            "including any changes that hadn’t synced")).firstMatch.exists)
+        keepScreenshot("offline-removed")
+        alert.buttons["OK"].tap()
+        never("Coach plan")
+    }
+
+    private func finishSignIn(_ email: String) {
+        let field = app.textFields["signIn.email"]
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        if let old = field.value as? String, old.contains("@example.invalid") {
+            field.tap()
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
+        }
+        type(email, into: "signIn.email")
+        tap("signIn.send")
+        XCTAssertTrue(app.staticTexts["signIn.sent"].waitForExistence(timeout: 6))
+        type("000000", into: "signIn.code")
+        tap("signIn.verify")
+    }
+
+    private func keepScreenshot(_ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 
     func testRevokedSessionAsksToSignInAgainAndShowsNothing() {

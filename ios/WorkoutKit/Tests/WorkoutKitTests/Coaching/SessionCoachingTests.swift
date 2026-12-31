@@ -15,6 +15,7 @@ final class SessionCoachingTests: XCTestCase {
     }
 
     private struct Phone {
+        let folder: URL
         let store: WorkoutStore
         let account: AccountService
         let authority: SessionCoachingAuthority
@@ -50,7 +51,7 @@ final class SessionCoachingTests: XCTestCase {
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: CoachingFixtures.zone))
         let coaching = CoachingCoordinator(authority: authority, calendar: calendar, ids: IDs(prefix: "copy-" + name),
                                            now: { [clock] in clock.withLock { $0 } })
-        return Phone(store: store, account: account, authority: authority, coaching: coaching)
+        return Phone(folder: folder, store: store, account: account, authority: authority, coaching: coaching)
     }
 
     private func expect(_ expected: CoachingError, line: UInt = #line, _ body: () async throws -> Void) async {
@@ -321,17 +322,392 @@ final class SessionCoachingTests: XCTestCase {
         XCTAssertEqual(waiting.trainingScope?.shown.id, "space-pat")
     }
 
-    /// No safe replay contract yet, so nothing may reach the server.
-    func testCoachingSessionNeverLeavesOrDeletes() async throws {
+    // MARK: leaving and deleting
+
+    private func note(_ phone: Phone, _ text: String) async throws {
+        let opened = await phone.scope()
+        let scope = try XCTUnwrap(opened)
+        try await phone.account.perform(in: scope) { tx in
+            try tx.write(.exerciseNotes, CoachingFixtures.note(exercise: "program-pat-row", program: "program-pat", week: 1,
+                                                               text, at: CoachingFixtures.now))
+        }
+    }
+
+    private func departs(_ remote: SyntheticAccountServer) -> Int { remote.events.count { $0 == "depart" } }
+
+    /// The app opens again over the same files.
+    private func relaunch(_ phone: Phone, _ remote: SyntheticAccountServer) throws -> AccountService {
+        let store = try WorkoutStore(url: phone.folder.appending(path: "w.sqlite"))
+        let ids = IDs(prefix: "again")
+        return AccountService(store: store, environment: .synthetic(remote, folder: phone.folder), stamp: { [clock] in
+            TrainingWrite(at: clock.withLock { $0 }, ids: ids)
+        })
+    }
+
+    private func spaces(_ name: String, _ remote: SyntheticAccountServer) -> [String] {
+        remote.memberIDs(name + "@example.invalid")
+    }
+
+    func testDepartureClientLeavesAndCannotReturnWithoutANewCode() async throws {
         let remote = server()
         let client = try await signIn("both", remote), trainer = try await signIn("pat", remote)
-        XCTAssertFalse(client.coaching.allowsDepartures)
+        let before = try await client.coaching.setBodyShare(true)
+        XCTAssertEqual(before.departures, .available)
+        let oldCode = remote.inviteCode("space-pat")
+        // A note still waiting goes up before the trainer's space closes here.
+        try await note(client, "Last words")
+        let review = try await client.coaching.review(.leave)
+        await expect(.needsConfirmation) { try await client.coaching.depart(review, confirmed: false) }
+        await expect(.notAllowed) { _ = try await client.coaching.review(.deleteSpace) }
+        XCTAssertEqual(departs(remote), 0)
+        try await client.coaching.depart(review, confirmed: true)
+
+        // The client: their own programs, and nothing of the trainer's.
+        let snapshot = await client.account.snapshot()
+        XCTAssertEqual(snapshot.departure?.answer, .accepted)
+        XCTAssertEqual(snapshot.trainingScope?.shown.id, "space-both")
+        let left = try await rows(client, mentioning: "Pat plan")
+        XCTAssertEqual(left, 0)
+        let after = try await client.coaching.refresh()
+        XCTAssertTrue(after.trainers.isEmpty)
+        XCTAssertEqual(after.clients.map(\.id), ["space-lee"])
+
+        // The trainer: the program and the log stay, the shares end.
+        let theirs = try await trainer.coaching.refresh()
+        let space = try XCTUnwrap(theirs.clients.first { $0.id == "space-pat" })
+        XCTAssertTrue(space.awaitingClient)
+        XCTAssertTrue(texts(remote, "space-pat").contains("Last words"))
+        let shared = try await trainer.coaching.sharedBodyEntries("space-pat")
+        XCTAssertTrue(shared.isEmpty)
+
+        // Only a new code lets the client back in.
+        XCTAssertNotEqual(space.inviteCode, oldCode)
+        let used = oldCode ?? "0000000000000000"
+        await expect(.invalidCode) { _ = try await client.coaching.join(code: used) }
+        let joined = try await client.coaching.join(code: try XCTUnwrap(space.inviteCode))
+        XCTAssertEqual(joined.id, "space-pat")
+        XCTAssertNotEqual(joined.membership, review.space.membership)
+    }
+
+    func testDepartureRemovedClientCannotReturnWithTheOldCode() async throws {
+        let remote = server()
+        let client = try await signIn("both", remote), trainer = try await signIn("pat", remote)
+        let made = try await trainer.coaching.newInviteCode(for: "space-pat")
+        let old = try XCTUnwrap(made.inviteCode)
+        _ = try await trainer.coaching.refresh()
+        _ = try await trainer.coaching.removeClient("space-pat", confirmed: true)
+        _ = await client.account.sync(online: true)
+        await expect(.invalidCode) { _ = try await client.coaching.join(code: old) }
+        XCTAssertFalse(spaces("both", remote).contains("space-pat"))
+    }
+
+    func testDepartureTrainerDeletesForBothPeople() async throws {
+        let remote = server()
+        let client = try await signIn("both", remote), trainer = try await signIn("pat", remote)
+        try await trainer.coaching.show("space-pat")
+        await expect(.notAllowed) { _ = try await trainer.coaching.review(.leave) }
+        // Deleting doesn't wait: unsent edits would be deleted with the space.
+        try await note(client, "Never sent")
+        let review = try await trainer.coaching.review(.deleteSpace)
+        try await trainer.coaching.depart(review, confirmed: true)
+        let shown = await trainer.scope()
+        XCTAssertEqual(shown?.shown.id, "space-pat-own")
+        XCTAssertTrue(remote.rows(in: "space-pat").isEmpty)
+        XCTAssertFalse(spaces("both", remote).contains("space-pat"))
+
+        // The client's phone finds out at its next sync. Their unsent note
+        // has nowhere to go, and goes with the space.
+        let synced = await client.account.sync(online: true)
+        XCTAssertEqual(synced.trainingScope?.shown.id, "space-both")
+        for needle in ["Pat plan", "Never sent"] {
+            let left = try await rows(client, mentioning: needle)
+            XCTAssertEqual(left, 0, needle)
+        }
+        XCTAssertFalse(remote.rows(in: "space-both").contains { $0.data.contains("Never sent") })
+    }
+
+    func testDepartureLostReplyIsAskedAgainOnce() async throws {
+        for action in [CoachingDeparture.leave, .deleteSpace] {
+            let remote = server()
+            let phone = try await signIn(action == .leave ? "both" : "pat", remote)
+            if action == .deleteSpace { try await phone.coaching.show("space-pat") }
+            _ = try await phone.coaching.refresh()
+            remote.disruptNextDeparture(.reply)
+            let review = try await phone.coaching.review(action)
+            try await phone.coaching.depart(review, confirmed: true)
+            XCTAssertEqual(departs(remote), 2)
+            XCTAssertEqual(remote.departedCount, 1, "the repeat did nothing more")
+            let snapshot = await phone.account.snapshot()
+            XCTAssertEqual(snapshot.departure?.answer, .accepted)
+            XCTAssertEqual(snapshot.phase, .ready)
+        }
+    }
+
+    /// The connection drops around the request. The space stays closed
+    /// through a relaunch, until the server answers for that operation.
+    func testDepartureWaitsThroughRelaunchForItsAnswer() async throws {
+        for how in [SyntheticAccountServer.Disruption.connection, .request] {
+            let remote = server()
+            let phone = try await signIn("both", remote)
+            remote.disruptNextDeparture(how)
+            let review = try await phone.coaching.review(.leave)
+            await expect(.departureUnconfirmed) { try await phone.coaching.depart(review, confirmed: true) }
+            let waiting = await phone.account.snapshot()
+            XCTAssertEqual(waiting.phase, .locked(.offline))
+            XCTAssertEqual(waiting.departure?.answer, .waiting)
+            XCTAssertNil(waiting.trainingScope)
+            XCTAssertEqual(spaces("both", remote).contains("space-pat"), how == .request)
+
+            let app = try relaunch(phone, remote)
+            let offline = await app.start(online: false)
+            XCTAssertEqual(offline.departure, waiting.departure)
+            XCTAssertNil(offline.trainingScope)
+            remote.setOnline(true)
+            let online = await app.sync(online: true)
+            XCTAssertEqual(online.departure?.id, waiting.departure?.id)
+            XCTAssertEqual(online.departure?.answer, .accepted)
+            XCTAssertEqual(online.trainingScope?.shown.id, "space-both")
+            XCTAssertFalse(spaces("both", remote).contains("space-pat"))
+            XCTAssertEqual(remote.departedCount, 1)
+        }
+    }
+
+    /// A leave still waits for its answer when the account is deleted on
+    /// another device. The phone says so, and can be cleared.
+    func testDepartureStillWaitingWhenTheAccountIsDeletedElsewhere() async throws {
+        for how in [SyntheticAccountServer.Disruption.connection, .request] {
+            let remote = server()
+            let phone = try await signIn("both", remote)
+            let before = await phone.scope()
+            remote.disruptNextDeparture(how)
+            let review = try await phone.coaching.review(.leave)
+            await expect(.departureUnconfirmed) { try await phone.coaching.depart(review, confirmed: true) }
+            // The account can't be deleted from here until the leave is answered.
+            do {
+                _ = try await phone.account.deleteAccount(from: XCTUnwrap(before), online: true)
+                XCTFail("the account is closed")
+            } catch { XCTAssertEqual(error as? AccountError, .scopeChanged) }
+            XCTAssertFalse(remote.events.contains("deleteAccount"))
+
+            remote.deleteAccount("both@example.invalid")
+            remote.setOnline(true)
+            let gone = await phone.account.sync(online: true)
+            XCTAssertEqual(gone.phase, .locked(.deleted))
+            XCTAssertNil(gone.trainingScope)
+            let cleared = try await phone.account.removeAccountData(online: true)
+            XCTAssertEqual(cleared.phase, .signedOut)
+            XCTAssertNil(cleared.departure)
+            let left = try await phone.store.withWriter { db in
+                try db.integer("SELECT (SELECT count(*) FROM lifecycle_pending) + (SELECT count(*) FROM records WHERE owner <> 'anonymous')")
+            }
+            XCTAssertEqual(left, 0)
+        }
+    }
+
+    /// While this phone waits, the person joins the trainer again from another
+    /// device. The old operation must not end the new stay.
+    func testDepartureReplayNeverEndsALaterStay() async throws {
+        let remote = server()
+        let phone = try await signIn("both", remote), other = try await signIn("both", remote)
+        let trainer = try await signIn("pat", remote)
+        remote.disruptNextDeparture(.connection)
+        let review = try await phone.coaching.review(.leave)
+        await expect(.departureUnconfirmed) { try await phone.coaching.depart(review, confirmed: true) }
+        remote.setOnline(true)
+        let list = try await trainer.coaching.refresh()
+        let code = try XCTUnwrap(list.clients.first { $0.id == "space-pat" }?.inviteCode)
+        _ = await other.account.sync(online: true)
+        let joined = try await other.coaching.join(code: code)
+
+        let answered = await phone.account.sync(online: true)
+        XCTAssertEqual(answered.departure?.answer, .accepted, "the first answer, for the first stay")
+        XCTAssertTrue(spaces("both", remote).contains("space-pat"), "the new stay goes on")
+        let state = try await phone.coaching.refresh()
+        XCTAssertEqual(state.trainers.first?.membership, joined.membership)
+        // It was away, so its copy came down again and nothing old was kept.
+        XCTAssertEqual(state.shown?.id, "space-pat")
+    }
+
+    /// The person reviewed one stay, then left and joined again elsewhere.
+    func testDepartureRefusesAStayThatWasReplacedAfterTheReview() async throws {
+        let remote = server()
+        let phone = try await signIn("both", remote), other = try await signIn("both", remote)
+        let trainer = try await signIn("pat", remote)
+        let review = try await phone.coaching.review(.leave)
+        let elsewhere = try await other.coaching.review(.leave)
+        try await other.coaching.depart(elsewhere, confirmed: true)
+        let list = try await trainer.coaching.refresh()
+        let code = try XCTUnwrap(list.clients.first { $0.id == "space-pat" }?.inviteCode)
+        _ = try await other.coaching.join(code: code)
+        let sent = departs(remote)
+        await expect(.departureRefused) { try await phone.coaching.depart(review, confirmed: true) }
+        XCTAssertEqual(departs(remote), sent, "nothing was sent")
+        XCTAssertTrue(spaces("both", remote).contains("space-pat"))
+        let open = await phone.account.snapshot()
+        XCTAssertEqual(open.trainingScope?.shown.id, "space-pat")
+        let again = try await phone.coaching.review(.leave)
+        try await phone.coaching.depart(again, confirmed: true)
+        XCTAssertFalse(spaces("both", remote).contains("space-pat"))
+    }
+
+    func testDepartureRefusalKeepsTheSpaceOpen() async throws {
+        let remote = server()
+        let phone = try await signIn("both", remote)
+        remote.disruptNextDeparture(.refusal)
+        let review = try await phone.coaching.review(.leave)
+        await expect(.departureRefused) { try await phone.coaching.depart(review, confirmed: true) }
+        let snapshot = await phone.account.snapshot()
+        XCTAssertEqual(snapshot.departure?.answer, .refused)
+        XCTAssertEqual(snapshot.trainingScope?.shown.id, "space-pat")
+        let kept = try await rows(phone, mentioning: "Pat plan")
+        XCTAssertGreaterThan(kept, 0)
+        // Nothing waits any more: an edit and another attempt both work.
+        try await note(phone, "Still here")
+        let again = try await phone.coaching.review(.leave)
+        try await phone.coaching.depart(again, confirmed: true)
+        XCTAssertTrue(texts(remote, "space-pat").contains("Still here"))
+    }
+
+    /// Two phones of one person confirm at the same time. Both are told yes.
+    func testDepartureFromTwoPhonesAtOnce() async throws {
+        let remote = server()
+        let first = try await signIn("both", remote), second = try await signIn("both", remote)
+        let one = try await first.coaching.review(.leave), two = try await second.coaching.review(.leave)
+        let hold = remote.holdNextDeparture()
+        let coaching = first.coaching
+        let held = Task { try await coaching.depart(one, confirmed: true) }
+        await hold.arrived.wait()
+        // The space is gone from the second phone's fresh list, so it sends nothing.
+        await expect(.denied) { try await second.coaching.depart(two, confirmed: true) }
+        hold.release.open()
+        try await held.value
+        for phone in [first, second] {
+            let shown = await phone.scope()
+            XCTAssertEqual(shown?.shown.id, "space-both")
+        }
+        XCTAssertEqual(remote.departedCount, 1)
+    }
+
+    func testDepartureOfflineSavesNothing() async throws {
+        let remote = server()
+        let phone = try await signIn("both", remote)
+        let review = try await phone.coaching.review(.leave)
+        remote.setOnline(false)
+        await expect(.offline) { try await phone.coaching.depart(review, confirmed: true) }
+        let grant = try await phone.authority.grant()
+        let stay = try XCTUnwrap(review.space.membership)
+        let account = phone.account
+        let opened = await phone.scope()
+        let scope = try XCTUnwrap(opened)
+        do {
+            _ = try await account.depart(.leave, membership: stay, from: scope, online: false)
+            XCTFail("offline")
+        } catch { XCTAssertEqual(error as? AccountError, .offline) }
+        XCTAssertTrue(grant.isValid, "training stays open")
+        let waiting = try await phone.store.waitingDeparture()
+        XCTAssertNil(waiting)
+        // The next launch is an ordinary offline one.
+        try await note(phone, "Offline set")
+        let app = try relaunch(phone, remote)
+        let locked = await app.start(online: false)
+        XCTAssertNil(locked.departure)
+        remote.setOnline(true)
+        let synced = await app.sync(online: true)
+        XCTAssertEqual(synced.trainingScope?.shown.id, "space-pat")
+        XCTAssertTrue(texts(remote, "space-pat").contains("Offline set"))
+    }
+
+    /// Leaving waits for edits that can still go up, as on web.
+    func testDepartureWaitsForUnsentEditsAndNoneCanBeAddedAfterIt() async throws {
+        let remote = server()
+        let phone = try await signIn("both", remote)
+        try await note(phone, "Unsent")
+        let review = try await phone.coaching.review(.leave)
+        remote.expireRecords(true)
+        await expect(.unsentChanges(1)) { try await phone.coaching.depart(review, confirmed: true) }
+        XCTAssertEqual(departs(remote), 0)
+        remote.expireRecords(false)
+
+        // Once the request is out, a late set can't slip in and be lost.
+        let opened = await phone.scope()
+        let scope = try XCTUnwrap(opened)
+        let hold = remote.holdNextDeparture()
+        let coaching = phone.coaching
+        let again = try await coaching.review(.leave)
+        let leaving = Task { try await coaching.depart(again, confirmed: true) }
+        await hold.arrived.wait()
+        do {
+            try await phone.account.perform(in: scope) { tx in
+                try tx.write(.exerciseNotes, CoachingFixtures.note(exercise: "program-pat-row", program: "program-pat", week: 2,
+                                                                   "Too late", at: CoachingFixtures.now))
+            }
+            XCTFail("the space is closed")
+        } catch {}
+        hold.release.open()
+        try await leaving.value
+        XCTAssertTrue(texts(remote, "space-pat").contains("Unsent"))
+    }
+
+    /// An edit the server refused can never go up. It must not hold the
+    /// client with a trainer, and the confirmation says it will be lost.
+    func testDepartureIsNotBlockedByRefusedEdits() async throws {
+        let remote = server()
+        let phone = try await signIn("both", remote)
+        try await note(phone, "Refused")
+        _ = await phone.account.sync(online: true)
+        try await phone.store.withWriter { db in
+            try db.execute("UPDATE records SET refused = 'invalid' WHERE kind = 'exerciseNotes'")
+        }
+        let review = try await phone.coaching.review(.leave)
+        XCTAssertEqual(review.refused, 1)
+        try await phone.coaching.depart(review, confirmed: true)
+        XCTAssertFalse(spaces("both", remote).contains("space-pat"))
+    }
+
+    /// The session ends while the answer is outstanding. One sign-in to the
+    /// same account gets the answer and opens what is left.
+    func testDepartureIsAnsweredByANewSignIn() async throws {
+        for accepted in [true, false] {
+            let remote = server()
+            let phone = try await signIn("both", remote)
+            remote.disruptNextDeparture(.request)
+            let review = try await phone.coaching.review(.leave)
+            await expect(.departureUnconfirmed) { try await phone.coaching.depart(review, confirmed: true) }
+            remote.setOnline(true)
+            remote.revokeSessions()
+            let ended = await phone.account.sync(online: true)
+            XCTAssertEqual(ended.phase, .locked(.signInAgain))
+            XCTAssertEqual(ended.departure?.answer, .waiting)
+            if !accepted { remote.disruptNextDeparture(.refusal) }
+            let sent = try await phone.account.sendCode(to: "both@example.invalid", captcha: nil)
+            let attempt = try XCTUnwrap(sent.attempt)
+            let opened = try await phone.account.verify(attempt.id, code: SyntheticAccountServer.code, captcha: nil)
+            XCTAssertEqual(opened.phase, .ready)
+            XCTAssertEqual(opened.departure?.answer, accepted ? .accepted : .refused)
+            let synced = await phone.account.sync(online: true)
+            XCTAssertEqual(synced.trainingScope?.shown.id, accepted ? "space-both" : "space-pat")
+        }
+    }
+
+    /// Production until its schema is updated: nothing reaches the server.
+    func testDepartureIsOnTheWebWithAnOlderServer() async throws {
+        var options = SyntheticAccountServer.Options()
+        options.departures = false
+        let remote = SyntheticAccountServer(options: options, now: { [clock] in clock.withLock { $0 } })
+        let client = try await signIn("both", remote), trainer = try await signIn("pat", remote)
+        var state = try await client.coaching.refresh()
+        XCTAssertEqual(state.departures, .web)
         await expect(.departuresUnavailable) { _ = try await client.coaching.review(.leave) }
         try await trainer.coaching.show("space-pat")
         await expect(.departuresUnavailable) { _ = try await trainer.coaching.review(.deleteSpace) }
+        // Even a made-up stay can't be sent.
         let grant = try await trainer.authority.grant()
-        await expect(.departuresUnavailable) { try await trainer.authority.depart(.deleteSpace, from: grant) }
-        let state = try await client.coaching.refresh()
+        do {
+            try await trainer.authority.depart(.deleteSpace, membership: UUID(), from: grant)
+            XCTFail("no stay to name")
+        } catch { XCTAssertEqual(error as? AccountError, .departureChanged) }
+        XCTAssertEqual(departs(remote), 0)
+        state = try await client.coaching.refresh()
         XCTAssertEqual(state.shown?.members, 2)
         XCTAssertFalse(remote.rows(in: "space-pat").isEmpty)
     }

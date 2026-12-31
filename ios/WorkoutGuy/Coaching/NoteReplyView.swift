@@ -80,6 +80,9 @@ struct NoteReplyView: View {
                     Text("No reply yet.").foregroundStyle(theme.dim)
                         .accessibilityIdentifier("note.reply.none")
                 }
+                if replies ? thread?.noteText != nil : thread?.replyText.isEmpty == false {
+                    ReportProblemLink()
+                }
             }
         }
         .task(id: Version(epoch: model.state?.epoch, syncedAt: syncedAt)) { await load() }

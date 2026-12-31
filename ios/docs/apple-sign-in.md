@@ -71,23 +71,16 @@ The deletion must never depend on this. If the person closes the sheet, or
 Apple or the function refuses, delete the account anyway and point to
 [Apple's steps](https://support.apple.com/102571), as TN3194 says.
 
-For the iPhone deletion code, call this in the deletion's own step of
-`AccountModel`'s queue, just before the server deletes the account:
+On iPhone the confirmation says that Apple asks first. `AccountModel.deleteAccount`
+calls `revokeAppleBeforeDeletion` in the deletion's own step of the queue, just
+before the server deletes the account. Offline nothing is deleted, so Apple's
+sheet doesn't appear.
 
-```swift
-// nil: no Apple identity. .revoked: done. .byHand: show AppleAccess.help after deleting.
-// Offline, nothing is deleted, so Apple's sheet must not appear.
-let apple = online ? await revokeAppleBeforeDeletion(service, controller: appleSheet) : nil
-```
-
-`appleSheet` is `@Environment(\.authorizationController)`. Tell the person
-before the sheet appears that Apple will ask them to confirm.
-
-After `.byHand`, show the link wherever the deletion ends: in the sheet, or in
-the later notice when the server's answer was lost. That notice can come after a
-relaunch, so the result must be saved with the pending deletion. If a refused
-deletion follows `.revoked`, the app closes an Apple-only account as it does for
-access removed in Settings, and signing in with Apple again reopens it.
+If Apple's access couldn't be ended, the ending links to Apple's steps: in the
+sheet, or in the notice when the server's answer comes later. That can be after a
+relaunch, so the app saves one yes-or-no value for it. If the server refuses the
+deletion after Apple's access ended, the app closes an Apple-only account as it
+does for access removed in Settings. Signing in with Apple again reopens it.
 
 The web app can't get a code without leaving the page in the middle of a
 deletion, so its delete sheet links to Apple's steps instead.

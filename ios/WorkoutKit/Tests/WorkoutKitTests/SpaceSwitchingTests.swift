@@ -188,6 +188,62 @@ final class SpaceSwitchingTests: XCTestCase {
         try checkServer(remote)
     }
 
+    // MARK: a space that is still loading
+
+    /// Locked, but named, with everywhere else the account can go.
+    private func checkLoading(_ snapshot: AccountSnapshot, line: UInt = #line) throws -> ScopeToken {
+        XCTAssertEqual(snapshot.phase, .ready, line: line)
+        XCTAssertTrue(snapshot.spaceLocked, line: line)
+        XCTAssertNil(snapshot.trainingScope, line: line)
+        let context = try XCTUnwrap(snapshot.context, line: line)
+        XCTAssertEqual(context.shownSpace?.title, "Lee (client)", line: line)
+        XCTAssertEqual(Set(context.spaces.map(\.id)), ["space-both", "space-pat", "space-lee"], line: line)
+        return context.scope
+    }
+
+    func testSwitchSpacesAwayFromAFirstLoadThatStopped() async throws {
+        let remote = server()
+        let (phone, first) = try await signIn("both@example.invalid", remote)
+        remote.setPullFault(.fails, space: "space-lee")
+        let stopped = try await phone.account.request(.switchSpace("space-lee"), from: first, online: true)
+        XCTAssertEqual(stopped.activity, .failed(.unavailable))
+        _ = try checkLoading(stopped)
+        // Closed and opened again before it ever finished.
+        let next = Phone(store: phone.store, account: service(phone.store, remote, phone.folder), folder: phone.folder)
+        let relaunched = await next.account.start(online: true)
+        let scope = try checkLoading(relaunched)
+        remote.setOnline(false)
+        await fails(.offline) { _ = try await next.account.request(.switchSpace("space-both"), from: scope, online: true) }
+        remote.setOnline(true)
+        let home = try await open("space-both", next, from: scope)
+        let screen = try await shown(next, home)
+        XCTAssertEqual(screen.programs, ["program-both"])
+        let left = try await strays(next, outside: "space-both")
+        XCTAssertEqual(left, 0)
+    }
+
+    func testSwitchSpacesAwayFromAFirstLoadThatNeverAnswers() async throws {
+        let remote = server(), stalled = SyntheticGate()
+        let (phone, first) = try await signIn("both@example.invalid", remote)
+        remote.setPullFault(.stalls(stalled), space: "space-lee")
+        let entered = try await phone.account.request(.switchSpace("space-lee"), from: first, online: true, load: false)
+        XCTAssertFalse(remote.events.suffix(1).contains("pull"), "the caller loads it")
+        let scope = try checkLoading(entered)
+        let load = Task { await phone.account.sync(online: true) }
+        await stalled.wait()
+        load.cancel()
+        let cut = await load.value
+        XCTAssertEqual(try checkLoading(cut), scope)
+        let home = try await phone.account.openPersonalSpace(from: scope, online: true, load: false)
+        XCTAssertTrue(home.spaceLocked)
+        XCTAssertEqual(home.context?.shownSpace?.title, "My programs")
+        let loaded = await phone.account.sync(online: true)
+        let screen = try await shown(phone, XCTUnwrap(loaded.trainingScope))
+        XCTAssertEqual(screen.programs, ["program-both"])
+        let left = try await strays(phone, outside: "space-both")
+        XCTAssertEqual(left, 0)
+    }
+
     // MARK: refusals
 
     func testSwitchSpacesOfflineChangesNothing() async throws {
@@ -237,7 +293,7 @@ final class SpaceSwitchingTests: XCTestCase {
         let open = try await phone.account.perform(in: scope) { try $0.session() != nil }
         XCTAssertTrue(open)
         _ = try await phone.account.perform(in: scope) { tx in
-            try tx.correct(.discardWorkout(try XCTUnwrap(tx.trainingSnapshot().target)), discard) == nil
+            try tx.correct(.discardWorkout(try XCTUnwrap(tx.trainingSnapshot().target)), discard) != nil
         }
         _ = try await self.open("space-pat", phone, from: scope)
         try checkServer(remote)

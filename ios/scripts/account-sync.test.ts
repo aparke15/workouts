@@ -267,6 +267,48 @@ it('exercises the native adapter calls against the real schema as two identities
   expect(await body('coaching: body weight after removal', 'trainer')).toEqual([]);
   expect(await ids('coaching: shares after removal', 'client', 'bodyShares', 'my_body_shares')).toEqual([]);
 
+  // ---------- shared exercise library (LibrarySync.swift) ----------
+  const listed = (step: string, user: string) =>
+    call(step, user, { method: 'POST', path: 'rest/v1/rpc/library_list', body: {} }, 'select * from public.library_list()', [], { scoped: { operation: 'library.list', body: {} } });
+  const submit = async (step: string, user: string, item: { name: string; metric: string; muscles: string[]; mains: number; equipment: string[]; howto?: object }, extra: Partial<Exchange> = {}) => {
+    const got = await call(step, user, { method: 'POST', path: 'rest/v1/rpc/library_submit' }, 'select * from public.library_submit(p_name => $1, p_metric => $2, p_muscles => $3, p_equipment => $4, p_mains => $5, p_howto => $6)',
+      [item.name, item.metric, item.muscles, item.equipment, item.mains, item.howto ? JSON.stringify(item.howto) : null], { scoped: { operation: 'library.submit', body: item }, ...extra });
+    exchanges.at(-1)!.request.body = { p_name: item.name, p_metric: item.metric, p_muscles: item.muscles, p_equipment: item.equipment, p_mains: item.mains, p_howto: item.howto ?? null };
+    return got;
+  };
+  const twist = { name: 'Synthetic corner twist', metric: 'weight_reps', muscles: ['obliques', 'abs'], mains: 2, equipment: ['barbell'], howto: { setup: ['Wedge the bar in a corner.'], steps: ['Turn to one hip.'], cues: [], mistakes: [] } };
+  expect(await listed('library: empty', 'a')).toEqual([]);
+  expect((await submit('library: suggest', 'a', twist))!.map((r) => [r.name, r.status, r.mine, r.mains])).toEqual([['Synthetic corner twist', 'pending', true, 2]]);
+  expect(await submit('library: suggest without extras', 'a', { name: 'Synthetic hold', metric: 'time', muscles: [], mains: 1, equipment: [] })).toHaveLength(1);
+  expect((await listed('library: own suggestions', 'a'))!.map((r) => r.status)).toEqual(['pending', 'pending']);
+  expect(await listed('library: nobody else sees them before review', 'b')).toEqual([]);
+  await server.pg.query(`update public.library_exercises set status = 'approved' where key = 'synthetic corner twist'`);
+  expect((await listed('library: approved for everyone', 'b'))!.map((r) => [r.name, r.mine])).toEqual([['Synthetic corner twist', false]]);
+  await server.pg.query(`insert into public.library_exercises (key, name, metric, created_by) select 'filler ' || n, 'filler ' || n, 'time', $1 from generate_series(1, 20) n`, [users.get('b')]);
+  expect(await submit('library: over the daily limit', 'b', { name: 'Synthetic late', metric: 'time', muscles: [], mains: 1, equipment: [] }, { refusal: 'drop' })).toBeUndefined();
+  expect((exchanges.at(-1)!.response as { code: string }).code).toBe('54000');
+
+  // ---------- leaving and deleting (LiveSync.swift) ----------
+  const depart = (step: string, user: string, operation: string, action: string, stay: unknown) =>
+    call(`depart: ${step}`, user,
+      { method: 'POST', path: 'rest/v1/rpc/depart_space', body: { p_operation: operation, p_action: action, p_space: client, p_membership: stay } },
+      'select * from public.depart_space($1, $2, $3, $4)', [operation, action, client, stay]);
+  const answer = (operation: string, accepted: boolean) => [{ operation, accepted }];
+  const joinAgain = async (inviteCode: unknown) =>
+    (await asUser(server.pg, users.get('client'), (tx) => tx.query<{ membership: string }>('select * from public.join_space($1)', [inviteCode]))).rows[0]!.membership;
+  const [left, late, gone] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+  const stay = await joinAgain(removed.invite_code);
+  expect(await depart('leave', 'client', left, 'leave', stay)).toEqual(answer(left, true));
+  expect(await depart('the same operation again', 'client', left, 'leave', stay)).toEqual(answer(left, true));
+  const reopened = (await asUser(server.pg, users.get('trainer'), (tx) => tx.query<{ id: string; invite_code: string; membership: string }>('select * from public.my_spaces()'))).rows.find((s) => s.id === client)!;
+  const next = await joinAgain(reopened.invite_code);
+  expect(next).not.toBe(stay);
+  expect(await depart('the same operation after joining again', 'client', left, 'leave', stay)).toEqual(answer(left, true));
+  expect((await spaces('still a member after the repeat', 'client'))!.map((s) => s.membership)).toEqual([next]);
+  expect(await depart('a client cannot delete', 'client', late, 'deleteSpace', next)).toEqual(answer(late, false));
+  expect(await depart('delete', 'trainer', gone, 'deleteSpace', reopened.membership)).toEqual(answer(gone, true));
+  expect(await depart('the same deletion again', 'trainer', gone, 'deleteSpace', reopened.membership)).toEqual(answer(gone, true));
+
   // Stable names for random identifiers, in order of first appearance.
   const names = new Map<string, string>();
   const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;

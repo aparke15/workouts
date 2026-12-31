@@ -10,12 +10,37 @@ package struct Membership: Sendable, Equatable {
     package let name: String
     package let trainerEmail: String?
     package let members: Int
-    package init(_ id: String, _ role: SpaceRole, name: String = "", trainerEmail: String? = nil, members: Int = 1) {
+    /// This stay in the space. Joining again gets a new one. Nil from a
+    /// server that can't leave or delete by operation (depart_space).
+    package let membership: UUID?
+    package init(_ id: String, _ role: SpaceRole, name: String = "", trainerEmail: String? = nil, members: Int = 1,
+                 membership: UUID? = nil) {
         self.id = id
         self.role = role
         self.name = name
         self.trainerEmail = trainerEmail
         self.members = members
+        self.membership = membership
+    }
+}
+
+extension Membership {
+    init(_ id: String, _ saved: SavedMembership) {
+        let role: SpaceRole = switch saved.role {
+        case .personal: .personal
+        case .trainer: .trainer
+        case .client: .client
+        }
+        self.init(id, role, name: saved.name, trainerEmail: saved.trainerEmail, members: saved.members)
+    }
+
+    var saved: SavedMembership {
+        let role: SavedMembership.Role = switch role {
+        case .personal: .personal
+        case .trainer: .trainer
+        case .client: .client
+        }
+        return SavedMembership(role: role, name: name, trainerEmail: trainerEmail, members: members)
     }
 }
 
@@ -55,8 +80,12 @@ package struct SyncLifecycle: Sendable {
     let store: WorkoutStore
     let binding: SyncBinding
     let transport: any LifecycleTransport
+    /// The server's answer to a departure, once this phone has applied it.
+    let decided: @Sendable (PendingDeparture, _ accepted: Bool) -> Void
 
-    package init(store: WorkoutStore, binding: SyncBinding, transport: any LifecycleTransport) {
+    package init(store: WorkoutStore, binding: SyncBinding, transport: any LifecycleTransport,
+                 decided: @escaping @Sendable (PendingDeparture, _ accepted: Bool) -> Void = { _, _ in }) {
+        self.decided = decided
         self.store = store
         self.binding = binding
         self.transport = transport
@@ -89,7 +118,9 @@ package struct SyncLifecycle: Sendable {
             throw LifecycleError.denied
         }
         try writer.replicationCommand(pass) { _ in }
-        binding.recordRole(isClient: Self.role(in: pass.space, rows) == .client)
+        let shown = rows.first { $0.id.utf8.elementsEqual(pass.space.id.utf8) }
+        binding.recordRole(isClient: shown?.role == .client, trainsClient: shown?.role == .trainer)
+        if let shown { try writer.rememberMembership(shown.saved, pass) }
         return rows
     }
 
@@ -99,11 +130,16 @@ package struct SyncLifecycle: Sendable {
         _ = try await memberships(writer, pass)
     }
 
-    private static func role(in space: ShownSpace, _ list: [Membership]) -> SpaceRole? {
+    /// What the account belongs to right now, for a decision about all of it.
+    func readMemberships() async throws -> [Membership] {
+        try await store.withSyncRun(binding) { writer, pass in try await memberships(writer, pass) }
+    }
+
+    static func role(in space: ShownSpace, _ list: [Membership]) -> SpaceRole? {
         list.first { $0.id.utf8.elementsEqual(space.id.utf8) }?.role
     }
 
-    private static func membershipReply(_ receive: ReceiveReply) async throws -> [Membership] {
+    static func membershipReply(_ receive: ReceiveReply) async throws -> [Membership] {
         guard case .membership(let rows) = try await receive() else { throw ReplicationError.invalidResponse }
         var ids = Set<[UInt8]>()
         for row in rows {
@@ -130,10 +166,12 @@ package struct SyncLifecycle: Sendable {
     }
 
     /// Authenticate membership without exposing records or sending pending
-    /// edits. Reopening always passes this check before any offline access.
-    /// Returns the role in the shown space, or nil when no space is shown.
+    /// edits. A space opens without this check only after it passed once
+    /// (SessionCoordinator.openSaved), and then sends nothing until a sync has
+    /// read a new list.
+    /// Returns the account's spaces as the server lists them.
     @discardableResult
-    func validateMembership() async throws -> SpaceRole? {
+    func validateMembership() async throws -> [Membership] {
         // A pre-S5 operation already has its authorization and durable
         // scope. Never require membership in a space we may have just left.
         try await store.withSyncRun(binding, transition: true) { writer, pass in
@@ -150,7 +188,7 @@ package struct SyncLifecycle: Sendable {
             throw SessionError.scopeChanged
         }
         return try await store.withSyncRun(binding) { writer, pass in
-            Self.role(in: pass.space, try await memberships(writer, pass))
+            try await memberships(writer, pass)
         }
     }
 
@@ -184,8 +222,11 @@ package struct SyncLifecycle: Sendable {
     }
 
     /// Explicitly confirmed, destructive actions. The sender must support
-    /// replay by the same operation ID after a lost acknowledgement.
-    package func depart(_ action: Departure) async throws -> ShownSpace {
+    /// replay by the same operation ID after a lost acknowledgement. A
+    /// managed session reports a deleted account as SessionError.deleted.
+    /// `membership` is the stay the person reviewed: a fresh list must still
+    /// have it, or nothing is saved or sent. Deleting the account has none.
+    package func depart(_ action: Departure, membership: UUID? = nil) async throws -> ShownSpace {
         try await store.withSyncRun(binding, transition: true) { writer, pass in
             let decision: PendingDeparture
             if let saved = try writer.pendingDeparture(pass) {
@@ -194,10 +235,11 @@ package struct SyncLifecycle: Sendable {
             } else {
                 if action != .deleteAccount {
                     let list = try await memberships(writer, pass)
-                    let role = list.first { $0.id.utf8.elementsEqual(pass.space.id.utf8) }?.role
-                    guard role == (action == .leave ? .client : .trainer) else { throw LifecycleError.denied }
+                    let shown = list.first { $0.id.utf8.elementsEqual(pass.space.id.utf8) }
+                    guard shown?.role == (action == .leave ? .client : .trainer) else { throw LifecycleError.denied }
+                    guard shown?.membership == membership else { throw LifecycleError.changed }
                 }
-                decision = try writer.prepareDeparture(action, pass)
+                decision = try writer.prepareDeparture(action, membership: membership, pass)
             }
             return try await resolve(decision, writer, pass)
         }
@@ -210,7 +252,11 @@ package struct SyncLifecycle: Sendable {
         let receive = try writer.dispatchDeparture(decision, pass) { try adapter.start(.depart(decision)) }
         guard case .decision(let result, let accepted) = try await receive(), decision == result
         else { throw ReplicationError.invalidResponse }
+        if accepted, decision.action == .deleteAccount, try writer.acceptDeletion(decision, pass) {
+            throw SessionError.deleted
+        }
         let shown = try writer.changeScope(.resolve(decision, accepted: accepted), pass)
+        decided(decision, accepted)
         guard accepted else { throw LifecycleError.denied }
         return shown
     }

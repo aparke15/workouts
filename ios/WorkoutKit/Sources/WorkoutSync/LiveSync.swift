@@ -83,6 +83,9 @@ package struct URLSessionExchange: HTTPExchange {
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.urlCredentialStorage = nil
+        // The whole answer, as web's ANSWER_LIMIT_MS. The request's own limit
+        // only counts silence, so a trickling network could hold a sync open.
+        configuration.timeoutIntervalForResource = 30
         session = URLSession(configuration: configuration)
     }
 
@@ -94,8 +97,9 @@ package struct URLSessionExchange: HTTPExchange {
 }
 
 /// GoTrue and PostgREST calls the web client already makes through
-/// supabase-js (src/sync/supabase.ts). No new endpoint, RPC or field.
-/// Departures have no exact-replay contract yet and stay unavailable.
+/// supabase-js (src/sync/supabase.ts), plus account_deleted.
+/// Leaving and deleting a space have no exact-replay contract yet and stay
+/// unavailable. Deleting the account needs none: a repeat does nothing.
 package struct SupabaseSessionTransport: SessionTransport {
     let base: URL
     let key: String
@@ -161,7 +165,10 @@ package struct SupabaseSessionTransport: SessionTransport {
         catch let error as URLError {
             switch error.code {
             case .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost,
-                 .cannotConnectToHost, .dataNotAllowed, .internationalRoamingOff:
+                 .cannotConnectToHost, .dataNotAllowed, .internationalRoamingOff, .dnsLookupFailed,
+                 // Wi-Fi with a login page answers in the server's place.
+                 .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasUnknownRoot,
+                 .serverCertificateHasBadDate, .serverCertificateNotYetValid:
                 throw SessionError.offline
             case .cancelled: throw CancellationError()
             default: throw SessionError.unavailable
@@ -173,6 +180,11 @@ package struct SupabaseSessionTransport: SessionTransport {
         if !data.isEmpty { value = try? RecordValue(json: data) }
         guard (200..<300).contains(response.statusCode) else {
             if let known = refusal(value ?? .null) { return (known, Data()) }
+            // Only the service may end a session, and it always says why in
+            // JSON. A login page or proxy between here and there does not.
+            if response.statusCode == 401 || response.statusCode == 403, value?.fields == nil {
+                throw SessionError.unavailable
+            }
             throw Self.failure(status: response.statusCode, body: value ?? .null, surface == .auth)
         }
         guard let value else { throw SessionError.unavailable }
@@ -305,9 +317,13 @@ package struct SupabaseSessionTransport: SessionTransport {
         guard case .account = binding.space.owner, !access.isEmpty else { throw SessionError.unauthorized }
         let transport = self
         return PreparedTransport(binding: binding) { request in
-            // Dispatch now. Cancelling the waiting task cannot retract it.
+            // Dispatch now. Cancelling the waiting task cannot retract it,
+            // except a download, which changes nothing on the server.
             let task = Task { try await transport.lifecycle(request, space: binding.space, access: access) }
-            return { try await task.value }
+            guard case .records(_, let data) = request, try RecordValue(json: data)["rpc"].text == nil else {
+                return { try await task.value }
+            }
+            return { try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() } }
         }
     }
 
@@ -318,9 +334,65 @@ package struct SupabaseSessionTransport: SessionTransport {
             return .membership(try Self.memberships(reply))
         case .records(let set, let data):
             return .records(try await records(set, data, space: space, access: access))
-        case .depart:
-            throw SessionError.unavailable
+        case .depart(let decision):
+            guard decision.action == .deleteAccount else {
+                return .decision(decision, accepted: try await depart(decision, space: space, access: access))
+            }
+            let refused = RecordValue.string("refused")
+            let reply = try await fetch(self.request("POST", url("rest/v1/rpc/delete_account"), body: [:], bearer: access),
+                                        .rest) { Self.rolledBack($0) ? refused : nil }
+            return .decision(decision, accepted: reply.value != refused)
         }
+    }
+
+    /// The GET that sync sends, with another space's id. Row-level security
+    /// already decides which spaces this account can read.
+    package func backupPage(_ page: BackupPage, for binding: SyncBinding, access: String) async throws -> Data {
+        guard case .account = binding.space.owner, !access.isEmpty else { throw SessionError.unauthorized }
+        let call: RecordValue = [
+            "table": page.space == nil ? "account_records" : "records", "after": .integer(page.after),
+            "limit": .integer(BackupPage.limit), "kinds": .array(page.kinds.map { .string($0.rawValue) }),
+        ]
+        let space = ShownSpace(owner: binding.space.owner, id: page.space ?? binding.space.id,
+                               generation: binding.space.generation)
+        return try await records(page.space == nil ? .account : .space, call.jsonData(), space: space, access: access)
+    }
+
+    /// PostgREST answers a failed call with a `code`, and its transaction was
+    /// rolled back, so nothing was deleted. Not a definite answer: a token it
+    /// won't accept (PGRST3), a database connection lost part way (class 08
+    /// and 57P), or a gateway's error, which has no code.
+    static func rolledBack(_ error: RecordValue) -> Bool {
+        guard let code = error["code"].text, !code.isEmpty else { return false }
+        return !["PGRST3", "08", "57P"].contains { code.hasPrefix($0) }
+    }
+
+    package func accountDeleted(_ account: String) async throws -> Bool {
+        let reply = try await exchange(request("POST", url("rest/v1/rpc/account_deleted"),
+                                               body: ["p_account": .string(account)]), .rest)
+        guard reply == true || reply == false else { throw SessionError.unavailable }
+        return reply == true
+    }
+
+    /// The space comes from the binding. Only an answer that names this exact
+    /// operation counts: anything else leaves the departure waiting.
+    private func depart(_ departure: PendingDeparture, space: ShownSpace, access: String) async throws -> Bool {
+        guard departure.action != .deleteAccount, let membership = departure.membership,
+              space.id != ShownSpace.local.id else { throw SessionError.unavailable }
+        let reply = try await exchange(self.request("POST", url("rest/v1/rpc/depart_space"), body: [
+            "p_operation": .string(departure.request.uuidString.lowercased()), "p_action": .string(departure.action.rawValue),
+            "p_space": .string(space.id), "p_membership": .string(membership.uuidString.lowercased()),
+        ], bearer: access), .rest)
+        guard let rows = reply.elements, rows.count == 1, rows[0]["operation"].text.flatMap(UUID.init) == departure.request,
+              case .bool(let accepted) = rows[0]["accepted"] else { throw SessionError.unavailable }
+        return accepted
+    }
+
+    /// Absent from a server without depart_space. Anything unreadable is malformed.
+    static func membership(_ row: RecordValue) throws -> UUID? {
+        if row["membership"] == .null { return nil }
+        guard let id = row["membership"].text.flatMap(UUID.init) else { throw SessionError.unavailable }
+        return id
     }
 
     static func memberships(_ reply: RecordValue) throws -> [Membership] {
@@ -335,7 +407,7 @@ package struct SupabaseSessionTransport: SessionTransport {
             default: throw SessionError.unavailable
             }
             return Membership(id, role, name: row["name"].text ?? "", trainerEmail: row["trainer_email"].text,
-                              members: row["members"].int ?? 1)
+                              members: row["members"].int ?? 1, membership: try membership(row))
         }
     }
 
@@ -480,7 +552,7 @@ package struct SupabaseSessionTransport: SessionTransport {
                                                         bearer: access), .rest)
             let row = reply.elements?.first ?? reply
             guard row["personal"] == true, let id = row["id"].text, !id.isEmpty else { throw SessionError.unavailable }
-            return .space(Membership(id, .personal))
+            return .space(Membership(id, .personal, membership: try Self.membership(row)))
         }
     }
 }

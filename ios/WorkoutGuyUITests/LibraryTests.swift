@@ -169,6 +169,28 @@ final class LibraryTests: XCTestCase {
         see("depth jump")
     }
 
+    func testSuggestionsCoverEveryMetricAndPickingOneSetsIt() {
+        createPullDay()
+        tap("Add exercise to Pull")
+        XCTAssertTrue(app.buttons["Weight and reps"].isSelected)
+        enter("Exercise name", "Plan")
+        tap("plank")
+        XCTAssertEqual(value("Exercise name"), "plank")
+        XCTAssertTrue(app.buttons["Time"].wait(for: \.isSelected, toEqual: true, timeout: 4))
+        gone(app.textFields["Starting weight"])
+        XCTAssertEqual(value("Time range"), "30s-45s")
+
+        // From a timer too. The metric and its range follow the name.
+        tap("Timer")
+        let field = app.textFields["Exercise name"]
+        field.tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + "Goblet squ")
+        tap("goblet squat")
+        XCTAssertTrue(app.buttons["Weight and reps"].wait(for: \.isSelected, toEqual: true, timeout: 4))
+        XCTAssertTrue(app.textFields["Starting weight"].waitForExistence(timeout: 4))
+        XCTAssertEqual(value("Rep range"), "8-12")
+    }
+
     func testSwapSuggestionsCancelCustomNameAndOfflineCues() {
         createPullDay()
         tap("Add exercise to Pull")
@@ -178,7 +200,7 @@ final class LibraryTests: XCTestCase {
         tap("Save exercise")
         tap("Start Pull")
         see("Lat pulldown")
-        see("Set 1 · 40 kg × 12")
+        see("Set 1 · 40 lb × 12")
 
         // No notes on it: the library's cues, closed until asked for. Opening them leaves Log set in place.
         let pulldownCue = "keep your chest lifted toward the bar"
@@ -224,7 +246,7 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(value("Replacement name"), "assisted pull ups")
         gone(app.staticTexts["Similar exercises"])
         tap("Cancel")
-        see("Set 1 · 40 kg × 12")
+        see("Set 1 · 40 lb × 12")
         see("0 of 3 sets logged")
         XCTAssertFalse(app.staticTexts["assisted pull ups"].exists)
         XCTAssertFalse(app.buttons["Give back"].exists)
@@ -243,7 +265,7 @@ final class LibraryTests: XCTestCase {
         XCTAssertFalse(app.staticTexts[pulldownCue].exists)
         tap("Give back")
         app.swipeDown()
-        see("Set 1 · 40 kg × 12")
+        see("Set 1 · 40 lb × 12")
 
         // A similar exercise with a starting weight. Its own cues are there after an offline relaunch.
         tap("Swap for today")
@@ -256,12 +278,12 @@ final class LibraryTests: XCTestCase {
         if !app.staticTexts["For Lat pulldown · 3 open"].exists { app.swipeUp(velocity: .slow) }
         see("For Lat pulldown · 3 open")
         app.swipeDown()
-        see("Set 1 · 30 kg × 12")
+        see("Set 1 · 30 lb × 12")
         XCTAssertFalse(app.staticTexts[pulldownCue].exists)
         app.terminate()
         launch()
         see("pull-up negatives")
-        see("Set 1 · 30 kg × 12")
+        see("Set 1 · 30 lb × 12")
         tap("Coaching cues")
         see("fight gravity the whole way down, especially near the bottom")
         tap("Log set")

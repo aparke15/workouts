@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import os
 import WorkoutStore
 
 private struct StoredSession: Codable {
@@ -39,12 +40,22 @@ package actor SessionCoordinator {
     /// Renewed credentials the vault has not accepted yet. The server has
     /// retired the ones still stored, so only these can continue the session.
     private var unsaved: SessionCredentials?
+    /// The last answer to a departure, whoever asked: a person, a relaunch or a sign-in.
+    private let decision = OSAllocatedUnfairLock<(departure: PendingDeparture, accepted: Bool)?>(initialState: nil)
+    /// A sign-in that first had to finish a departure. The scope changed, so
+    /// only another coordinator can complete it. See `continueSignIn`.
+    private var interrupted: SessionCredentials?
     /// Access tokens renewed for the open grant.
     package private(set) var renewals = 0
     /// The role read when the open grant was validated. Nil without a space.
     package private(set) var role: SpaceRole?
     /// How the person behind the open grant signs in.
     package private(set) var identity: SignInIdentity?
+    /// The list that validated the open grant. Empty when `openSaved` opened
+    /// it, or for a first sign-in, until a sync reads one.
+    package private(set) var memberships: [Membership] = []
+    /// The shown space as last saved, when `openSaved` opened this grant.
+    package private(set) var remembered: Membership?
 
     package init(store: WorkoutStore, remote: any SessionTransport, vault: any SessionVault,
                  captchaRequired: Bool, now: @escaping @Sendable () -> Int64) async throws {
@@ -226,8 +237,33 @@ package actor SessionCoordinator {
         return stored.credentials
     }
 
-    /// A restart never trusts a cached identity or access token. When
-    /// offline, leave all rows and marks in place and expose none of them.
+    /// Show the account's last space from this device, without a request, as
+    /// web does. False leaves the account closed: see openSavedAccount. The
+    /// stored session must be readable and belong to the shown owner. The
+    /// access token counts as expired, so the first request renews the
+    /// session, and every sync reads membership before it sends a record.
+    package func openSaved() async throws -> Bool {
+        guard !busy else { throw SessionError.busy }
+        guard phase == .locked, let saved = try await store.checkAccount(lease), saved.phase == .active
+        else { return false }
+        let session = try credentials(for: saved)
+        busy = true
+        defer { busy = false }
+        let permit = SessionPermit(reopened: now)
+        guard let opened = try await store.openSavedAccount(lease, instance: saved.id, valid: permit.valid)
+        else { return false }
+        let space = Membership(opened.binding.space.id, opened.membership)
+        active = AuthorizedTransport(remote: remote, binding: opened.binding, access: "", permit: permit)
+        role = space.role
+        memberships = []
+        remembered = space
+        identity = session.identity
+        phase = .ready
+        return true
+    }
+
+    /// Ask the server first. Used when nothing can open from this device
+    /// (`openSaved`), so rows and marks stay in place and closed offline.
     package func resume(online: Bool) async throws {
         guard !busy else { throw SessionError.busy }
         if phase == .pendingSignOut {
@@ -250,9 +286,16 @@ package actor SessionCoordinator {
             try await store.suspendAccount(lease, active.binding)
         }
         guard let saved = try await store.checkAccount(lease) else { return }
+        // A confirmed deletion whose reply was lost. The account can't sign
+        // in any more, so ask about it before trying its session.
+        if online, await deletionPending(), await accountGone() {
+            try await store.confirmDeletion(lease)
+            return try await finishDeletion()
+        }
         guard saved.phase == .active else { throw SessionError.locked }
-        guard online else { throw SessionError.offline }
+        // An unreadable session needs a sign-in, not a connection.
         let previous = try credentials(for: saved)
+        guard online else { throw SessionError.offline }
         try Task.checkCancellation()
         let fresh: SessionCredentials
         do { fresh = try await remote.resume(previous).keeping(previous) }
@@ -290,7 +333,7 @@ package actor SessionCoordinator {
         let binding = account.binding
         phase = account.initial ? .signedOut : .locked
         let candidate = AuthorizedTransport(remote: remote, binding: binding, access: credentials.access, permit: permit)
-        var validated: SpaceRole?
+        var validated: [Membership] = []
         do {
             if let attemptID { try check(attemptID) }
             if account.initial {
@@ -302,6 +345,11 @@ package actor SessionCoordinator {
             try Task.checkCancellation()
             guard permit.fresh() else { throw SessionError.expired }
             try await store.confirmMembership(lease, account, save: save, promote: permit.promote, remove: remove)
+        } catch SessionError.deleted {
+            // This sign-in finished a deletion confirmed earlier.
+            permit.revoke()
+            try await finishDeletion()
+            throw SessionError.scopeChanged
         } catch {
             permit.revoke()
             if attemptID == nil, error as? SessionError == .unauthorized {
@@ -310,12 +358,17 @@ package actor SessionCoordinator {
                 try? await store.suspendAccount(lease, binding)
             }
             if let attemptID, attempt?.id != attemptID { throw SessionError.staleAttempt }
+            if attemptID != nil, let answer = decision.withLock({ $0 }), answer.departure.action != .deleteAccount {
+                interrupted = credentials
+            }
             throw error
         }
         unsaved = nil
         active = candidate
-        role = validated
         identity = credentials.identity
+        role = SyncLifecycle.role(in: binding.space, validated)
+        memberships = validated
+        remembered = nil
         phase = .ready
     }
 
@@ -421,7 +474,34 @@ package actor SessionCoordinator {
     }
 
     private func lifecycle(_ active: AuthorizedTransport) -> SyncLifecycle {
-        SyncLifecycle(store: store, binding: active.binding, transport: active)
+        SyncLifecycle(store: store, binding: active.binding, transport: active, decided: { [decision] departure, accepted in
+            decision.withLock { $0 = (departure, accepted) }
+        })
+    }
+
+    /// The answer to a departure since this was last asked.
+    package func takeDecision() -> (departure: PendingDeparture, accepted: Bool)? {
+        decision.withLock { value in
+            defer { value = nil }
+            return value
+        }
+    }
+
+    /// Hands over a sign-in that stopped once its departure was answered.
+    package func takeInterrupted() -> SessionCredentials? {
+        defer { interrupted = nil }
+        return interrupted
+    }
+
+    /// Finish that sign-in on a fresh coordinator. The code or callback was
+    /// used up, but the session it bought is still good.
+    package func continueSignIn(_ credentials: SessionCredentials) async throws {
+        try begin()
+        defer { busy = false }
+        let id = UUID()
+        attempt = (id, .exchanging)
+        defer { attempt = nil }
+        try await install(credentials, id: UUID(), attemptID: id)
     }
 
     package func command<T: Sendable>(_ body: @Sendable (borrowing StoreCommand) throws -> T) async throws -> T {
@@ -472,6 +552,38 @@ package actor SessionCoordinator {
         return reply
     }
 
+    /// The spaces to read for a backup. Read only: a removal from the shown
+    /// space goes through the next sync, which closes it (S4).
+    func backupSpaces() async throws -> [Membership] {
+        try await reading { session in
+            let receive = try await session.prepare().start(.membership)
+            return try await SyncLifecycle.membershipReply(receive)
+        }
+    }
+
+    func backupPage(_ page: BackupPage) async throws -> Data {
+        try await reading { [remote] in try await remote.backupPage(page, for: $0.binding, access: $0.access) }
+    }
+
+    /// Reading twice changes nothing, so a request the server called expired
+    /// is sent once more with a renewed token.
+    private func reading<T: Sendable>(_ request: (AuthorizedTransport) async throws -> T) async throws -> T {
+        for retried in [false, true] {
+            let session = try await authorized()
+            do {
+                let reply = try await request(session)
+                guard session.permit.valid(), active?.binding === session.binding else { throw SessionError.scopeChanged }
+                return reply
+            } catch {
+                let failure = session.failure(error)
+                if failure as? SessionError == .expired, !retried { continue }
+                if failure as? SessionError == .unauthorized { try? await deny(session.binding) }
+                throw failure
+            }
+        }
+        throw SessionError.expired
+    }
+
     /// The changed scope must open a fresh coordinator and validate again.
     package func switchTo(_ id: String) async throws -> ShownSpace {
         let session = try await authorized()
@@ -480,6 +592,75 @@ package actor SessionCoordinator {
             if error as? SessionError == .unauthorized { try await deny(session.binding) }
             throw error
         }
+    }
+
+    /// A confirmed leave or delete of the shown space. The changed scope must
+    /// open a fresh coordinator, as after a switch.
+    package func depart(_ action: Departure, membership: UUID) async throws -> ShownSpace {
+        let session = try await authorized()
+        do { return try await lifecycle(session).depart(action, membership: membership) }
+        catch {
+            if error as? SessionError == .unauthorized { try await deny(session.binding) }
+            throw error
+        }
+    }
+
+    /// The current membership list and what is only on this phone, for the
+    /// account deletion screen. Also proves there is a connection.
+    package func deletionReview() async throws -> (spaces: [Membership], changes: Int, activeWorkout: Bool) {
+        let session = try await authorized()
+        let spaces: [Membership]
+        do { spaces = try await lifecycle(session).readMemberships() }
+        catch {
+            if error as? SessionError == .unauthorized { try await deny(session.binding) }
+            throw error
+        }
+        let losses = try await store.accountLosses(lease)
+        return (spaces, losses.changes, losses.activeWorkout)
+    }
+
+    /// Whether the owner confirmed deletion and the phone hasn't finished it.
+    package func deletionPending() async -> Bool {
+        (try? await store.deletionPending(lease)) ?? false
+    }
+
+    /// True only when the server says so. Not knowing is not a deletion.
+    package func accountGone() async -> Bool {
+        guard case .account(let account)? = try? await store.checkAccount(lease)?.space.owner else { return false }
+        return (try? await remote.accountDeleted(account)) ?? false
+    }
+
+    /// End an open session whose account another device deleted.
+    package func closeIfGone() async -> Bool {
+        guard await accountGone(), let active else { return false }
+        try? await deny(active.binding)
+        return true
+    }
+
+    /// Delete the account and everything of it on this phone. The decision
+    /// is durable, and training closed, before the request leaves. A failure
+    /// after that leaves it recorded (deletionPending) for resume to finish.
+    /// A definite refusal reopens the account and throws LifecycleError.denied.
+    package func deleteAccount() async throws {
+        let session = try await authorized()
+        await settle()
+        guard !busy, phase == .ready, active?.binding === session.binding else { throw SessionError.locked }
+        busy = true
+        defer { busy = false }
+        do { _ = try await lifecycle(session).depart(.deleteAccount) }
+        catch SessionError.deleted { try await finishDeletion() }
+        catch {
+            if error as? SessionError == .unauthorized { try await deny(session.binding) }
+            throw error
+        }
+    }
+
+    private func finishDeletion() async throws {
+        active?.permit.revoke()
+        active = nil
+        phase = .pendingSignOut
+        guard let saved = try await store.checkAccount(lease), saved.phase == .clearing else { throw SessionError.locked }
+        try await finishSignOut(saved)
     }
 
     package func signOut(discardUnsent: Bool = false) async throws {

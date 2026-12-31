@@ -2,7 +2,8 @@ import SwiftUI
 import WorkoutDomain
 import WorkoutSync
 
-/// Which space this iPhone shows, with a way to switch (web SpaceChip).
+/// Which space this iPhone shows, with a way to switch (web SpaceChip). Also
+/// over a space that is still loading, so a slow one is never a dead end.
 struct AccountSpaceChip: View {
     @Environment(AccountModel.self) private var account
     @Environment(\.workoutTheme) private var theme
@@ -25,7 +26,6 @@ struct AccountSpaceChip: View {
             .accessibilityLabel("Showing \(shown.title). Switch")
             .accessibilityIdentifier("workout.space")
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding([.horizontal, .bottom])
         }
     }
 }
@@ -68,6 +68,8 @@ struct AccountSpacesView: View {
     @Environment(AccountModel.self) private var account
     @Environment(\.workoutTheme) private var theme
 
+    private var busy: Bool { account.working || account.switching }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -77,7 +79,7 @@ struct AccountSpacesView: View {
                     } else {
                         Text("Sign in to see your spaces.").foregroundStyle(theme.dim)
                     }
-                    if account.working {
+                    if busy {
                         ProgressView("Switching").frame(maxWidth: .infinity)
                             .accessibilityIdentifier("spaces.switching")
                     }
@@ -92,9 +94,9 @@ struct AccountSpacesView: View {
                         .accessibilityIdentifier("spaces.close")
                 }
             }
-            .disabled(account.working)
+            .disabled(busy)
         }
-        .interactiveDismissDisabled(account.working)
+        .interactiveDismissDisabled(busy)
     }
 
     @ViewBuilder private func choices(_ context: AccountContext) -> some View {

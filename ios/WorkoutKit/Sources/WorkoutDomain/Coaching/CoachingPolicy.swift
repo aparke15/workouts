@@ -128,6 +128,11 @@ public enum CoachingCopy {
         "\(count) change\(count == 1 ? " hasn't" : "s haven't") synced yet. sync them before you go, or they're lost from this phone."
     }
 
+    /// Added to the leave confirmation. These can't be sent, so waiting won't help.
+    public static func refusedBeforeLeaving(_ count: Int) -> String {
+        "the server refused \(count) change\(count == 1 ? "" : "s"), so your trainer never got \(count == 1 ? "it" : "them"). leaving deletes \(count == 1 ? "it" : "them") from this phone."
+    }
+
     public static func bodyShare(_ space: CoachingSpace, on: Bool) -> String {
         on ? "sharing your body weight with \(space.counterpart)" : "stopped sharing your body weight with \(space.counterpart)"
     }

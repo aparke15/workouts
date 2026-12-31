@@ -175,6 +175,107 @@ final class AppleSignInTests: XCTestCase {
     }
 
     /// Whatever Apple or the server says, the deletion must be able to go on.
+    private func appleSpace(_ remote: SyntheticAccountServer, _ dir: URL) async throws -> AccountService {
+        let (account, _) = try await open(remote, dir)
+        let new = try await signIn(account)
+        _ = try await account.chooseAccountType(.individual, from: XCTUnwrap(new.context?.scope))
+        _ = try await account.openPersonalSpace(from: XCTUnwrap(new.context?.scope), online: true)
+        return account
+    }
+
+    /// Offline opening shows the saved space before any request. How the
+    /// person signs in has to come with it, or removed access goes unnoticed.
+    func testARelaunchKnowsTheAppleIdentityOnlineAndOffline() async throws {
+        let remote = server(), dir = try folder()
+        _ = try await appleSpace(remote, dir)
+        let expected = SignInIdentity(appleOnly: true, appleUser: SyntheticAccountServer.appleUser)
+        for online in [true, false] {
+            remote.setOnline(online)
+            let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
+            let again = AccountService(store: store, environment: .synthetic(remote, folder: dir),
+                                       stamp: { [ids] in TrainingWrite(at: 1_000, ids: ids) })
+            let opened = await again.start(online: online)
+            XCTAssertNotNil(opened.trainingScope, "online: \(online)")
+            XCTAssertEqual(opened.identity, expected, "online: \(online)")
+            let synced = await again.sync(online: online)
+            XCTAssertEqual(synced.identity, expected, "online: \(online)")
+            guard !online else { continue }
+            let closed = await again.appleAccessRemoved(user: SyntheticAccountServer.appleUser)
+            XCTAssertEqual(closed.phase, .locked(.signInAgain))
+            XCTAssertNil(closed.context)
+        }
+    }
+
+    /// A session saved before the app kept identities learns it by renewing.
+    func testARenewalTellsTheAccountHowThePersonSignsIn() async throws {
+        let remote = server(), dir = try folder()
+        _ = try await appleSpace(remote, dir)
+        let vault = try XCTUnwrap(AccountEnvironment.synthetic(remote, folder: dir).vault)
+        var saved = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(vault.load())) as? [String: Any])
+        var credentials = try XCTUnwrap(saved["credentials"] as? [String: Any])
+        XCTAssertNotNil(credentials.removeValue(forKey: "identity"))
+        saved["credentials"] = credentials
+        try vault.save(JSONSerialization.data(withJSONObject: saved))
+
+        let (again, _) = try await open(remote, dir)
+        let opened = await again.snapshot()
+        XCTAssertNotNil(opened.trainingScope)
+        XCTAssertNil(opened.identity)
+        let synced = await again.sync(online: true)
+        XCTAssertEqual(synced.identity?.appleUser, SyntheticAccountServer.appleUser)
+    }
+
+    /// The session ended while a leave waited for its answer. One Apple
+    /// sign-in gets the answer and opens what is left.
+    func testAnUnansweredLeaveIsAnsweredByTheNextAppleSignIn() async throws {
+        for accepted in [true, false] {
+            let remote = server(), dir = try folder()
+            let account = try await appleSpace(remote, dir)
+            remote.mutate {
+                $0.memberships[SyntheticAccountServer.appleAccount]?.append(.init(id: "space-coach", role: "client"))
+                $0.places = ["space-coach": .init(name: "Casey", trainer: "coach@example.invalid", members: 2)]
+            }
+            let listed = await account.sync(online: true)
+            let client = try XCTUnwrap(listed.context?.spaces.first { $0.id == "space-coach" })
+            let shown = try await account.request(.switchSpace(client.id), from: XCTUnwrap(listed.context?.scope), online: true)
+            remote.disruptNextDeparture(.request)
+            _ = try? await account.depart(.leave, membership: XCTUnwrap(client.membership),
+                                          from: XCTUnwrap(shown.context?.scope), online: true)
+            remote.setOnline(true)
+            remote.revokeSessions()
+            let ended = await account.sync(online: true)
+            XCTAssertEqual(ended.phase, .locked(.signInAgain))
+            XCTAssertEqual(ended.departure?.answer, .waiting)
+            if !accepted { remote.disruptNextDeparture(.refusal) }
+
+            let request = try await account.beginApple()
+            let opened = try await account.finishApple(request.attempt, token: SyntheticAccountServer.appleToken(nonce: request.nonce))
+            XCTAssertEqual(opened.phase, .ready)
+            XCTAssertEqual(opened.departure?.answer, accepted ? .accepted : .refused)
+            XCTAssertEqual(opened.identity?.appleUser, SyntheticAccountServer.appleUser)
+        }
+    }
+
+    /// The same for a deletion that never arrived: signing in finishes it.
+    func testAnUnansweredDeletionIsFinishedByTheNextAppleSignIn() async throws {
+        let remote = server(), dir = try folder()
+        let account = try await appleSpace(remote, dir)
+        let open = await account.sync(online: true)
+        remote.failNextDeletion(.loseRequest)
+        remote.goOfflineAfterDeletion()
+        _ = try await account.deleteAccount(from: XCTUnwrap(open.context?.scope), online: true)
+        remote.revokeSessions()
+        remote.setOnline(true)
+        let ended = await account.sync(online: true)
+        XCTAssertEqual(ended.phase, .deleting(.signIn))
+
+        let request = try await account.beginApple()
+        let gone = try await account.finishApple(request.attempt, token: SyntheticAccountServer.appleToken(nonce: request.nonce))
+        XCTAssertEqual(gone.phase, .signedOut)
+        XCTAssertTrue(gone.accountDeleted)
+        XCTAssertNil(gone.identity)
+    }
+
     func testRevokingBeforeADeletionNeverEndsTheSession() async throws {
         let remote = server(), (account, _) = try await open(remote, folder())
         let asked = try await signIn(account)

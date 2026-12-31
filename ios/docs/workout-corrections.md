@@ -44,7 +44,8 @@ The phone can correct training offline. The reference behavior comes from
 
 Writing the workout note shows **Last note · Week N** (with the program when
 it came from another one). Adding an exercise lists **Done before** names
-matching what is typed. The swap card and the permanent replacement offer
+matching what is typed, however they were logged. Picking one also selects
+its metric, and the form shows when you last did it. The swap card and the permanent replacement offer
 **Use Last/Best · weight** from history when the per-side convention matches.
 Otherwise the value is labeled “logged differently” and is never filled.
 The suggestions appear only when a matching session exists.
@@ -90,6 +91,12 @@ the draft and leaves Save up to the user.
   in a phone backup using the current clock.
   In-workout receipts also require the workout revision the change left.
   Undo can reopen a session only when no workout or standalone timer runs.
+- While signed in, a receipt also holds the swap links, hidden original sets
+  and held logs that the change can remove from sync's own tables
+  (`SwapRecovery`). Undo restores them after the program rows. A sync that
+  settled hidden sets in between gets them deleted again, so a set never
+  shows beside its replacement. Discarding a one-off during a first load can
+  hand its day row to the server's copy. That discard has no Undo.
 - **App** `TrainingModel+Corrections.swift` runs actions with the same rest
   expiry, lineup and draft checks as `save`, and keeps the receipt from the
   same transaction. `WorkoutCorrectionViews.swift` holds the sheets and the

@@ -9,7 +9,7 @@ public struct PlateSettings: Sendable {
     fileprivate let row: RecordValue
 
     public var unit: String { !row.has("deletedAt") && row["unit"] == "kg" ? "kg" : "lb" }
-    /// The account's unit only when one was chosen; new exercises otherwise keep their own default.
+    /// The account's unit only when one was chosen. New exercises start in pounds without one, as on web.
     public var explicitUnit: String? {
         guard row.fields != nil, !row.has("deletedAt"), let unit = row["unit"].text, unit == "lb" || unit == "kg"
         else { return nil }
