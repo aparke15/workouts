@@ -117,11 +117,16 @@ export function NumberInput({
   className?: string;
   placeholder?: string;
 }) {
-  const [text, setText] = useState(value === undefined ? '' : fmtNum(value));
-  // Follow outside changes (steppers, resets) without fighting what's being typed.
-  useEffect(() => {
-    setText((t) => (parseNum(t) === value ? t : value === undefined ? '' : fmtNum(value)));
-  }, [value]);
+  const shown = value === undefined ? '' : fmtNum(value);
+  const [text, setText] = useState(shown);
+  const [followed, setFollowed] = useState(value);
+  // Follow outside changes (steppers, resets) without fighting what's being typed. While rendering,
+  // not in an effect: that changes the field a moment after the rest of the screen and drops the
+  // selection, so a number typed just then was added to the old one.
+  if (!Object.is(value, followed)) {
+    setFollowed(value);
+    if (parseNum(text) !== value) setText(shown);
+  }
   return (
     <input
       aria-label={label}
