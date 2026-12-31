@@ -38,7 +38,7 @@ Day notes, the shared exercise library, files while signed in and the other acco
 | Discarding a workout or draft, clearing a set and deleting a timer ask first | Right away, with Undo | Keep, like the approved ones |
 | Opening an outside search from a how-to asks first | Opens it | Keep |
 | Suggested weights for the next program convert between kg and lb, and leave out exercises counted differently per side | Compares the plain numbers, so 100 lb becomes 102.5 in a kg program | Keep, and fix web |
-| Copying a program is refused if two manual goals exist for the same set | Copies it, and can leave that set out | Keep, and fix web |
+| Copying a program is refused if two goals set by hand exist for the same set | Copies it, and can leave that set out | Keep, and fix web |
 | The warm-up summary counts only the steps you can see | Can count hidden ones too | Keep |
 | You can add a drop set after the last set of the last day, until you finish | That week can already count as past | Keep |
 | Plates have a **Save** button | Saves each change | Keep |

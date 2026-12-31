@@ -409,9 +409,9 @@ the release.
 
 #### 3.1 A whole workout with VoiceOver
 
-**Setup.** Make "Test A" from 1.2, without the manual goal. Turn on VoiceOver in
-Settings → Accessibility, then turn off the screen with a three-finger triple
-tap.
+**Setup.** Make "Test A" from 1.2, without the goal set by hand. Turn on
+VoiceOver in Settings → Accessibility, then turn off the screen with a
+three-finger triple tap.
 
 1. Start Day 1. Change the weight and reps, log a set and undo it.
 2. Swap an exercise, give it back, pause, resume and write a workout note.
@@ -427,7 +427,7 @@ is, and the order makes sense. Saving, undo and errors are spoken.
 **Setup.** Restore `eight-weeks.json` into a fresh install. VoiceOver on, screen
 visible.
 
-1. Workout: the week picker, a manual goal, editing a program, moving a day up
+1. Workout: the week picker, setting a goal, editing a program, moving a day up
    or down, templates and timers.
 2. Progress: a chart, the records, the muscle map and a how-to with its demo.
 3. Calendar: a trained day and its workout times.
@@ -571,7 +571,7 @@ works once you're online.
 
 **Setup.** Carry on from 4.2 in Airplane Mode.
 
-1. Log a workout with a note. Set a manual goal. Delete an earlier workout.
+1. Log a workout with a note. Set a goal by hand. Delete an earlier workout.
 2. Export to Files, then copy the file to the computer.
 3. On the web open account → **restore**, choose the file and restore it. Then
    restore it again.
@@ -689,7 +689,7 @@ team stay the same, so there are two updates to check:
 
 To build a commit with the other ID, add `PRODUCT_BUNDLE_IDENTIFIER=` and that ID
 to the `xcodebuild` command. Don't commit it. Install the old build fresh,
-restore `one-year.json`, log a workout and set a manual goal.
+restore `one-year.json`, log a workout and set a goal by hand.
 
 1. Export a backup as `before.json`.
 2. Install the new build over the old one. Turn on Airplane Mode, then open it.
@@ -728,7 +728,7 @@ time. Calendar gets one workout with every set.
 **Setup.** With its new bundle ID, version 1 installs next to an old test build
 and starts empty. Workouts move over with a backup. Install a build with the old
 bundle ID fresh and restore `eight-weeks.json`. Log a workout with a note, set a
-manual goal, save a timer, log a weigh-in and choose another theme. Finish the
+goal by hand, save a timer, log a weigh-in and choose another theme. Finish the
 workout, because the app doesn't make a backup during one. Then move the old app
 into a folder: both apps have the same name and icon.
 
@@ -826,6 +826,11 @@ signed-in restore on, connected to a disposable Supabase project. Never use the
 real project.
 [The live gate](../../ios/docs/auth-sync.md#the-live-gate) lists what the build
 needs.
+
+Set the project up with the release's [schema.sql](../../supabase/schema.sql).
+After 6.1, when it has an account, run
+[goal-times.sql](../../supabase/checks/goal-times.sql) in its SQL editor. No error
+means that it keeps goals set by hand, which 6.9 needs.
 
 Have two test email addresses, A and B, and the test web build of the same
 project in a browser.
@@ -960,16 +965,29 @@ picture in the app switcher.
 
 #### 6.9 The same goal changed in two places
 
-**Setup.** Signed in as A on both, synced (#109, #111).
+**Setup.** Signed in as A on both, synced, both clocks set automatically (#109,
+#111). The goal someone chose last wins, see
+[ADR 0012](../adr/0012-a-goal-set-by-hand-keeps-its-own-time.md).
 
-1. Take both offline. Set a different manual goal for the same set on each.
-2. Reconnect the phone, then the web. If the app asks, close the review,
-   force-quit, reopen and then choose.
-3. Do it again, reconnecting the web first.
-4. Restore an older backup on the phone after changing a goal on the web.
+1. Take both offline. Set a goal by hand for one set on the phone. A minute later
+   set a different one for the same set on the web. Reconnect the web, then the
+   phone.
+2. Do the same with another set the other way around: on the web first, on the
+   phone a minute later. Reconnect the phone, then the web.
+3. Take the phone offline. On the web set a goal by hand for an exercise's first
+   set next week. On the phone do this week's workout with that exercise and log
+   its sets at the top of the rep range, so its weight goes up. Reconnect.
+4. On the web log one set of another exercise and leave the rest open. When the
+   phone shows it, export a backup there. Change the goal of the next set on the
+   web. When the phone shows that too, restore the backup on the phone.
+5. Sign out on the phone, restore the same backup and sign in as A. If Account
+   shows **Review goals**, close it, force-quit, reopen and then choose.
 
-**Expect.** Neither goal is replaced without asking. After you choose, both show
-the same goal. Logged sets never change.
+**Expect.** Nothing asks you to choose in steps 1 to 4. Both show the web's goal
+after step 1 and the phone's after step 2. In steps 3 and 4 the goal set on the
+web stays. In step 5 the older goal never comes back by itself: the app keeps the
+web's goal or lets you choose. Both show the same goals in the end, and logged
+sets never change.
 
 - [ ] Passed. What happened:
 
@@ -1181,6 +1199,7 @@ For #123. Fill this in with the release build's results.
 | The app ran on the oldest supported phone with iOS 18 | | |
 | Signing team and version are final, the bundle ID is `dev.integratedsoftware.workoutguy`, and 5.3 passed with that build | | |
 | Everything [the live gate](../../ios/docs/auth-sync.md#the-live-gate) lists is done | | |
+| The real Supabase project runs the release's [schema.sql](../../supabase/schema.sql), and [goal-times.sql](../../supabase/checks/goal-times.sql) gives no error there | | |
 | The privacy policy, App Privacy answers and privacy manifest match what the app stores and sends | | |
 | Someone can delete their account in the app, and the support address answers | | |
 | Exercise demos, drawings and fonts may be used in an App Store app | | |
