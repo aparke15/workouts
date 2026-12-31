@@ -3,6 +3,13 @@ import Foundation
 import XCTest
 @testable import WorkoutStore
 
+/// Ends a child process exactly here. `kill` can return before the process
+/// dies, and without the wait a child sometimes went on to commit first.
+func killThisProcess() -> Never {
+    kill(getpid(), SIGKILL)
+    while true { sleep(1) }
+}
+
 extension WorkoutStoreTests {
     func testKillBeforeCommit() async throws {
         try await checkTermination(afterCommit: false)
@@ -18,7 +25,7 @@ extension WorkoutStoreTests {
         let session = Data(repeating: 2, count: 1 << 20)
         if let path = ProcessInfo.processInfo.environment[environmentKey] {
             let store = try WorkoutStore(url: URL(fileURLWithPath: path)) { _ in
-                if afterCommit { kill(getpid(), SIGKILL) }
+                if afterCommit { killThisProcess() }
             }
             try await store.withWriter { db in
                 try db.execute("PRAGMA cache_size = 1")
@@ -30,13 +37,13 @@ extension WorkoutStoreTests {
                 try command.put(.accountSettings, payload: #"{"id":"a","updatedAt":2}"#)
                 try command.saveUndo(Data([1]))
                 try command.setActiveSession(session)
-                if !afterCommit { kill(getpid(), SIGKILL) }
+                if !afterCommit { killThisProcess() }
             }
             return XCTFail("Child survived SIGKILL")
         }
 
         // Re-enter just this XCTest in a fresh process. The child signals itself
-        // at the exact boundary, without timers or a race with the parent.
+        // at the exact boundary and goes no further, so the parent needs no timer.
         let url = try temporaryStoreURL()
         let child = Process()
         child.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
