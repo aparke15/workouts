@@ -304,6 +304,10 @@ final class AccountSyncTests: XCTestCase {
         alert.buttons["Discard"].tap()
         undo("Workout discarded.")
         see("1 of 2 sets logged")
+        // Tabs are hidden during a workout.
+        tap("Workout options")
+        tap("Finish early")
+        tap("Finish and skip")
         tap("tab.account")
         tap("account.syncNow")
         let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
