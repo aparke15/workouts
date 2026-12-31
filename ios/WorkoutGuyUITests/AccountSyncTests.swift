@@ -66,10 +66,12 @@ final class AccountSyncTests: XCTestCase {
         var found = [String]()
         for checks in [XCUIAccessibilityAuditType.contrast, .all.subtracting(.contrast)] {
             try app.performAccessibilityAudit(for: checks) { issue in
+                // Read here: Xcode 26 won't let the `??` below hold on to the issue.
+                let problem = issue.compactDescription, details = issue.detailedDescription
                 let element = issue.element.flatMap { $0.exists ? $0 : nil }
                 if checks == .contrast, let element, !fixed.contains(element.label),
                    element.frame.minY < top || element.frame.maxY > bottom { return true }
-                found.append("\(issue.compactDescription): \(element?.label ?? issue.detailedDescription)")
+                found.append("\(problem): \(element?.label ?? details)")
                 return true
             }
         }
