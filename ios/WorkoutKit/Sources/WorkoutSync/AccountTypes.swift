@@ -50,7 +50,7 @@ public struct AccountSpace: Sendable, Equatable, Identifiable {
     public var title: String {
         switch role {
         case .personal: "My programs"
-        case .client: "Training with \(trainerEmail ?? "your trainer")"
+        case .client: "Training with \(HiddenEmail.shown(trainerEmail) ?? "your trainer")"
         case .trainer: name.isEmpty ? "Client space" : "\(name) (client)"
         }
     }
@@ -160,17 +160,29 @@ public struct AccountSnapshot: Sendable, Equatable {
     /// Restored goals that wait for a decision before the first load can
     /// settle. Kept while offline. Its choices go to `resolveGoals`.
     public let goalReview: GoalConflict?
-    /// The email attempt or Google attempt waiting for its next step.
+    /// The email, Google or Apple attempt waiting for its next step.
     public let attempt: SignInAttempt?
     /// What a first sign-in finds on this iPhone. `empty` unless signed out.
     public let localTraining: LocalTraining
     public let captchaRequired: Bool
     public let googleAvailable: Bool
+    public let appleAvailable: Bool
+    /// How the person signs in. Nil without an open grant, or when not known.
+    public let identity: SignInIdentity?
 
     public static let initial = AccountSnapshot(
         revision: 0, phase: .unavailable, context: nil, activity: .idle, pending: 0, refused: 0,
         lastSyncedAt: nil, goalReview: nil, attempt: nil, localTraining: .empty,
-        captchaRequired: false, googleAvailable: false)
+        captchaRequired: false, googleAvailable: false, appleAvailable: false, identity: nil)
+
+    /// Signing in with Apple just made this account: no type, no space. With a
+    /// hidden address that also happens to someone who already has an account
+    /// under their email or Google. Nothing from this iPhone moves in until
+    /// they choose to keep it.
+    public var newAppleAccount: Bool {
+        guard phase == .ready, identity?.appleOnly == true, let context else { return false }
+        return context.accountTypeKnown && context.accountType == nil && context.spaces.isEmpty
+    }
 
     /// The owner may never get back in: a refused session, unreadable
     /// credentials, or a sign-out that can't finish. Offer to remove the
@@ -207,7 +219,7 @@ public struct AccountLosses: Sendable, Equatable {
 }
 
 public struct SignInAttempt: Sendable, Equatable {
-    public enum Kind: Sendable, Equatable { case email, google }
+    public enum Kind: Sendable, Equatable { case email, google, apple }
     public let id: UUID
     public let kind: Kind
 }
@@ -247,6 +259,8 @@ public enum AccountError: Error, Equatable, Sendable {
     case unsentChanges, activeWorkout, pendingDecision, denied, loading
     /// The account is closed for good here, but cleanup has to run again.
     case removalUnfinished
+    /// Apple's sheet can't open: nobody is signed in to an Apple Account on this iPhone.
+    case appleAccountMissing
 
     /// Package errors become AccountError. Anything else passes through.
     static func from(_ error: Error, signingIn: Bool = false) -> Error {

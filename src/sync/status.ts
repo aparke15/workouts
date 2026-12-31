@@ -1,4 +1,5 @@
 import type { GoalConflict } from '../db/restoredGoals';
+import { trainerName } from '../domain/hiddenEmail';
 import { useSyncExternalStore } from 'react';
 import { syncConfigured } from './config';
 import type { RefusedRecord } from './replicator';
@@ -28,7 +29,7 @@ export interface SpaceInfo {
 /** What a space is called from this account's side. */
 export function spaceLabel(s: SpaceInfo): string {
   if (s.personal) return 'my programs';
-  if (s.role === 'client') return `training with ${s.trainerEmail ?? 'your trainer'}`;
+  if (s.role === 'client') return `training with ${trainerName(s.trainerEmail)}`;
   return `${s.name} (client)`;
 }
 
@@ -51,6 +52,8 @@ export interface SyncStatus {
   phase: SyncPhase;
   message: string;
   email?: string;
+  /** Whether Apple is one of this account's ways in, or the only one. */
+  apple?: 'linked' | 'only';
   /** undefined: not known yet (offline before it was ever fetched). null: not chosen yet. */
   accountType?: AccountType | null;
   space?: SpaceInfo;

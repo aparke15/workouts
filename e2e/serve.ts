@@ -38,7 +38,7 @@ await Promise.all([
   typecheck(),
   server('fake-supabase.ts', [], { FAKE_SUPABASE_PORT: String(first + 2) }),
   server('site.ts', ['dist', String(first)], {
-    VITE_TURNSTILE_SITE_KEY: '', VITE_SUPABASE_URL: supabase, VITE_SUPABASE_ANON_KEY: 'fake-anon-key', VITE_GOOGLE_SIGN_IN: 'true',
+    VITE_TURNSTILE_SITE_KEY: '', VITE_SUPABASE_URL: supabase, VITE_SUPABASE_ANON_KEY: 'fake-anon-key', VITE_GOOGLE_SIGN_IN: 'true', VITE_APPLE_SIGN_IN: 'true',
     VITE_GOOGLE_CLIENT_ID: 'fake-client-id.apps.googleusercontent.com', VITE_CONTACT_EMAIL: contact,
   }),
   // Built into its own folder, so the two builds don't overwrite each other.

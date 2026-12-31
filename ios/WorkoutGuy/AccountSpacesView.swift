@@ -1,4 +1,5 @@
 import SwiftUI
+import WorkoutDomain
 import WorkoutSync
 
 /// Which space this iPhone shows, with a way to switch (web SpaceChip).
@@ -117,7 +118,8 @@ struct AccountSpacesView: View {
             if !groups.trainers.isEmpty {
                 section(groups.trainers.count == 1 ? "Your trainer" : "Your trainers") {
                     ForEach(groups.trainers) { space in
-                        row(space, title: space.trainerEmail ?? "Your trainer", detail: nil, context)
+                        row(space, title: HiddenEmail.shown(space.trainerEmail) ?? "Your trainer",
+                            detail: HiddenEmail.detail(space.trainerEmail), context)
                     }
                 }
             }

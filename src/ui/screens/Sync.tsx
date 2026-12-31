@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { lastExportAt } from '../../db/backup';
 import { storageLine } from '../../domain/backup';
+import { isHiddenEmail, trainerName } from '../../domain/hiddenEmail';
 import { BottomSheet, Button, Field, Header, inputCls } from '../components/ui';
 import { BackupSection } from '../components/Backup';
 import { SpaceCard } from '../components/Spaces';
@@ -88,7 +89,7 @@ function SpaceActions() {
   if (!sp) return null;
   if (sp.role === 'client') {
     const sharing = want ?? s.bodyShares?.includes(sp.id) ?? false;
-    const who = sp.trainerEmail ?? 'your trainer';
+    const who = trainerName(sp.trainerEmail);
     const toggle = (on: boolean) => {
       setWant(on);
       void attempt(() => sync.setBodyShare(on), on ? `sharing your body weight with ${who}` : `stopped sharing your body weight with ${who}`).finally(() => setWant(null));
@@ -162,6 +163,15 @@ function DeleteAccount() {
           {trainer ? " every client space you've made is deleted too, so your clients lose those programs." : ''} sets you logged for a trainer are erased from their copy.
           this can't be undone.
         </p>
+        {s.apple && (
+          <p className="text-sm text-dim">
+            you've used Apple to sign in. Apple keeps workout guy on its list of apps until you remove it there:{' '}
+            <a className="underline underline-offset-2" href="https://support.apple.com/102571" target="_blank" rel="noreferrer">
+              how to stop using Sign in with Apple
+            </a>
+            .
+          </p>
+        )}
         <Field label='type "delete" to confirm'>
           <input className={inputCls} autoCapitalize="off" autoCorrect="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
         </Field>
@@ -188,13 +198,15 @@ function initials(email: string): string {
 }
 
 function Profile({ email, type }: { email: string; type: AccountType | null | undefined }) {
+  const hidden = isHiddenEmail(email);
   return (
     <section className="flex items-center gap-4" aria-label="signed in as">
       <span aria-hidden className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-ink text-xl font-bold text-on-ink">
-        {initials(email)}
+        {hidden ? <span className="text-2xl">✓</span> : initials(email)}
       </span>
       <span className="min-w-0">
-        <span className="block truncate text-lg font-bold">{email}</span>
+        <span className="block truncate text-lg font-bold">{hidden ? 'signed in with Apple' : email}</span>
+        {hidden && <span className="block text-sm text-dim [overflow-wrap:anywhere]">your email is hidden. Apple forwards mail from {email}</span>}
         <span className="text-dim">{type === 'trainer' ? 'trainer account' : type === 'individual' ? 'individual account' : 'signed in'}</span>
       </span>
     </section>

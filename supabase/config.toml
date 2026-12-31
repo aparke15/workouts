@@ -1,0 +1,5 @@
+# Only what `supabase functions deploy` needs. The project's other settings live in its dashboard.
+
+# The gateway's own check only knows legacy keys. The function asks the auth server who is calling.
+[functions.apple-revoke]
+verify_jwt = false

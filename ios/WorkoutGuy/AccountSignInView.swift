@@ -3,12 +3,15 @@ import SwiftUI
 import WorkoutStore
 import WorkoutSync
 
-/// Web Welcome: Google, or a code by email. No password. Signing in
+/// Web Welcome: Apple, Google, or a code by email. No password. Signing in
 /// moves workouts already on this iPhone into the account (#204).
 struct AccountSignInView: View {
     @Environment(AccountModel.self) private var account
     @Environment(\.workoutTheme) private var theme
     @Environment(\.webAuthenticationSession) private var browser
+    @Environment(\.authorizationController) private var appleSheet
+    @Environment(\.colorScheme) private var scheme
+    @ScaledMetric(relativeTo: .title3) private var appleHeight = 64.0
     @Environment(\.dismiss) private var dismiss
     @State private var email = ""
     @State private var code = ""
@@ -43,7 +46,7 @@ struct AccountSignInView: View {
                                    message: "Programs, history, timers and body weight on this iPhone join what’s already in the account. If you sign out later, they’re removed from this iPhone and stay in the account.",
                                    id: "signIn.moves")
                         }
-                        if account.snapshot.googleAvailable && !sent { google }
+                        if !sent, account.snapshot.appleAvailable || account.snapshot.googleAvailable { providers }
                         emailSteps
                     }
                 }
@@ -100,16 +103,31 @@ struct AccountSignInView: View {
         .accessibilityIdentifier(id)
     }
 
-    private var google: some View {
+    private var providers: some View {
         VStack(spacing: 12) {
-            Button {
-                account.signInWithGoogle(browser)
-            } label: {
-                Label("Continue with Google", systemImage: "globe")
+            if account.snapshot.appleAvailable {
+                AppleSignInButton(light: scheme == .light) { account.signInWithApple(appleSheet) }
+                    .id(scheme)
+                    .frame(height: min(appleHeight, 96))
+                    .frame(maxWidth: .infinity)
             }
-            .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .large))
-            .accessibilityHint("Opens Google’s sign-in page")
-            .accessibilityIdentifier("signIn.google")
+            if account.snapshot.googleAvailable {
+                Button {
+                    account.signInWithGoogle(browser)
+                } label: {
+                    Label("Continue with Google", systemImage: "globe")
+                }
+                .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .large))
+                .accessibilityHint("Opens Google’s sign-in page")
+                .accessibilityIdentifier("signIn.google")
+            }
+            if account.snapshot.appleAvailable {
+                Text("Already have an account? Sign in the way you did before. Hiding your email from us with Apple starts a new account.")
+                    .font(.footnote).foregroundStyle(theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("signIn.appleNote")
+            }
             HStack(spacing: 12) {
                 Rectangle().fill(theme.line).frame(height: 1)
                 Text("or get a code by email").font(.footnote).foregroundStyle(theme.dim).layoutPriority(1)

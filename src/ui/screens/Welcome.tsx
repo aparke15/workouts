@@ -1,10 +1,26 @@
 import { useEffect, useState } from 'react';
-import { googleSignIn } from '../../sync/config';
+import { appleSignIn, googleSignIn } from '../../sync/config';
 import * as sync from '../../sync/runner';
 import { GoogleButton, googleClientId } from '../components/GoogleButton';
 import { Turnstile, captchaSiteKey } from '../components/Turnstile';
 import { Button, Field, inputCls } from '../components/ui';
 import { showToast } from '../toast';
+import appleLogo from '../apple-logo.png';
+
+/** Which provider's page this tab left for, to name it ("Apple ") if the person comes back without signing in. */
+const LEFT_FOR = 'signIn.leftFor';
+
+function leftFor(provider?: 'Apple' | 'google'): string {
+  try {
+    const last = sessionStorage.getItem(LEFT_FOR);
+    if (provider) sessionStorage.setItem(LEFT_FOR, provider);
+    else sessionStorage.removeItem(LEFT_FOR);
+    if (last) return `${last} `;
+  } catch {
+    // No storage: only the wording is at stake.
+  }
+  return appleSignIn() ? '' : 'google ';
+}
 
 /** The whole app when signed out (builds with sync). Signing in and signing up are the same step. */
 export default function Welcome() {
@@ -15,6 +31,7 @@ export default function Welcome() {
   const siteKey = captchaSiteKey();
   const clientId = googleClientId();
   const redirect = googleSignIn();
+  const apple = appleSignIn();
   // Google's button when it's set up and its script loads; the redirect otherwise.
   const [buttonFailed, setButtonFailed] = useState(false);
   const useButton = clientId !== undefined && !buttonFailed;
@@ -27,12 +44,13 @@ export default function Welcome() {
     if (siteKey) setUsed((n) => n + 1);
     return t;
   };
-  // Coming back from Google with an error (e.g. they cancelled): say so, and tidy the address.
+  // Coming back from Google or Apple with an error (e.g. they cancelled): say so, and tidy the address.
   useEffect(() => {
     const q = new URLSearchParams(location.search);
     const err = q.get('error_description') ?? q.get('error');
     if (!err) return;
-    showToast(/denied|cancel/i.test(err) ? 'google sign-in was cancelled' : `google sign-in failed: ${err}`);
+    const provider = leftFor();
+    showToast(/denied|cancel/i.test(`${q.get('error')} ${err}`) ? `${provider}sign-in was cancelled` : `${provider}sign-in failed: ${err}`);
     history.replaceState(null, '', `${location.pathname}${location.hash}`);
   }, []);
   const go = async (p: Promise<unknown>) => {
@@ -47,17 +65,36 @@ export default function Welcome() {
       setBusy(false);
     }
   };
+  const toGoogle = () => {
+    leftFor('google');
+    void go(sync.signInWithGoogle());
+  };
   return (
     <main className="pt-safe mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-6">
       <h1 className="text-4xl font-bold">workout guy</h1>
       <p className="text-dim">sign in or create an account. there's no password.</p>
-      {(useButton || redirect) && !sent && (
+      {(apple || useButton || redirect) && !sent && (
         <>
+          {apple && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                leftFor('Apple');
+                void go(sync.signInWithApple());
+              }}
+              className="flex h-14 items-center justify-center gap-1 rounded-xl border border-line bg-white px-4 text-xl font-semibold text-black active:bg-neutral-200 disabled:opacity-40"
+            >
+              {/* Apple's own artwork, from its button service. Its height is the button's; the sides are padding. */}
+              <img src={appleLogo} alt="" className="h-14 w-7 object-cover mix-blend-multiply" />
+              Continue with Apple
+            </button>
+          )}
           {useButton && clientId && (
             <GoogleButton clientId={clientId} onCredential={(t, nonce) => void go(sync.signInWithGoogleToken(t, nonce))} onUnavailable={() => setButtonFailed(true)} />
           )}
           {useButton && redirect && (
-            <button type="button" disabled={busy} onClick={() => void go(sync.signInWithGoogle())} className="-mt-2 text-sm text-dim underline underline-offset-2">
+            <button type="button" disabled={busy} onClick={toGoogle} className="-mt-2 text-sm text-dim underline underline-offset-2">
               google button not working? use google's sign-in page
             </button>
           )}
@@ -65,12 +102,15 @@ export default function Welcome() {
             <button
               type="button"
               disabled={busy}
-              onClick={() => void go(sync.signInWithGoogle())}
+              onClick={toGoogle}
               className="flex h-14 items-center justify-center gap-3 rounded-xl bg-white px-4 text-lg font-semibold text-[#1f1f1f] active:bg-neutral-200 disabled:opacity-40"
             >
               <GoogleLogo />
               continue with Google
             </button>
+          )}
+          {apple && (
+            <p className="text-sm text-dim">already have an account? sign in the way you did before. hiding your email from us with Apple starts a new account.</p>
           )}
           <div className="flex items-center gap-3 text-sm text-dim">
             <span className="h-px flex-1 bg-line" />

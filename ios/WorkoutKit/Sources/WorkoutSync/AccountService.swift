@@ -14,15 +14,17 @@ public struct AccountEnvironment: Sendable {
     let vault: (any SessionVault)?
     let captchaRequired: Bool
     let google: Google?
+    let apple: Bool
     let now: @Sendable () -> Int64
 
     package init(remote: (any SessionTransport)?, vault: (any SessionVault)?, captchaRequired: Bool,
                  google: (callbackScheme: String, authorize: @Sendable (String) -> URL?)?,
-                 now: @escaping @Sendable () -> Int64) {
+                 apple: Bool = false, now: @escaping @Sendable () -> Int64) {
         self.remote = remote
         self.vault = vault
         self.captchaRequired = captchaRequired
         self.google = google.map { Google(callbackScheme: $0.callbackScheme, authorize: $0.authorize) }
+        self.apple = apple
         self.now = now
     }
 
@@ -59,6 +61,7 @@ public actor AccountService {
     /// Why the last goal choices were not saved.
     private var goalRefusal: GoalReviewError?
     private var attempt: SignInAttempt?
+    private var identity: SignInIdentity?
     private var localTraining = LocalTraining.empty
     private var syncing = false
     /// Coaching's view of the open grant. Replaced whenever a grant ends.
@@ -82,7 +85,8 @@ public actor AccountService {
             pending: pending, refused: refused, lastSyncedAt: lastSyncedAt,
             goalReview: goalReview, attempt: attempt,
             localTraining: phase == .signedOut ? localTraining : .empty, captchaRequired: environment.captchaRequired,
-            googleAvailable: environment.google != nil)
+            googleAvailable: environment.google != nil, appleAvailable: environment.apple,
+            identity: phase == .ready ? identity : nil)
     }
 
     public func snapshot() -> AccountSnapshot { publish() }
@@ -102,6 +106,7 @@ public actor AccountService {
         life.end()
         life = CoachingLife()
         context = nil
+        identity = nil
         waitingForSpace = false
         pending = 0
         refused = 0
@@ -208,8 +213,10 @@ public actor AccountService {
     private func establish(_ session: SessionCoordinator) async throws {
         let backlog = try await session.command { try $0.syncBacklog() }
         let role = await session.role
+        let signsIn = await session.identity
         guard case .account(let account) = backlog.shown.owner else { throw SessionError.scopeChanged }
         invalidate()
+        identity = signsIn
         phase = .ready
         context = AccountContext(scope: ScopeToken(epoch: epoch, account: account, shown: backlog.shown),
                                  role: role.map(AccountRole.init), spaces: [], accountType: nil, accountTypeKnown: false)
@@ -305,6 +312,46 @@ public actor AccountService {
         } catch { throw signInFailure(error) }
         do { try await establish(session) } catch { lock(error) }
         return publish()
+    }
+
+    public func beginApple() async throws -> AppleRequest {
+        guard environment.apple else { throw AccountError.notConfigured }
+        let session = try await signInAllowed()
+        let challenge: AppleChallenge
+        do { challenge = try await session.beginApple() } catch { throw signInFailure(error) }
+        attempt = SignInAttempt(id: challenge.state, kind: .apple)
+        return AppleRequest(attempt: challenge.state, nonce: challenge.nonce)
+    }
+
+    /// Pass nil when Apple's sheet closed without an ID token. The attempt is
+    /// used up either way.
+    public func finishApple(_ id: UUID, token: String?) async throws -> AccountSnapshot {
+        guard let session = coordinator, environment.apple else { throw AccountError.staleAttempt }
+        if attempt?.id == id { attempt = nil }
+        do { try await session.finishApple(state: id, token: token) }
+        catch is CancellationError { throw AccountError.cancelled }
+        catch { throw signInFailure(error) }
+        do { try await establish(session) } catch { lock(error) }
+        return publish()
+    }
+
+    /// Apple says this person removed the app's access. An account with
+    /// another way in keeps working. Otherwise it closes until they sign in
+    /// again. Their unsent edits stay on the iPhone.
+    public func appleAccessRemoved(user: String) async -> AccountSnapshot {
+        guard phase == .ready, let session = coordinator, let identity, identity.appleOnly,
+              identity.appleUser == user else { return publish() }
+        do { try await session.appleAccessRemoved() } catch { return publish() }
+        lock(SessionError.unauthorized)
+        return publish()
+    }
+
+    /// The step before deleting an account that has an Apple identity. `code`
+    /// comes from Apple's sheet moments earlier. Nil: the person closed it.
+    /// Never throws, because a deletion must go ahead without it (TN3194).
+    public func revokeApple(code: String?, from scope: ScopeToken) async -> AppleRevocation {
+        guard let session = current(scope), let code, !code.isEmpty else { return .byHand }
+        return (try? await session.revokeApple(code: code)) == true ? .revoked : .byHand
     }
 
     public func cancelSignIn() async -> AccountSnapshot {
@@ -489,6 +536,13 @@ public actor AccountService {
     /// a failure or a killed app tries again at the next sync.
     /// The account namespace never keeps training rows of its own.
     private func onboard(_ session: SessionCoordinator, scope: ScopeToken, list: [Membership]) async -> AccountSnapshot {
+        // Apple may have just made a second, empty account for someone who has
+        // one already. Their choice of account type confirms it. Until then
+        // nothing moves in (AccountSnapshot.newAppleAccount).
+        if identity?.appleOnly == true, list.isEmpty {
+            await readAccountType(session, scope: scope)
+            guard context?.scope == scope, context?.accountType != nil else { return publish() }
+        }
         do {
             if try await session.command({ try $0.hasLocalPrograms() }) {
                 return try await enterPersonalSpace(from: scope)
@@ -502,13 +556,16 @@ public actor AccountService {
         if let pick = list.first(where: { $0.role == .client }) ?? list.first(where: { $0.role == .personal }) {
             return (try? await switchSpace(pick.id, session: session, scope: scope)) ?? publish()
         }
-        if context?.accountTypeKnown != true, let previous = context {
-            if case .accountType(let type)? = try? await session.account(.accountType), context == previous {
-                context = AccountContext(scope: scope, role: previous.role, spaces: previous.spaces,
-                                         accountType: type, accountTypeKnown: true)
-            }
-        }
+        await readAccountType(session, scope: scope)
         return publish()
+    }
+
+    private func readAccountType(_ session: SessionCoordinator, scope: ScopeToken) async {
+        guard context?.accountTypeKnown != true, let previous = context else { return }
+        if case .accountType(let type)? = try? await session.account(.accountType), context == previous {
+            context = AccountContext(scope: scope, role: previous.role, spaces: previous.spaces,
+                                     accountType: type, accountTypeKnown: true)
+        }
     }
 
     // MARK: transitions

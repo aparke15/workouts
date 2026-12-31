@@ -15,13 +15,19 @@ const GOOGLE_CLIENT_ID = 'fake-client-id.apps.googleusercontent.com';
 const pg = await startServer();
 
 const b64url = (s: string) => Buffer.from(s).toString('base64url');
-const sessions = new Map<string, { id: string; email: string }>();
+interface FakeUser {
+  id: string;
+  email: string;
+  /** How they signed in, as Supabase reports it. */
+  provider?: 'apple';
+}
+const sessions = new Map<string, FakeUser>();
 
 // Sessions last 60 days (Supabase's are an hour): a test can move a page's clock weeks ahead
 // (page.clock) and stay signed in.
 const TOKEN_TTL_S = 60 * 86400;
 
-function session(user: { id: string; email: string }) {
+function session(user: FakeUser) {
   const exp = Math.floor(Date.now() / 1000) + TOKEN_TTL_S;
   const token = [
     b64url('{"alg":"HS256","typ":"JWT"}'),
@@ -31,7 +37,7 @@ function session(user: { id: string; email: string }) {
   const refresh = randomUUID();
   sessions.set(token, user);
   sessions.set(`refresh:${refresh}`, user);
-  const u = { id: user.id, email: user.email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+  const u = { id: user.id, email: user.email, aud: 'authenticated', role: 'authenticated', app_metadata: user.provider ? { provider: user.provider, providers: [user.provider] } : {}, user_metadata: {}, created_at: new Date().toISOString() };
   return { access_token: token, token_type: 'bearer', expires_in: TOKEN_TTL_S, expires_at: exp, refresh_token: refresh, user: u };
 }
 
@@ -113,10 +119,11 @@ async function rest(req: IncomingMessage, res: ServerResponse, url: URL) {
   send(res, 200, rows);
 }
 
-// Google sign-in: /authorize stands in for Google's consent screen and comes straight back with
-// a one-time code for a new user (google-<n>@example.test); /token?grant_type=pkce swaps it.
-const oauthCodes = new Map<string, { user: { id: string; email: string }; challenge: string }>();
-let googleUsers = 0;
+// Google and Apple sign-in: /authorize stands in for the provider's page and comes straight back with
+// a one-time code for a new user (google-<n>@example.test, or an address hidden by Apple);
+// /token?grant_type=pkce swaps it.
+const oauthCodes = new Map<string, { user: FakeUser; challenge: string }>();
+let oauthUsers = 0;
 
 // In the isolated rehearsal the fixed test code is valid once per send.
 // Both clients share the same server. A wrong code still uses its CAPTCHA.
@@ -129,10 +136,13 @@ async function auth(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (path === 'authorize') {
     const back = new URL(url.searchParams.get('redirect_to') ?? 'http://localhost/');
     const challenge = url.searchParams.get('code_challenge');
-    if (url.searchParams.get('provider') !== 'google' || !challenge || url.searchParams.get('code_challenge_method') !== 's256') {
+    const provider = url.searchParams.get('provider') ?? '';
+    if (!['google', 'apple'].includes(provider) || !challenge || url.searchParams.get('code_challenge_method') !== 's256') {
       back.searchParams.set('error', 'invalid_request');
     } else {
-      const user = { id: randomUUID(), email: `google-${++googleUsers}-${Date.now()}@example.test` };
+      const user: FakeUser = provider === 'apple'
+        ? { id: randomUUID(), email: `hidden${++oauthUsers}x${Date.now()}@privaterelay.appleid.com`, provider: 'apple' }
+        : { id: randomUUID(), email: `google-${++oauthUsers}-${Date.now()}@example.test` };
       await pg.query('insert into auth.users (id, email) values ($1, $2)', [user.id, user.email]);
       const code = randomUUID();
       oauthCodes.set(code, { user, challenge });

@@ -39,7 +39,7 @@ test("if Google's script can't load, the redirect button takes its place", async
 
 test('a failed Google sign-in says so and tidies the address', async ({ page }) => {
   await page.goto('/?error=access_denied&error_description=user+denied+access');
-  await expect(page.getByRole('status')).toContainText('google sign-in was cancelled');
+  await expect(page.getByRole('status')).toContainText('sign-in was cancelled');
   expect(new URL(page.url()).search).toBe('');
 });
 
