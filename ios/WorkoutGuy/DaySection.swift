@@ -130,6 +130,17 @@ struct DaySection: View {
                         ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
                         : AnyLayout(HStackLayout(spacing: 16))
                     controls {
+                        if model.canEditPrograms, current, supported {
+                            Button {
+                                model.editor = .editExercise(id, exercise)
+                            } label: {
+                                Text("Edit").frame(minHeight: 44)
+                            }
+                            .buttonStyle(.borderless)
+                            .tint(theme.ink)
+                            .accessibilityLabel("Edit \(training.title(exercise))")
+                            .accessibilityIdentifier("exercise.edit.\(exercise.id.string ?? "")")
+                        }
                         if model.canEditPrograms, current, supported, let metric = exercise.phoneMetric, metric != .interval {
                             let last = SetChoice.named(SetRules.lastSetFor(metric.rawValue, exercise["lastSet"].text))
                             Menu {

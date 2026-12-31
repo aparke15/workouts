@@ -1324,6 +1324,10 @@ final class AccountServiceTests: XCTestCase {
             { _ = try $0.beginDraft(name: "Mine", from: .builtIn, reviewing: $0.programLineup(), $1) },
             { _ = try $0.recoverProgram(.delete(id, confirmed: true), reviewing: $0.programLineup(), $1) },
             { _ = try $0.addDay(program: id, name: "B", $1) },
+            { tx, stamp in
+                let exercise = try XCTUnwrap(tx.trainingProgram(id).progress.exercises.first)
+                _ = try tx.correct(.editExercise(program: id, exercise: exercise, input: exercise), stamp)
+            },
             { try $0.changeProgram(id, action: .changeType(.cardio), reviewing: $0.programLineup(), confirmed: true, $1) },
         ]
         for (index, action) in refused.enumerated() {
