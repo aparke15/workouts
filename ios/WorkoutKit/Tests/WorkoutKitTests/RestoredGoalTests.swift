@@ -356,7 +356,7 @@ extension WorkoutStoreTests {
     func testRestoredGoalManifest() async throws {
         let manifest = try readGoalFixture("v1-manifest")
         XCTAssertEqual(manifest["version"], 1)
-        XCTAssertEqual(manifest["source"], "5e0482776208219ed625779cb29a0ce1d4d9b8b9")
+        XCTAssertEqual(manifest["source"], "b3f6d119e9a43e9bd8d9133003802a4772455183")
         let cases = try XCTUnwrap(manifest["cases"].fields)
         XCTAssertEqual(cases.count, 12)
         let dir = try XCTUnwrap(Bundle.module.resourceURL).appending(path: "restored-goals/v1")
