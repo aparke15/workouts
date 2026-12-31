@@ -62,7 +62,7 @@ final class AccountSyncTests: XCTestCase {
         if !footer.isEmpty {
             let bar = app.navigationBars["Review goals"]
             fixed += ["Review goals", bar.buttons.firstMatch.label]
-            top = bar.frame.maxY
+            top = bar.frame.maxY + 32 // The page fades out below the bar too, from iOS 26 on.
         }
         var found = [String]()
         for checks in [XCUIAccessibilityAuditType.contrast, .all.subtracting(.contrast)] {
