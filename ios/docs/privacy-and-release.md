@@ -29,6 +29,10 @@ Every collected type is linked to the account, used for app functionality
 only and never for tracking. The manifest describes the app with accounts
 and sync on, even though `LiveSync.isEnabled` is still `false`.
 
+Workout notes and trainer replies are declared as both Emails or Text
+Messages and Other User Content. Apple's [privacy details](https://developer.apple.com/app-store/app-privacy-details/)
+count private messages between users inside an app as text messages.
+
 ## Version and build number
 
 [Version.xcconfig](../Version.xcconfig) sets both for every target. App
