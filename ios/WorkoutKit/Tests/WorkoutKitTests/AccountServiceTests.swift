@@ -1388,7 +1388,7 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(opened.context?.canEditPrograms, false)
     }
 
-    /// A signed-in swap or discard works. It offers no Undo.
+    /// A signed-in swap or discard works and offers Undo (SignedInUndoTests).
     func testAccountSwapsForTodayAndDiscardsAWorkout() async throws {
         let remote = server(), id: RecordKey = "program-a", day: RecordKey = "program-a-day"
         let (account, scope) = try await openSpace("a@example.invalid", "space-a", remote)
@@ -1397,14 +1397,14 @@ final class AccountServiceTests: XCTestCase {
         try await account.perform(in: scope) { try $0.startWorkout(program: id, day: day, week: 1, start) }
         let swapped = try await account.perform(in: scope) { tx in
             let target = try XCTUnwrap(tx.trainingSnapshot().target)
-            return try tx.correct(.swapToday(target, exercise: "program-a-row", name: "Pulldown", startWeight: 30), swap) == nil
+            return try tx.correct(.swapToday(target, exercise: "program-a-row", name: "Pulldown", startWeight: 30), swap)?.kind == .swappedToday
         }
         XCTAssertTrue(swapped)
         let live = try await account.perform(in: scope) { try $0.liveRows(.exercises, program: id).map { $0["name"].text } }
         XCTAssertEqual(Set(live), ["Row", "Pulldown"])
         let discarded = try await account.perform(in: scope) { tx in
             let target = try XCTUnwrap(tx.trainingSnapshot().target)
-            return try tx.correct(.discardWorkout(target), discard) == nil
+            return try tx.correct(.discardWorkout(target), discard)?.kind == .workoutDiscarded
         }
         XCTAssertTrue(discarded)
         let after = try await account.perform(in: scope) { tx in

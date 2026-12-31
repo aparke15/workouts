@@ -7,7 +7,7 @@ import { createFromTemplate } from './templates';
 import { TEST_TEMPLATE } from './testFixtures';
 import { earlierNote, exerciseNote, noteReply, setExerciseNote, setNoteReply } from './notes';
 import { undoable } from './undo';
-import { discardWorkout, startWorkout } from './workout';
+import { currentSession, discardWorkout, startWorkout } from './workout';
 import { exportProgram, importProgram, parseExport } from './io';
 
 let pid = '';
@@ -98,6 +98,17 @@ describe('workout notes', () => {
     await discardWorkout(3_000);
     expect(await exerciseNote(squat.id, 1)).toBeUndefined();
     expect((await exerciseNote(press.id, 1))?.text).toBe('edited during');
+  });
+
+  it("stay when a trainer discards a workout in a client's space: they're the client's", async () => {
+    const day = full.days.find((d) => d.name === 'strength a')!;
+    const squat = exNamed(full, 'dumbbell back squat');
+    await startWorkout(pid, day.id, 1, 1_000);
+    await setExerciseNote(squat.id, 1, 'from the client', 2_000);
+    const before = await db.exerciseNotes.toArray();
+    await discardWorkout(3_000, { keepNotes: true });
+    expect(await db.exerciseNotes.toArray()).toEqual(before);
+    expect(await currentSession()).toBeUndefined();
   });
 
   it('travel with an exported program', async () => {

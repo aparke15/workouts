@@ -1,4 +1,5 @@
 import Foundation
+import WorkoutDomain
 import WorkoutStore
 
 /// Everything a build needs to reach an identity provider and the record
@@ -53,7 +54,8 @@ public actor AccountService {
     // Network failures and retries cannot release a first-load lock. Only
     // the store for this grant knows when training may open.
     private var spaceLocked = false
-    private var pending = 0, refused = 0
+    private var pending = 0, refused = 0, refusedInSpace = 0
+    private var refusals: [RefusedChange] = []
     private var lastSyncedAt: Int64?
     private var goalReview: GoalConflict?
     /// Why the last goal choices were not saved.
@@ -79,7 +81,8 @@ public actor AccountService {
         revision &+= 1
         return AccountSnapshot(
             revision: revision, phase: phase, context: context, activity: activity,
-            spaceLocked: spaceLocked, pending: pending, refused: refused, lastSyncedAt: lastSyncedAt,
+            spaceLocked: spaceLocked, pending: pending, refused: refused, refusedInSpace: refusedInSpace, refusals: refusals,
+            lastSyncedAt: lastSyncedAt,
             goalReview: goalReview, attempt: attempt,
             localTraining: phase == .signedOut ? localTraining : .empty, captchaRequired: environment.captchaRequired,
             googleAvailable: environment.google != nil)
@@ -105,6 +108,8 @@ public actor AccountService {
         spaceLocked = false
         pending = 0
         refused = 0
+        refusedInSpace = 0
+        refusals = []
         lastSyncedAt = nil
         goalReview = nil
         activity = .idle
@@ -219,6 +224,10 @@ public actor AccountService {
     private func apply(_ backlog: SyncBacklog) {
         pending = backlog.pending
         refused = backlog.refused
+        refusedInSpace = backlog.refusedInSpace
+        refusals = backlog.refusals
+        // A sync of this grant is newer than what was read at launch.
+        if lastSyncedAt == nil { lastSyncedAt = backlog.lastSyncedAt }
         spaceLocked = backlog.availability == .locked
         if backlog.availability == .ready { goalReview = nil }
     }
@@ -358,7 +367,11 @@ public actor AccountService {
         }
         syncing = false
         guard context?.scope == scope else { return publish() }
-        lastSyncedAt = environment.now()
+        let finished = environment.now()
+        lastSyncedAt = finished
+        // Only for the next launch. If it can't be saved, the sync still counts.
+        try? await session.recordSync(at: finished)
+        guard context?.scope == scope else { return publish() }
         goalReview = nil
         apply(list, to: scope)
         do {

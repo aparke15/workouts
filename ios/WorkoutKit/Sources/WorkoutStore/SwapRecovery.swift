@@ -331,3 +331,105 @@ extension StoreCommand {
         }
     }
 }
+
+/// The swap links and held logs a correction can remove along with its rows.
+/// They sit outside the program image, so its Undo puts them back from here.
+struct SwapRecovery: Sendable {
+    struct Slot: Sendable {
+        let program, replacement, giver, plan: RecordKey
+        let created, week: Int64
+        let source: String
+        let deletion: String?
+    }
+    /// An original set that a swap during a sync only hid.
+    struct Hidden: Sendable {
+        let program, plan: RecordKey
+        let source: RecordValue
+    }
+    var slots = [Slot]()
+    var hidden = [Hidden]()
+    /// Logs that wait for the server to decide about their set.
+    var held = Set<RecordKey>()
+}
+
+extension StoreCommand {
+    func swapRecovery() throws -> SwapRecovery {
+        guard case .account = space.owner, try activeSession() != nil else { return SwapRecovery() }
+        func key(_ row: borrowing Row, _ at: Int32) throws -> RecordKey { try row.recordKey(at: at) }
+        return SwapRecovery(
+            slots: try db.rows("""
+                SELECT program_id, typeof(program_id), replacement, typeof(replacement), giver, typeof(giver),
+                    plan_id, typeof(plan_id), created_at, week, source, deletion
+                FROM workout_swap_slots WHERE owner = ? AND space = ?
+                """, space.bindings) { row in
+                    guard let source = row.text(10) else { throw StoreError.invalidRecord }
+                    return SwapRecovery.Slot(program: try key(row, 0), replacement: try key(row, 2), giver: try key(row, 4),
+                                             plan: try key(row, 6), created: row.integer(8), week: row.integer(9),
+                                             source: source, deletion: row.text(11))
+                },
+            hidden: try db.rows("""
+                SELECT program_id, typeof(program_id), plan_id, typeof(plan_id), source
+                FROM sync_swapped_plans WHERE owner = ? AND space = ?
+                """, space.bindings) { row in
+                    SwapRecovery.Hidden(program: try key(row, 0), plan: try key(row, 2), source: try RecordValue(json: row.blob(4)))
+                },
+            held: Set(try db.rows("""
+                SELECT local_log FROM sync_returned_plans WHERE owner = ? AND space = ? AND local_log IS NOT NULL
+                """, space.bindings) { try RecordValue(json: $0.blob(0)).id }))
+    }
+
+    /// Call once every row of the correction is back.
+    func restoreSwapRecovery(_ receipt: CorrectionReceipt, _ stamp: TrainingWrite) throws {
+        guard case .account = space.owner else { return }
+        let program = receipt.program, saved = receipt.recovery
+        func current(_ kind: RecordKind, _ id: RecordKey) throws -> (stored: StoredRecord, row: RecordValue)? {
+            guard let stored = try record(kind, key: id) else { return nil }
+            return (stored, try RecordValue(json: Data(stored.payload.utf8)))
+        }
+        let before = Dictionary(uniqueKeysWithValues: receipt.changes.filter { $0.kind == .setPlans }.map { ($0.id, $0.before) })
+
+        // Retiring a replacement dropped its links. Without them, giving the
+        // sets back later couldn't find the original slots.
+        for slot in saved.slots where slot.program == program {
+            guard let swap = try current(.exercises, slot.replacement), swap.stored.deletedAt == nil,
+                  swap.row["createdAt"].int.map(Int64.init) == slot.created else { continue }
+            // The deletion went back in with a newer version. Follow it, or
+            // the slot would look deleted by somebody else.
+            var deletion = slot.deletion
+            if let known = try deletion.map({ try RecordValue(json: Data($0.utf8)) }),
+               let plan = try current(.setPlans, slot.plan), (before[slot.plan] ?? plan.row) == known {
+                deletion = plan.stored.payload
+            }
+            try db.execute("""
+                INSERT OR REPLACE INTO workout_swap_slots
+                (owner, space, program_id, replacement, created_at, giver, week, plan_id, source, deletion)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, space.bindings + [program.binding, slot.replacement.binding, .integer(slot.created),
+                                       slot.giver.binding, .integer(slot.week), slot.plan.binding, .text(slot.source),
+                                       deletion.map(Value.text) ?? .null])
+        }
+
+        // A sync that finished since the change has settled the hidden sets as
+        // the giver's. Delete them now, as that sync would have for the swap.
+        let stillHidden = try swappedPlans(program), logged = try liveLogPlanIDs()
+        for original in saved.hidden where original.program == program && !stillHidden.contains(original.plan) {
+            guard !logged.contains(original.plan), let plan = try current(.setPlans, original.plan),
+                  plan.row == original.source else { continue }
+            try revise(.setPlans, plan.row, stamp) { $0["deletedAt"] = stamp.time }
+            try rememberSwapDeletion(plan.row)
+        }
+
+        guard receipt.kind == .swappedToday || receipt.kind == .workoutDiscarded || !saved.held.isEmpty else { return }
+        // As in unswap: a set logged next waits until its plan is back on the server.
+        for change in receipt.changes where change.kind == .setPlans {
+            if let plan = try current(.setPlans, change.id), plan.stored.deletedAt == nil, plan.stored.pending != nil {
+                try observeReturnedPlan(change.id, program: program)
+            }
+        }
+        for change in receipt.changes where change.kind == .setLogs && saved.held.contains(change.id) {
+            if let log = try current(.setLogs, change.id), log.stored.deletedAt == nil, log.stored.pending != nil {
+                try rememberReturnedLog(log.row)
+            }
+        }
+    }
+}

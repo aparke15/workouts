@@ -322,6 +322,14 @@ extension Database {
                     owner TEXT PRIMARY KEY, data BLOB NOT NULL
                 ) STRICT
                 """)
+        },
+        { db, _ in
+            // When this account last finished a sync with the space shown.
+            try db.execute("""
+                CREATE TABLE last_sync (
+                    owner TEXT NOT NULL, space TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(owner, space)
+                ) STRICT
+                """)
         }
     ]
 
@@ -378,8 +386,8 @@ extension Database {
             guard try integer("""
                 SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN
                 ('shown_space', 'records', 'active_session', 'undo', 'loading', 'staged', 'cursors', 'sync_regeneration', 'sync_swapped_plans', 'sync_returned_plans',
-                 'workout_swap_slots', 'lifecycle_pending', 'restored_programs', 'restored_goals', 'account_session', 'standalone_runs')
-                """) == 16, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
+                 'workout_swap_slots', 'lifecycle_pending', 'restored_programs', 'restored_goals', 'account_session', 'standalone_runs', 'last_sync')
+                """) == 17, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
                 throw StoreError.unrecognizedDatabase
             }
         }

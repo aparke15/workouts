@@ -158,6 +158,11 @@ public struct AccountSnapshot: Sendable, Equatable {
     public let spaceLocked: Bool
     public let pending: Int
     public let refused: Int
+    /// Refused changes of the shown space. Account records never block a switch.
+    public let refusedInSpace: Int
+    /// The newest refused changes, for the Account tab. Can hold fewer than `refused`.
+    public let refusals: [RefusedChange]
+    /// The last sync of this account with this space, kept across relaunch.
     public let lastSyncedAt: Int64?
     /// Restored goals that wait for a decision before the first load can
     /// settle. Kept while offline. Its choices go to `resolveGoals`.
@@ -171,7 +176,7 @@ public struct AccountSnapshot: Sendable, Equatable {
 
     public static let initial = AccountSnapshot(
         revision: 0, phase: .unavailable, context: nil, activity: .idle, spaceLocked: false, pending: 0, refused: 0,
-        lastSyncedAt: nil, goalReview: nil, attempt: nil, localTraining: .empty,
+        refusedInSpace: 0, refusals: [], lastSyncedAt: nil, goalReview: nil, attempt: nil, localTraining: .empty,
         captchaRequired: false, googleAvailable: false)
 
     /// The owner may never get back in: a refused session, unreadable

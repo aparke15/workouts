@@ -374,6 +374,8 @@ package actor SessionCoordinator {
         try await store.sessionCommand(opened().binding, body)
     }
 
+    package func recordSync(at: Int64) async throws { try await store.recordSync(opened().binding, at: at) }
+
     package func sync(stamp: @escaping @Sendable () -> TrainingWrite) async throws {
         _ = try await syncReporting(stamp: stamp)
     }

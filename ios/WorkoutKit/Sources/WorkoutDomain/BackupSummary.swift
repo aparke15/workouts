@@ -65,7 +65,8 @@ extension BackupRules {
 extension LocalDates {
     public func backupFileName(at: Int64) -> String { "workout-guy-backup-\(dateKey(at)).json" }
 
-    private func whenSynced(_ at: Int64, _ now: Int64) -> String {
+    /// "today 2:14 pm", "yesterday 9:03 am" or "dec 3", as on web.
+    public func whenSynced(_ at: Int64, _ now: Int64) -> String {
         let days = daysBetween(at, now)
         let c = parts(at)
         if days == 0 || days == 1 {

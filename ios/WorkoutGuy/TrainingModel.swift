@@ -62,6 +62,8 @@ final class TrainingModel {
     }
     /// False while a client's space is shown: only their trainer makes programs.
     var canEditPrograms = true
+    /// False while a trainer shows a client's space: the notes there are the client's.
+    var canWriteNotes = true
     var snapshot: TrainingSnapshot? {
         willSet { copyNotice = nil; recoveryNotice = nil }
     }
@@ -437,10 +439,10 @@ extension TrainingModel {
                 // The space changed while this was saving. The screen is already another scope's.
             } catch StoreError.wrongSpace {
                 invalidateShownSpace()
-            } catch is ProgramPermissionError {
+            } catch let refusal as ProgramPermissionError {
                 saving = false
                 editor = nil
-                draftProblem = Self.trainerOnly
+                draftProblem = Self.refusal(refusal)
             } catch let error where error is ProgramScheduleError || error is WorkoutInputError || error is PlateSettingsError {
                 editor = nil
                 historyEditor = nil
@@ -470,6 +472,13 @@ extension TrainingModel {
                 retry = { [weak self] in self?.save(logging: logging, change: change, edit: edit, draft: draft, mutation) }
                 showFailure = true
             }
+        }
+    }
+
+    static func refusal(_ error: ProgramPermissionError) -> String {
+        switch error {
+        case .trainerOnly: trainerOnly
+        case .clientWritesNotes: "Nothing changed. Only your client writes workout notes here. You can reply to them."
         }
     }
 

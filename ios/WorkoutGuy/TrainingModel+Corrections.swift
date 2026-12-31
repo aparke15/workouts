@@ -58,6 +58,15 @@ extension CorrectionError {
     }
 }
 
+extension CorrectionError {
+    /// Undo writes everything or nothing, so a refused one leaves the newer data.
+    var undoMessage: String {
+        self == .changed
+            ? "Couldn’t undo. Something else changed in this program since, maybe on another device. Everything stays as it is now."
+            : message
+    }
+}
+
 extension TrainingModel {
     /// The snapshot and the Undo receipt come from one transaction. Inline
     /// results stay in the asking sheet, which a root alert cannot cover.
@@ -73,10 +82,13 @@ extension TrainingModel {
         let stamp = TrainingWrite(at: Self.now, ids: RandomIDs())
         let lineup = snapshot?.lineup
         let editing = snapshot?.draft?.program.id
+        let undoing = action.isUndo
         let holder = ReceiptHolder()
         let pending = alerts.startChange(previous: snapshot?.session, change: nil, at: stamp.at) { expired in
             let result = try await store.command(in: space) { tx in
-                if let lineup { try tx.checkLineup(lineup) }
+                // A sync since the last refresh moves the revision. Undo checks
+                // every row of the program itself.
+                if !undoing, let lineup { try tx.checkLineup(lineup) }
                 if let expired { try tx.expireRest(expired) }
                 if let editing, let lineup { try tx.checkDraft(editing, reviewing: lineup) }
                 let receipt = try tx.correct(action, stamp)
@@ -117,12 +129,12 @@ extension TrainingModel {
             } catch let request as DurationCorrection {
                 saving = false
                 correction = request
-            } catch is ProgramPermissionError {
+            } catch let refusal as ProgramPermissionError {
                 saving = false
                 editor = nil
                 correction = nil
                 historyEditor = nil
-                corrections.problem = Self.trainerOnly
+                corrections.problem = Self.refusal(refusal)
             } catch let error where error is ProgramScheduleError || error is WorkoutInputError {
                 editor = nil
                 correction = nil
@@ -144,12 +156,13 @@ extension TrainingModel {
                     corrections.problem = message
                 }
             } catch let problem as CorrectionError {
-                await reviewChanged(problem.message)
+                await reviewChanged(undoing ? problem.undoMessage : problem.message)
             } catch is HistoryError {
                 await reviewChanged(CorrectionError.changed.message)
             } catch StoreError.invalidRecord {
                 // A stale workout revision or an incompatible row. Nothing was written.
-                await reviewChanged(CorrectionError.changed.message)
+                let problem = CorrectionError.changed
+                await reviewChanged(undoing ? problem.undoMessage : problem.message)
             } catch {
                 saving = false
                 if inline {

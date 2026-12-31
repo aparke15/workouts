@@ -13,8 +13,6 @@ In the open rows further down, "on a phone" means the [real-phone checklist](iph
 | Editing an exercise after adding it (#121) | [ExerciseDetail](../../src/ui/screens/ExerciseDetail.tsx) has one form for every field. Changes apply from the current week on | The metric, rep or time range, progression, increment, rest, notes and interval timer can't be changed. Archive the exercise and add it again. The name changes only through a permanent replacement. The bar, unit and starting weight change only during a workout, with **Edit bar and weight**. A draft can't change set counts or sides either, and has no replacement |
 | A cue when the rest ends with the app open (#118) | [restTimer](../../src/ui/restTimer.tsx) beeps, and vibrates where the browser can. It stays on screen, with −15 and +15 | The text changes to "Rest complete". There's no sound, vibration, VoiceOver message or ±15 |
 | Backup reminder (#119) | [BackupNudge](../../src/ui/components/BackupNudge.tsx) asks after 30 days without a backup. "later" waits a week | `BackupRules.shouldNudge` has the rule, but no screen uses it |
-| What a refused change was (#120) | [Sync](../../src/ui/screens/Sync.tsx) lists each refused change with the reason, and shows when it last synced | Only the number of refused changes |
-| Undo after **Swap for today** and **Discard workout** while signed in (#120) | Works | Works only signed out |
 | Shortcuts on the Workout tab (#121) | A week strip, **log weight**, and **start next program** for 14 days after one ends | The same things are in Calendar, Progress and Programs |
 | Client list extras (#122) | Sorts by who has been quiet longest, says when a client doesn't share check-ins, and opens a client from their card | Sorts by name or needs attention. To open a client, tap the name at the top of the Workout tab |
 
@@ -311,6 +309,9 @@ the saved result and closes the offer.
   restoring duplicate logs in order on a slow clock and a changed plan slot.
   [Interval tests](../../ios/WorkoutKit/Tests/WorkoutKitTests/IntervalSetTests.swift)
   also protect an accepted timer result while correcting another set.
+  [Signed-in Undo tests](../../ios/WorkoutKit/Tests/WorkoutKitTests/SignedInUndoTests.swift)
+  cover a swap and a discard before and after they were sent, a second device,
+  a client in a trainer's space, a superset and a change that arrived in between.
 - **UI** · [WorkoutCorrectionTests](../../ios/WorkoutGuyUITests/WorkoutCorrectionTests.swift)
   covers nine journeys, including a failed save and retry, correcting an
   interval from Progress after relaunch, keeping the search filter while

@@ -89,7 +89,8 @@ package struct SyncLifecycle: Sendable {
             throw LifecycleError.denied
         }
         try writer.replicationCommand(pass) { _ in }
-        binding.recordRole(isClient: Self.role(in: pass.space, rows) == .client)
+        let role = Self.role(in: pass.space, rows)
+        binding.recordRole(isClient: role == .client, trainsClient: role == .trainer)
         return rows
     }
 
