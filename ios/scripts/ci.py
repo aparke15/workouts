@@ -15,6 +15,8 @@ MACHINES = {"27": {"runner": "xcode-27", "xcode": "/Applications/Xcode_27.3.app"
 # GitHub runs at most five Macs at once for one account. All full runs share four of them (the concurrency groups
 # of the part jobs), so a run of a few tests never has to wait for hours.
 PARTS = 4
+# SwiftPM's results only say which tests failed.
+NO_MESSAGE = "The message is in the log of the job that ran it."
 
 
 def plan(tests, ios):
@@ -67,7 +69,7 @@ def summary(suites, stopped):
         for case in sorted(suite["cases"], key=lambda case: case["id"]):
             if case["result"] != "Passed":
                 details.append(f"- `{case['id']}` {'' if case['result'] == 'Failed' else case['result']}".rstrip())
-                details += [f"  - {' '.join(message.split())}" for message in case["messages"]]
+                details += [f"  - {' '.join(message.split())}" for message in case["messages"] or [NO_MESSAGE]]
         for kind, tests in found.items():
             details += ["", f"### {platform}: {kind}", "", *(f"- `{test}`" for test in tests)]
         if suite.get("incomplete"):
@@ -89,7 +91,7 @@ def annotations(suites):
     for platform, suite in suites.items():
         for case in (case for case in suite["cases"] if case["result"] != "Passed"):
             target, name = case["id"].split("/", 1)
-            message = " ".join((case["messages"] or [case["result"]])[0].split())
+            message = " ".join((case["messages"] or [NO_MESSAGE])[0].split())
             source = re.match(r"([\w+]+\.swift):(\d+): ", message)
             # Two test targets can have a file of the same name.
             file = next((path for path in Path("ios").rglob(source[1]) if target in path.parts), None) if source else None

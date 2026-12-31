@@ -137,6 +137,14 @@ class ReportTests(unittest.TestCase):
                                   "title=TrainingTests/testG on iOS 27.2::"
                                   "TrainingTests.swift:12: XCTAssertTrue failed - 100%25, Row"])
 
+    def test_a_failed_swift_test_points_to_its_log(self):
+        files = self.reports()
+        files["swift"]["swift"]["cases"][1]["result"] = "Failed"
+        text, passed, errors = self.report(files)
+        self.assertFalse(passed)
+        self.assertIn(f"### Swift on the Mac: failed\n\n- `{UNIT}`\n  - {ci.NO_MESSAGE}", text)
+        self.assertEqual(len(errors), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

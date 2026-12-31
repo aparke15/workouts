@@ -22,9 +22,10 @@ gh run list --workflow ios-tests.yml --branch my-branch
 gh run watch RUN_ID --exit-status
 ```
 
-The run's page lists every failed test with its message. Each job with a
-failure also uploads its result bundle, with screenshots, for two weeks:
-`gh run download RUN_ID -p 'xcresult-*'`.
+The run's page lists every failed test, with its message if it ran on a
+simulator. The log of the `swift` job has the messages of Swift tests. Each
+simulator job with a failure also uploads its result bundle, with
+screenshots, for two weeks: `gh run download RUN_ID -p 'xcresult-*'`.
 
 The account gets five Macs at once, shared by all runs of all branches.
 Full runs take turns on four of them, so a few tests rarely have to wait.
