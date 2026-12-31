@@ -1,6 +1,6 @@
 # Native workout and feature acceptance
 
-Draft for #118 and #121. Use the web behavior at b8ae2e6 as the reference. No login is required to train.
+Draft for #118 and #121. Use the web behavior at b8ae2e6 as the reference. No login is required to train. Approved for version 1 on December 30, 2026, although web needs an account.
 
 ## First usable slice
 
@@ -17,13 +17,13 @@ Each group names Playwright files under e2e without the .spec.ts suffix. Add an 
 | --- | --- | --- |
 | #118 | log-workout, edit-workout, superset, one-off, timers, gym-floor | W1-W4, warm-ups, plates, rest and interval recovery |
 | #121 | per-side, set-types, history, notes | Preserve side, effort, set type, note ownership, filters and totals |
-| #121 | new-program, several-programs, delete-program, restore-program, local/new-week | Preserve activation, week rollover, copy, archive, restore and schedule |
+| #121 | new-program, templates, several-programs, delete-program, restore-program, skip-workout, local/new-week | Preserve activation, week rollover, copy, archive, restore, skipping and schedule |
 | #121 | library, howto, body, body-map | Exercise search, cues, demo fallback, measurements, muscle bands and last trained |
-| #119 | backup, restore, local/nudge | Preview, merge, recovery and backup reminders |
-| #120 | google, loading-space, refused, switch, sync | Authentication, first load, rejection recovery and isolation |
+| #119 | backup, restore, local/goal-review, local/nudge | Preview, merge, recovery and backup reminders |
+| #120 | google, iphone-verification, keep-both-copies, loading-space, local/goal-review, refused, switch, sync | Authentication, first load, goal conflicts, rejection recovery and isolation |
 | #122 | assign, clients, trainer | Assignment modes, client overview, invitations, replies and consent |
 | #123 | local/update | Replace service-worker update scenario with an installed-app upgrade retaining pending edits |
 
-Also inventory templates, sheet import (src/import), saved timers, appearance, units, check-ins, shared library moderation and animation assets against reachable UI. Verify each shipped path or record an explicit deferral and web fallback. Future phase documents alone do not establish shipped behavior.
+Templates, sheet import (src/import), saved timers, appearance, units, check-ins and exercise demos are in the iPhone app too. Suggesting and approving exercises for the shared library is not. [Personal coverage](iphone-personal-coverage.md#whats-left) lists what's missing and which differences are approved. Future phase documents alone do not establish shipped behavior.
 
-On a small supported iPhone test one-handed numeric entry, decimal separator, keyboard dismissal, accidental double taps, VoiceOver reading order, large text, reduced motion and cues without color or sound. Record failures by journey. An inaccessible primary logging or recovery action blocks release.
+On a small supported iPhone, in [sitting 3](iphone-cutover.md#sitting-3-voiceover-large-text-and-typing) of the phone checklist, test one-handed numeric entry, decimal separator, keyboard dismissal, accidental double taps, VoiceOver reading order, large text, reduced motion and cues without color or sound. Record failures by journey. An inaccessible primary logging or recovery action blocks release.
