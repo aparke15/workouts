@@ -388,8 +388,8 @@ extension SyntheticAccountServer: SessionTransport {
         }
     }
 
-    /// As push_records: accepted rows return nothing, a newer stored row
-    /// returns as the winner, a refusal has no revision.
+    /// As push_records: accepted rows return nothing, a newer stored row or
+    /// one merged with it returns as the winner, a refusal has no revision.
     static func store(_ pushed: [RecordValue], _ set: RecordSet, owner: String, space: String?, _ current: inout State,
                       refusing: (String) -> String?) -> [RecordValue] {
         pushed.compactMap { row -> RecordValue? in
@@ -400,16 +400,22 @@ extension SyntheticAccountServer: SessionTransport {
             }
             let index = current.rows.firstIndex { $0.set == set.rawValue && $0.owner == owner
                 && $0.space == space && $0.kind == kind && $0.id == id }
+            func answer(_ data: RecordValue, _ revision: Int64) -> RecordValue {
+                ["kind": row["kind"], "id": row["id"], "data": data, "updated_at": data["updatedAt"],
+                 "rev": .integer(revision), "refused": .null]
+            }
+            var data = row["data"]
             if let index, let stored = try? RecordValue(json: Data(current.rows[index].data.utf8)),
-               let theirs = stored["updatedAt"].number, let ours = row["updated_at"].number, theirs > ours {
-                return ["kind": row["kind"], "id": row["id"], "data": stored, "updated_at": stored["updatedAt"],
-                        "rev": .integer(current.rows[index].rev), "refused": .null]
+               let theirs = stored["updatedAt"].number, let ours = row["updated_at"].number {
+                let (newer, older) = theirs > ours ? (stored, data) : (data, stored)
+                data = GoalMerge.versions(RecordKind(rawValue: kind), base: newer, other: older)
+                if theirs > ours, data == stored { return answer(stored, current.rows[index].rev) }
             }
             current.revision += 1
             let next = Row(set: set.rawValue, owner: owner, space: space, kind: kind, id: id, rev: current.revision,
-                           data: String(decoding: (try? row["data"].jsonData()) ?? Data(), as: UTF8.self))
+                           data: String(decoding: (try? data.jsonData()) ?? Data(), as: UTF8.self))
             if let index { current.rows[index] = next } else { current.rows.append(next) }
-            return nil
+            return data == row["data"] ? nil : answer(data, next.rev)
         }
     }
 

@@ -43,10 +43,15 @@ public enum ProgramImport {
 
     package static func remap(_ file: RecordValue, now: Int64, ids: some IDSource,
                               freshUnscopedMarkers: Bool) -> RecordValue {
+        remap(file, now: now, freshUnscopedMarkers: freshUnscopedMarkers) { _ in RecordKey(ids.nextID()) }
+    }
+
+    static func remap(_ file: RecordValue, now: Int64, freshUnscopedMarkers: Bool,
+                      newID: (RecordKey) -> RecordKey) -> RecordValue {
         var mapping = [RecordKey: RecordKey]()
         func map(_ old: RecordKey) -> RecordKey {
             if let id = mapping[old] { return id }
-            let id = RecordKey(ids.nextID())
+            let id = newID(old)
             mapping[old] = id
             return id
         }
@@ -66,7 +71,7 @@ public enum ProgramImport {
                 // With no exercise, the web fallback is constant across imports.
                 // Keep such tombstones independent in a persistent store.
                 if freshUnscopedMarkers && !row.live && rewritten["exerciseId"].key == nil {
-                    mapping[row.id] = RecordKey(ids.nextID())
+                    mapping[row.id] = newID(row.id)
                     continue
                 }
                 // Deletion markers can lack slot fields. JS interpolates a
@@ -75,7 +80,7 @@ public enum ProgramImport {
                 let suffix: RecordKey =
                     kind == .setPlans ? "s" + field("setNumber") : kind == .exerciseNotes ? "note" : "reply"
                 let slot = kind.slotID(of: rewritten) ?? field("exerciseId") + ":w" + field("week") + ":" + suffix
-                mapping[row.id] = taken.insert(slot).inserted ? slot : RecordKey(ids.nextID())
+                mapping[row.id] = taken.insert(slot).inserted ? slot : newID(row.id)
             }
         }
         var program = file["program"].fields ?? [:]

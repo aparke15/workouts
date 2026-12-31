@@ -101,7 +101,9 @@ export async function runStep(
 
   let result: Step['expected']['result'];
   try {
-    result = await replicate(d, set, remote, { pullOnly: input.pullOnly });
+    const { changed, ...counts } = await replicate(d, set, remote, { pullOnly: input.pullOnly });
+    // The transcripts record what changed, not each row's version before it.
+    result = { ...counts, changed: changed.map(({ kind, data }) => ({ kind, data })) };
   } catch (e) {
     if (e !== offline) throw e;
     result = 'offline';

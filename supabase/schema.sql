@@ -1170,7 +1170,7 @@ begin
   -- after both, so it replaces them on every phone. Same time but another goal: an app from before
   -- goal times changed it and kept the time it found, so the newer row's goal gets that row's time.
   -- A removed set isn't merged, and a goal chosen before its set was planned again stays behind.
-  -- The cases are in fixtures/goal-merge.json, for every place that merges set plans.
+  -- The cases are in fixtures/replication/goal-merge.json, for every place that merges set plans.
   update pg_temp.incoming i
     set updated_at = m.updated_at,
       data = (m.base - 'override' - 'overrideAt')

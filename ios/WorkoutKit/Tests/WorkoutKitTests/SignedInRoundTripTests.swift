@@ -87,7 +87,7 @@ final class SignedInRoundTripTests: XCTestCase {
                 XCTAssertEqual(preview.section, index, "the file's section for the shown space")
                 let write = stamp()
                 let count = try await account.perform(in: scope) {
-                    try $0.confirmRestore(preview, write, resolution: nil, signedIn: true).merged
+                    try $0.confirmRestore(preview, write).merged
                 }
                 if again { XCTAssertEqual(count, 0, "a second restore adds nothing") } else { merged += count }
                 let settled = await account.sync(online: true)

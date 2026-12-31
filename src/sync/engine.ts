@@ -2,7 +2,8 @@ import { RECORD_KINDS, SPACE_LOADING, SpaceChanged, spaceIdentity, TABLES, getSe
 import { GoalsChanged, reconcileRestoredGoals, verifyResolution, type GoalResolution } from '../db/restoredGoals';
 import { CLIENT_WRITABLE, programOf } from '../domain/kinds';
 import { isNewDeviceCopy } from '../domain/deviceCopy';
-import type { ID, Program } from '../domain/types';
+import { sameGoal } from '../domain/goalMerge';
+import type { ID, Program, SetPlan } from '../domain/types';
 import { isValidRecord } from '../domain/validate';
 import { REFUSED_PREFIX, mergeAll, pendingIn, replicate, type Change, type RecordSet, type Remote } from './replicator';
 
@@ -40,13 +41,14 @@ export { CLIENT_WRITABLE };
 export const pendingCount = (d: LiftDB): Promise<number> => pendingIn(d, RECORD_KINDS);
 
 /**
- * The programs whose goals may need regenerating. Plan-only changes don't: the sender already
- * regenerated.
+ * The programs whose goals may need regenerating. Goals another phone worked out don't: it
+ * already regenerated. A goal it set by hand does, since that moves the weeks after it, and this
+ * phone's version of those can be the newer one.
  */
 export function changedPrograms(changes: Change<RecordKind>[]): Set<ID> {
   const out = new Set<ID>();
-  for (const { kind, data } of changes) {
-    if (kind === 'setPlans' || kind === 'workouts') continue;
+  for (const { kind, data, before } of changes) {
+    if (kind === 'workouts' || (kind === 'setPlans' && sameGoal(before as SetPlan | undefined, data as SetPlan))) continue;
     const p = programOf(kind, data);
     if (p) out.add(p);
   }

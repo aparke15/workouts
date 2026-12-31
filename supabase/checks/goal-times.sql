@@ -1,13 +1,17 @@
 -- Does this database keep goals set by hand (docs/adr/0012)? Paste into the Supabase SQL editor
 -- after running schema.sql. "Success. No rows returned" means yes. Anything else is an error that
--- says what's wrong. It syncs two made-up phones in a space of its own and undoes all of it, so
--- nothing is stored and no one's data is read or changed.
+-- says what's wrong. It needs one account, so sign in to the app once first. It syncs two made-up
+-- phones in a space of its own and undoes all of it, so nothing is stored and no one's data is
+-- read or changed.
 do $$
 declare
   v_user uuid := (select u.id from auth.users u limit 1);
   v_space uuid;
   v_plan jsonb;
 begin
+  if v_user is null then
+    raise exception 'Nobody has an account here yet, and this needs one to test with. Sign in to the app once, then run this again.';
+  end if;
   begin
     insert into public.spaces (name) values ('goal check') returning id into v_space;
     insert into public.space_members (space_id, user_id, role) values (v_space, v_user, 'trainer');

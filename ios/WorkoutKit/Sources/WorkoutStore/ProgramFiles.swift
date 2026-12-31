@@ -261,6 +261,17 @@ extension StoreCommand {
     func importProgram(_ source: RecordValue, _ stamp: TrainingWrite) throws -> RecordKey {
         let (file, _) = programFile(source)
         let mapped = ProgramImport.remap(file, now: stamp.at, ids: stamp.ids, freshUnscopedMarkers: true)
+        _ = try insertRemappedProgram(file, mapped: mapped)
+        return mapped["program"].id
+    }
+}
+
+extension StoreCommand {
+    /// Both file imports and first-load copies allocate a completely separate
+    /// graph. A staged row is just as much a collision as a visible record.
+    func insertRemappedProgram(_ file: RecordValue, mapped: RecordValue,
+                               staged: RecordValue? = nil) throws -> [RecordKey: RecordKey] {
+        try file.checkSlotReferences()
         let id = mapped["program"].id
         // Orphan states or children could otherwise silently attach to the new program.
         guard id != SlotID.oneOffs, try db.integer("""
@@ -284,6 +295,16 @@ extension StoreCommand {
         }
         let fresh = Set(keys.values)
         guard fresh.count == keys.count, fresh.isDisjoint(with: keys.keys) else { throw ProgramFileError.collision }
+        if let staged {
+            for kind in RecordKind.allCases where kind.set == .space {
+                for row in staged[kind.rawValue].elements ?? [] {
+                    try Task.checkCancellation()
+                    for field in ["id", "programId"] + kind.references.map(\.0) {
+                        if let key = row[field].key, fresh.contains(key) { throw ProgramFileError.collision }
+                    }
+                }
+            }
+        }
 
         // A vacant ID can still be referenced by an older workout, log or
         // queued program. Import must not silently repair those missing links.
@@ -310,9 +331,9 @@ extension StoreCommand {
         for kind in ProgramImport.exported {
             for row in mapped.rows(kind) {
                 try Task.checkCancellation()
-                try insert(kind, row.sanitizedFileRow())
+                try insert(kind, staged == nil ? row.sanitizedFileRow() : row)
             }
         }
-        return id
+        return keys
     }
 }
