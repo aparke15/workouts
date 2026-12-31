@@ -1,4 +1,8 @@
 import type { PGlite } from '@electric-sql/pglite';
+import { execFile, fork } from 'node:child_process';
+import { once } from 'node:events';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { summarizeClient, type ClientRecords } from '../../src/domain/clients';
 import type { RecordKind } from '../../src/domain/kinds';
@@ -143,4 +147,28 @@ describe('filling the demo accounts', () => {
     await expect(fillDemo(other, account(clientId), now)).rejects.toThrow('did not write');
     await expect(fillDemo(account(trainerId), other, now)).rejects.toThrow('already used');
   });
+});
+
+describe('fill-demo.ts', () => {
+  const path = (file: string) => fileURLToPath(new URL(file, import.meta.url));
+
+  it('signs in with passwords or emailed codes, and with nothing else', async () => {
+    const server = fork(path('../../e2e/fake-supabase.ts'), [], { execArgv: [], env: { ...process.env, FAKE_SUPABASE_PORT: '0' } });
+    try {
+      const [port] = (await once(server, 'message', { signal: AbortSignal.timeout(START_TIMEOUT_MS) })) as [number];
+      const fill = (settings: Record<string, string>) =>
+        promisify(execFile)(process.execPath, [path('fill-demo.ts')], {
+          env: { PATH: process.env['PATH'], DEMO_SUPABASE_URL: `http://127.0.0.1:${port}`, DEMO_SUPABASE_KEY: 'local', ...settings },
+        }).then((r) => r.stdout, (e: { stderr: string }) => e.stderr);
+      const people = { DEMO_TRAINER_EMAIL: 'demo-trainer@example.test', DEMO_CLIENT_EMAIL: 'demo-client@example.test' };
+      const passwords = { DEMO_TRAINER_PASSWORD: 'demo-password', DEMO_CLIENT_PASSWORD: 'demo-password' };
+      expect(await fill({ ...people, ...passwords, DEMO_TRAINER_PASSWORD: 'wrong' })).toContain('trainer sign-in: Invalid login credentials');
+      expect(await fill({ ...people, ...passwords, DEMO_TRAINER_EMAIL: 'someone@example.test' })).toContain('trainer sign-in: Invalid login credentials');
+      expect(await fill({ ...people, ...passwords })).toMatch(/^Wrote \d+ records\. Spaces: my programs, Sam, Riley, Jordan, Casey\.$/m);
+      expect(await fill({ ...people, DEMO_TRAINER_CODE: '123456', DEMO_CLIENT_CODE: '123456' })).toContain('Spaces: my programs, Sam');
+      expect(await fill({ ...people, DEMO_TRAINER_CODE: '000000', DEMO_CLIENT_CODE: '123456' })).toContain('trainer sign-in: Token has expired');
+    } finally {
+      server.kill();
+    }
+  }, START_TIMEOUT_MS * 2);
 });

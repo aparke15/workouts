@@ -306,6 +306,20 @@ public actor AccountService {
         return publish()
     }
 
+    /// For the few accounts that were given a password. From the reply on,
+    /// the same path as a code: it replaces an attempt still waiting.
+    public func signIn(email: String, password: String, captcha: String?) async throws -> AccountSnapshot {
+        let session = try await signInAllowed()
+        attempt = nil
+        do { try await session.signIn(email: email, password: password, captcha: captcha) }
+        catch {
+            if let settled = await settledDeletion() { return settled }
+            throw signInFailure(error)
+        }
+        do { try await establish(session) } catch { lock(error) }
+        return publish()
+    }
+
     public func beginGoogle() async throws -> GoogleRequest {
         guard let google = environment.google else { throw AccountError.notConfigured }
         let session = try await signInAllowed()

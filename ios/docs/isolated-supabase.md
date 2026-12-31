@@ -116,7 +116,7 @@ starts from an empty database. All program names and results are synthetic.
 ### Later additions
 
 On 2026-12-31 the whole run passed on macOS 27.3 with the in-memory vault, at
-[`6462851`](https://github.com/aparke15/workouts/commit/6462851), in 153 s
+[`8972fbc`](https://github.com/aparke15/workouts/commit/8972fbc), in 165 s
 including the Swift build. The tools were the ones above. It hasn't run on a
 simulator yet, because new ones didn't finish starting on Gaius that day.
 
@@ -197,6 +197,13 @@ on. If the owner asks for their own code first, Auth clears it. The test
 covers both, a signup for an existing account, and the listed accounts that
 may keep a password. With CAPTCHA on, Auth checks it for signup and for
 signing in with a password.
+
+App Review's demo accounts are the listed ones. The test follows
+[the owner's steps](../../docs/app-store/review.md#set-up-the-demo-accounts)
+with the same scripts and CAPTCHA on. The iPhone then signs in to one with its
+password, syncs and signs out. An ordinary account, an unknown address and a
+wrong password get the same refusal. New passwords end the old ones and the
+sessions they opened.
 
 The simulator test needs its own app host. Without one, the first Keychain
 read fails with

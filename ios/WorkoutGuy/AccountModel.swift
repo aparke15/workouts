@@ -325,6 +325,14 @@ final class AccountModel {
         sync()
     }
 
+    /// Each try takes its own check, as Auth asks for one here too.
+    func signIn(with password: String, email address: String, verification: String? = nil) {
+        let token = captcha(verification)
+        guard !snapshot.captchaRequired || token != nil else { return report(AccountError.captchaRequired) }
+        run(user: true) { service, _ in try await service.signIn(email: address, password: password, captcha: token) }
+        sync()
+    }
+
     func useDifferentEmail() {
         email = ""
         run { service, _ in await service.cancelSignIn() }
@@ -681,6 +689,7 @@ final class AccountModel {
         switch error {
         case .invalidEmail?: "Enter a valid email address."
         case .invalidCode?: "That code didn’t work. Check the latest email and try again."
+        case .invalidPassword?: "That email and password don’t match."
         case .captchaRequired?: "The verification didn’t go through. Try again."
         case .staleAttempt?, .expired?: "That sign-in expired. Start again."
         case .cancelled?: "Google sign-in was cancelled."

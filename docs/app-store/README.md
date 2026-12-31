@@ -27,12 +27,8 @@ What to enter in App Store Connect for version 1 of the iPhone app. Apple's rule
 
 Each of these belongs to another part of the release work:
 
-- **Delete account in the iPhone app.** Guideline [5.1.1(v)](https://developer.apple.com/app-store/review/guidelines/#5.1.1). In progress.
 - **Sign in with Apple, or an equal.** Guideline [4.8](https://developer.apple.com/app-store/review/guidelines/#login-services) applies because the app offers Google sign-in.
 - **Accounts switched on.** `LiveSync.isEnabled` is `false`, so a Release build can't sign in. The listing describes the app with it on. Don't submit the text or screenshots before then.
 - **Support and privacy pages live** at the addresses in the listing ([#267](https://github.com/aparke15/workouts/pull/267)).
 - **Reporting, withdrawing and blocking for the shared library.** In progress. [Details](answers.md#user-generated-content-rules)
-
-## Still to check
-
-- Whether the hosted sign-in service's bot check blocks a password sign-in from a script or from the app.
+- **Demo accounts.** The owner makes them, following [these steps](review.md#set-up-the-demo-accounts).
