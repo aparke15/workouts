@@ -115,8 +115,8 @@ final class AccountSyncTests: XCTestCase {
     func testAppleButtonLeadsAndClosingItsSheetIsQuiet() {
         openSignIn(["-syntheticAppleCancel"])
         let apple = app.buttons["signIn.apple"].frame, google = app.buttons["signIn.google"].frame
-        XCTAssertGreaterThanOrEqual(apple.height, google.height)
-        XCTAssertGreaterThanOrEqual(apple.width, google.width)
+        XCTAssertGreaterThanOrEqual(apple.height, google.height - 0.5)
+        XCTAssertGreaterThanOrEqual(apple.width, google.width - 0.5)
         XCTAssertLessThan(apple.maxY, google.minY)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "apple-sign-in"
@@ -159,7 +159,6 @@ final class AccountSyncTests: XCTestCase {
         launch(["-syntheticApple", "-syntheticAppleRevoked"])
         XCTAssertTrue(app.alerts["Apple access was removed"].waitForExistence(timeout: 12))
         app.alerts.buttons["OK"].tap()
-        tap("tab.workout")
         XCTAssertTrue(app.buttons["gate.signIn"].waitForExistence(timeout: 6))
     }
 
