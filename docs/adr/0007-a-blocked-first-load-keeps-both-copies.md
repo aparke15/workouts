@@ -6,6 +6,7 @@ A program restored from a backup before signing in can conflict with trained wee
 - **It's all or nothing.** The copy, the server's rows, the restore markers and the loading marker commit together. A review is checked against everything the copy would hold and everything staged; if either has changed, nothing is written and a fresh review shows.
 - **The server's current programs stay.** Its program states replace the phone's. One made current or queued only on the phone stays so only where the server has no current program of that type.
 - **Training in both counts once.** A copied record's id is `devcopy-<token>-<original id>`. For totals across programs, one live record per original counts: a done set over a skipped one, then the original, then the nearest copy. If the original is deleted, the copy counts. A set logged apart on both sides was planned once, so the copy's log is tied to the server's and the server's result counts. Each program still shows all of its own. New training in either has its own id and counts.
+- **It asks once more.** The button sits in a sheet that scrolls, and a press by mistake would put a second program on every phone.
 - **Only for someone who can add programs.** A client in a trainer's space is told how to export the program instead.
 - **Its program record goes up last,** so an upload cut off partway never gives another phone a program with some of its set plans, which it would regenerate over the real ones (#94).
 

@@ -303,7 +303,7 @@ private struct CopyConfirmation: View {
                     .accessibilityIdentifier("account.goals.copyQuestion")
                 Text("Your account keeps the original programs. This iPhone’s goals, sets, workouts and notes will sync as separate copies.")
                     .font(.body)
-                Button("Create Copies and Sync") { finish(true) }
+                Button("Create copies and sync") { finish(true) }
                     .buttonStyle(WorkoutButtonStyle(variant: .primary))
                     .accessibilityIdentifier("account.goals.confirmCopy")
                 Button("Cancel", role: .cancel) { finish(false) }

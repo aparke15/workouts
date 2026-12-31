@@ -110,7 +110,7 @@ test('a stuck first load: keep both copies, and sync carries on, here and on ano
     void dialog.dismiss();
   });
   await inReview(keepBoth);
-  expect(question).toContain('keep both copies and sync?');
+  expect(question).toMatch(/^keep both copies and sync\? this device's version is saved as “.+ \(device copy \d{4}-\d\d-\d\d\)”/);
   await expect(review).toContainText('device copy');
   await expect(review.getByRole('button', { name: 'keep both copies and sync' })).toBeEnabled();
   page.once('dialog', dialog => void dialog.accept());

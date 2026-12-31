@@ -224,6 +224,36 @@ swift test --package-path ios/WorkoutKit --filter 'GoalReview|testRestoredGoal'
 ios/scripts/verify.sh -only-testing:WorkoutGuyUITests/AccountSyncTests
 ```
 
+### Keeping both copies
+
+Choosing goals can't settle every first sync. The two programs or their
+logged results may no longer match, or Sides may be set differently. The
+owner can then keep both, as on the web
+([ADR 0007](../../docs/adr/0007-a-blocked-first-load-keeps-both-copies.md)).
+The review shows each copy's name, such as "Strength (device copy
+2026-12-25)". **Keep both copies and sync** asks once more, and only
+**Create copies and sync** goes ahead. Cancelling the question, or swiping
+it away, changes nothing.
+
+- **What moves.** This iPhone's version of each program in the review
+  becomes a new program with its goals, sets, workouts and notes. The
+  account's version takes the original's place. If a day or exercise moved
+  from one program to another, both are copied.
+- **All or nothing.** [KeepBothCopies.swift](../WorkoutKit/Sources/WorkoutStore/KeepBothCopies.swift)
+  makes the copies and takes the account's records in one SQLite
+  transaction. If that fails, the review is still there. If the connection
+  drops afterwards, the next sync sends the rest and makes no second copy.
+- **A workout in progress** carries on in the copy, with its rest timer,
+  warm-up ticks and Undo
+  ([DeviceWorkout.swift](../WorkoutKit/Sources/WorkoutStore/DeviceWorkout.swift)).
+- **Current programs** stay as they are in the account. A copy isn't
+  current until someone starts it.
+- **Calendar and Progress** count training that's in both programs once.
+- **The answer fits one review.** If a set is logged, the account changes or
+  the date in a name moves on, a new review opens instead.
+- **Who can.** Someone who may write every part of a program. A client in
+  their trainer's space can't, and restoring a file never offers it.
+
 ### Offline Files goal review
 
 The app handles a thrown `GoalConflict` using its read-only groups and

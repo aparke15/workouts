@@ -189,10 +189,9 @@ operation (S4).
   - A blocked review has no choices. It says what differs, that nothing was
     replaced, and that signing out deletes unsent changes. Different Sides
     can be matched in the exercise's settings here or on another device,
-    then "Check again" compares once more. A difference nobody can match,
-    such as two versions of one logged set, has no way out in the app yet
-    except signing out and discarding. Web now offers to keep both copies
-    (#223). Native recovery must also preserve both before live use.
+    then "Check again" compares once more. For a difference nobody can
+    match, such as two versions of one logged set, the owner can
+    [keep both copies](account-recovery.md#keeping-both-copies).
 - **Refused edits.** A permission error (42501, HTTP 403) never ends the
   session. The phone checks its membership again, marks only the row the
   server won't take as refused and sends the rest. A client isn't offered
@@ -275,17 +274,15 @@ decides whether the account may use it.
 
 Features still to build:
 
-1. **Goals that review can't settle.** The iPhone needs a way to keep both
-   programs from a blocked review (#223).
-2. **Leaving and deleting a space** (#122). A signed-in person can't leave
+1. **Leaving and deleting a space** (#122). A signed-in person can't leave
    a trainer or delete a client's space on iPhone until the server contract
    in [trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)
    exists and supports exact replay after a lost reply.
-3. **Deleting the account** from the app.
-4. **Sign in with Apple**, next to Google.
-5. **Opening offline while signed in.** A relaunch without a connection
+2. **Deleting the account** from the app.
+3. **Sign in with Apple**, next to Google.
+4. **Opening offline while signed in.** A relaunch without a connection
    stays closed today.
-6. **Backups and program files while signed in** (#119).
+5. **Backups and program files while signed in** (#119).
 
 Checks still to do on an isolated hosted project unless noted:
 
@@ -481,6 +478,7 @@ text size and at `UICTContentSizeCategoryAccessibilityM`. Use a fresh
 | CAPTCHA build | Add `-syntheticCaptcha` | `signIn.send` |
 | Choose account type | Sign in as `new@example.invalid` | `onboarding.heading` |
 | Ready, synced | Sign in as `a@example.invalid`, Account tab | `account.syncStatus` |
+| Header shortcut | Sign in as `a@example.invalid`, Workout tab | `account.openSync` |
 | Client role | Sign in as `client@example.invalid`, Account tab | `account.space` |
 | Switcher | Sign in as `both@example.invalid`, Workout tab, `workout.space` | `spaces.row.space-both` |
 | First load stopped | Sign in with `-syntheticLoadFails` | `gate.loadingStopped` |
