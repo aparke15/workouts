@@ -7,7 +7,7 @@ import { logSet } from '../db/repo';
 import Dexie from 'dexie';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { queueContribution, readOutbox, readShared } from '../db/library';
-import { RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, db, setSetting, spaceIdentity, withoutSyncMark, type Staged } from '../db/db';
+import { RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, SpaceChanged, db, setSetting, spaceIdentity, withoutSyncMark, type Staged } from '../db/db';
 import type { BodyEntry, Program, SetLog } from '../domain/types';
 import { cursorKey, pendingCount } from './engine';
 import { accountGuard, addClient, confirmGoals, clientOverview, deleteAccount, deleteClientSpace, joinTrainer, leaveTrainer, makeBackup, newInviteCode, openMyPrograms, refreshLibrary, removeClient, setBodyShare, setCheckInShare, signOut, switchSpace, syncNow } from './runner';
@@ -966,7 +966,7 @@ it('runs again when a goal conflict belongs to an earlier space generation', asy
   }
 });
 
-it('reviews a staged conflict through the runner and rechecks the stored account before confirmation', async () => {
+it('reviews a staged conflict through the runner and rechecks the stored account and the space before confirmation', async () => {
   const personal = { ...client('home'), personal: true };
   const day = TEST_TEMPLATE.days[0]!;
   const pid = await createFromTemplate({ ...TEST_TEMPLATE, days: [{ ...day, exercises: [day.exercises![1]!] }] }, 'synthetic');
@@ -995,6 +995,11 @@ it('reviews a staged conflict through the runner and rechecks the stored account
   expect(await db.staged.count()).toBe(rows.length);
   expect((await db.setPlans.get(plan.id))?.override).toBeUndefined();
   signedIn('a');
+  // Another tab left the space and entered it again: this review is of what was here before.
+  await setSetting(SHOWN_SPACE, JSON.stringify({ ...personal, generation: 'second' }));
+  await expect(confirmGoals(review, ['incoming'])).rejects.toThrow(SpaceChanged);
+  expect(await db.staged.count()).toBe(rows.length);
+  await setSetting(SHOWN_SPACE, JSON.stringify({ ...personal, generation: 'first' }));
   await confirmGoals(review, ['incoming']);
   expect(getSyncStatus().goalReview).toBeUndefined();
   expect(getSyncStatus().phase).toBe('idle');

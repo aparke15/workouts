@@ -9,7 +9,7 @@ import type { BaseRecord, BodyEntry, Day, Exercise, NoteReply, Program, SetLog }
 import { syncAccount } from './account';
 import { CLIENT_WRITABLE, cursorKey, syncSpace, type SpaceSyncOptions } from './engine';
 import type { Remote, RemoteRow, SyncKind } from './replicator';
-import { clearSpace, spaceLifecycle } from './spaceLifecycle';
+import { clearSpace, sendKept, spaceLifecycle } from './spaceLifecycle';
 import { AccountChanged } from './spaceList';
 import type { SpaceServer } from './spaceServer';
 import type { SpaceInfo } from './status';
@@ -91,6 +91,10 @@ const settle: SpaceSyncOptions['settle'] = async (r) => {
 const restored: Program = { ...program, name: 'restored', updatedAt: 3 };
 const restorePlan = async () => previewRestore(await localLookup(db, ann), { records: { programs: [restored] } }, {});
 
+/** A set that `a` logged for ann and hadn't sent when someone else signed in here. */
+const setAside = () => setSetting('account.kept:a', JSON.stringify({ rows: [], spaces: { ann: [{ kind: 'setLogs', data: log }] } }));
+const sendsKept = () => sendKept(db, 'a', [ann], () => theirs, checkAccount);
+
 /** What this tab does (`work` gets it as far as starting), and what the other can do meanwhile. */
 const WORK: Record<string, { work: () => Promise<() => Promise<unknown>>; acts: (() => Promise<void>)[] }> = {
   'the first load of a space, beside programs made here': {
@@ -111,6 +115,7 @@ const WORK: Record<string, { work: () => Promise<() => Promise<unknown>>; acts: 
     },
     acts: [signsOut, signsIn],
   },
+  "sending an account's set-aside records": { work: async () => (await setAside(), sendsKept), acts: [signsOut, signsIn] },
   'a restore': {
     work: async () => {
       const plan = await restorePlan();
@@ -173,6 +178,27 @@ it.each(Object.keys(WORK))('%s: changes and sends nothing once another tab has s
       }
     }
   }
+});
+
+it("an account's set-aside records are never sent as the next one", async () => {
+  await setAside();
+  await signsIn();
+  sent = [];
+  await expect(sendsKept()).rejects.toThrow(AccountChanged);
+  expect(sent).toEqual([]);
+});
+
+it('a first load stays unfinished if someone else signs in while it settles', async () => {
+  account = 'a';
+  await clearSpace(db);
+  await setSetting(SHOWN_SPACE, JSON.stringify({ ...ann, generation: 'first' }));
+  await expect(syncSpace(db, theirs, 'ann', { checkAccount, settle: signsIn })).rejects.toThrow(AccountChanged);
+  expect(await db.loadingNow()).toEqual({ space: 'ann' });
+});
+
+it("only the space that's shown is synced", async () => {
+  await shows(db, bob, 'first');
+  await expect(syncSpace(db, theirs, 'ann')).rejects.toThrow(SpaceChanged);
 });
 
 it('no restore is planned from a screen that still shows the space another tab left', async () => {
