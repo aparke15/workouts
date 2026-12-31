@@ -166,6 +166,7 @@ struct PinnedLog<Bar: View>: ViewModifier {
     @State private var atTop = true
     @State private var screenBottom: CGFloat?
     @State private var room: CGFloat = .infinity
+    @State private var barHeight: CGFloat = 0
 
     private struct Fit: Equatable {
         let row, screen: CGFloat?
@@ -188,8 +189,10 @@ struct PinnedLog<Bar: View>: ViewModifier {
                         .frame(maxWidth: .infinity)
                         .background(theme.base)
                         .overlay(alignment: .top) { theme.line.frame(height: 1) }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
                 }
             }
+            .preference(key: BottomBarHeight.self, value: pinned && hasRoom ? barHeight : 0)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
             .background {
                 Color.clear
