@@ -97,9 +97,18 @@ class ReportTests(unittest.TestCase):
         del files["ios27-2"]
         text, passed, _ = self.report(files, ["swift", "ios27-1", "ios27-2"])
         self.assertFalse(passed)
-        self.assertIn("### Jobs without results\n\nTheir logs say why.", text)
+        self.assertIn("### Jobs that stopped early\n\nTheir logs say why.", text)
         self.assertIn(" --failed`\n\n- ios27-2\n", text)
         self.assertIn(f"- `{UI[1]}`", text)
+
+    def test_simulator_tests_that_a_failed_swift_test_prevented_are_not_forgotten(self):
+        files = {"focused-ios27": {"runtime": "iOS-27-2", **self.reports()["swift"]}}
+        files["focused-ios27"]["swift"]["cases"][1]["result"] = "Failed"
+        text, passed, _ = self.report(files)
+        self.assertFalse(passed)
+        self.assertIn(f"- `{UNIT}`", text)
+        self.assertIn(" --failed`\n\n- focused-ios27\n", text)
+        self.assertNotIn("xcresult", text)
 
     def test_a_test_left_out_of_the_simulator_must_run_on_the_mac(self):
         files = self.reports()

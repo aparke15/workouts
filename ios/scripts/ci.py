@@ -15,6 +15,7 @@ MACHINES = {"27": {"runner": "xcode-27", "xcode": "/Applications/Xcode_27.3.app"
 # GitHub runs at most five Macs at once for the whole account. The parts of all full runs share three of them (the
 # concurrency groups of the part jobs), so a few tests don't have to wait until a full run is over.
 PARTS = 3
+SWIFT = "Swift on the Mac"
 # SwiftPM's results only say which tests failed.
 NO_MESSAGE = "The message is in the log of the job that ran it."
 
@@ -38,7 +39,7 @@ def plan(tests, ios):
 def join(reports):
     """What each platform had to run and what all its jobs ran, by platform."""
     swift = next((report["swift"] for report in reports if report.get("swift")), None)
-    suites = {"Swift on the Mac": swift} if swift else {}
+    suites = {SWIFT: swift} if swift else {}
     for found in (report for report in reports if report.get("expected")):
         platform = "iOS " + found["runtime"].split("-", 1)[1].replace("-", ".")
         suite = suites.setdefault(platform, {"expected": set(), "discovered": set(), "cases": []})
@@ -75,11 +76,11 @@ def summary(suites, stopped):
         if suite.get("incomplete"):
             details += ["", f"### {platform}: incomplete test discovery", "", "Fewer tests than verify.py's minimum."]
     if stopped:
-        details += ["", "### Jobs without results", "", "Their logs say why. A cancelled job without a log never got a Mac. "
-                    f"Repeat it: `gh run rerun {os.getenv('GITHUB_RUN_ID', 'RUN_ID')} --failed`", "",
-                    *(f"- {name}" for name in stopped)]
-    if details:
-        details += ["", "The `xcresult-` artifacts have the screenshots and logs of each failure."]
+        details += ["", "### Jobs that stopped early", "", "Their logs say why. A failed Swift test stops a job before its "
+                    "simulator tests. A cancelled job without a log never got a Mac. Repeat it: "
+                    f"`gh run rerun {os.getenv('GITHUB_RUN_ID', 'RUN_ID')} --failed`", "", *(f"- {name}" for name in stopped)]
+    if any(case["result"] != "Passed" for platform, suite in suites.items() if platform != SWIFT for case in suite["cases"]):
+        details += ["", "The `xcresult-` artifacts have the screenshots and logs of the failures on a simulator."]
     return "\n".join([*table, *details, ""]), not details
 
 
@@ -106,7 +107,8 @@ def report(folder, names):
     for name in names:
         path = folder / f"{name}.json"
         reports[name] = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    stopped = [name for name, found in reports.items() if not (found.get("cases") or found.get("swift"))]
+    # A job that got as far as choosing a simulator should also have results from it.
+    stopped = [name for name, found in reports.items() if not found.get("cases" if found.get("runtime") else "swift")]
     suites = join(list(reports.values()))
     return *summary(suites, stopped), list(annotations(suites))
 

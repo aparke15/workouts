@@ -34,8 +34,8 @@ A repeat runs the workflow of the same commit. For a newer workflow, merge
 `main` into the branch and start a new run.
 
 A dropped job is one that GitHub found no machine for in 15 minutes. It is
-shown as cancelled, has no log, and `report` lists it as a job without
-results. Others start 10 to 30 minutes late. On December 31, 2026 one or the
+shown as cancelled, has no log, and `report` lists it as a job that stopped
+early. Others start 10 to 30 minutes late. On December 31, 2026 one or the
 other happened to 4 of 14 iOS 27 jobs and to none of 8 iOS 26 jobs.
 
 The account gets five Macs at once, shared by all runs of all branches. The
@@ -46,8 +46,8 @@ one isn't dropped. The longest wait so far was 47 minutes.
 Run a few tests while working, everything on one iOS version before a
 merge, and leave both versions to the release branch.
 
-A focused run builds and tests on one Mac for each iOS version. A full run
-has these jobs:
+A focused run builds and tests on one Mac for each iOS version. If a Swift
+test fails there, the simulator tests don't start. A full run has these jobs:
 
 | Job | What it does |
 | --- | --- |
