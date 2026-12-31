@@ -624,9 +624,7 @@ struct CorrectionFeedback: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onPreferenceChange(BottomBarHeight.self) { height in
-                MainActor.assumeIsolated { barHeight = height }
-            }
+            .onPreferenceChange(BottomBarHeight.self) { [$barHeight] height in $barHeight.wrappedValue = height }
             .overlay(alignment: .bottom) {
                 if let notice = model.corrections.notice {
                     CorrectionNotice(text: notice, receipt: model.corrections.receipt)
