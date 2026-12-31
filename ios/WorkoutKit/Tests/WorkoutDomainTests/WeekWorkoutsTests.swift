@@ -11,6 +11,14 @@ final class WeekWorkoutsTests: XCTestCase {
         return try WorkoutStore(url: dir.appending(path: "week.sqlite"))
     }
 
+    private static let whole: [RecordKind: RecordValue] = [
+        .programs: ["weeks": 4, "isTemplate": false, "updatedAt": 1],
+        .days: ["programId": "p", "type": "strength", "order": 0, "updatedAt": 1],
+        .exercises: ["programId": "p", "order": 0, "activeFromWeek": 1, "name": "Row", "metric": "weight_reps",
+                     "defaultSets": 1, "repRange": "8-12", "startWeight": 20, "restSeconds": 60, "weekSetCounts": [:],
+                     "updatedAt": 1, "progression": ["type": "double_progression", "unit": "kg", "increment": 2]],
+    ]
+
     private func dates(_ zone: String) throws -> LocalDates {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: zone))
@@ -37,7 +45,11 @@ final class WeekWorkoutsTests: XCTestCase {
             try await store.command(in: .local) { tx in
                 for (kind, key) in [(RecordKind.programs, "programs"), (.days, "days"), (.exercises, "exercises"),
                                     (.workouts, "workouts"), (.setLogs, "logs")] {
-                    for row in sample[key].elements ?? [] { try tx.insert(kind, row) }
+                    for row in sample[key].elements ?? [] {
+                        // The fixture has only what the calendar reads. Records need the rest.
+                        let whole = Self.whole[kind]?.fields?.merging(row.fields ?? [:]) { _, given in given }
+                        try tx.insert(kind, whole.map(RecordValue.object) ?? row)
+                    }
                 }
             }
             for at in [now, now - 7 * 86_400_000] {
@@ -56,13 +68,10 @@ final class WeekWorkoutsTests: XCTestCase {
         let times = [sunday - 1, sunday, try XCTUnwrap(dates.fromLocalInput("2027-03-15T00:00")),
                      try XCTUnwrap(dates.fromLocalInput("2027-03-20T23:59"))]
         try await store.command(in: .local) { tx in
-            try tx.insert(.programs, ["id": "p", "name": "Base", "weeks": 4, "isTemplate": false, "updatedAt": 1])
-            try tx.insert(.days, ["id": "d", "programId": "p", "name": "A", "type": "strength", "order": 0, "updatedAt": 1])
-            try tx.insert(.exercises, [
-                "id": "e", "programId": "p", "dayId": "d", "order": 0, "activeFromWeek": 1, "name": "Row",
-                "metric": "weight_reps", "defaultSets": 1, "repRange": "8-12", "startWeight": 20, "restSeconds": 60,
-                "weekSetCounts": [:], "updatedAt": 1,
-                "progression": ["type": "double_progression", "unit": "kg", "increment": 2]])
+            for (kind, own) in [(RecordKind.programs, ["id": "p", "name": "Base"]), (.days, ["id": "d", "name": "A"]),
+                                (.exercises, ["id": "e", "dayId": "d"])] as [(RecordKind, RecordValue.Fields)] {
+                try tx.insert(kind, .object(XCTUnwrap(Self.whole[kind]?.fields).merging(own) { _, given in given }))
+            }
             for (i, at) in times.enumerated() {
                 try tx.insert(.setLogs, [
                     "id": .string("l\(i)"), "programId": "p", "exerciseId": "e", "setPlanId": .string("s\(i)"),
