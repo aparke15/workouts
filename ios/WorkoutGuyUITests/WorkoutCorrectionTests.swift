@@ -342,16 +342,12 @@ final class WorkoutCorrectionTests: XCTestCase {
         see("Week 1 · 3 sets")
         tap("exercise.sets.add")
         tap("Week 1 and later weeks")
-        // Adding the fourth row moves Settings below the fold. Reopen it
-        // immediately so we can still use the five-second Undo offer.
         let message = app.staticTexts["Row sets changed."]
         XCTAssertTrue(message.exists || message.waitForExistence(timeout: 4))
-        let settings = starting("exercise.settings.")
-        if !settings.isHittable { app.swipeUp() }
-        tap(settings, "Sets, sides and replacement")
-        let count = app.staticTexts["Week 1 · 4 sets"]
-        XCTAssertTrue(count.exists || count.waitForExistence(timeout: 4))
-        tap("Cancel")
+        // Undo is only offered for five seconds, so look for the fourth set on
+        // the day card. Reopening the settings can take longer on a slow Mac.
+        let fourth = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Set 4 ·'")).firstMatch
+        XCTAssertTrue(fourth.exists || fourth.waitForExistence(timeout: 4))
         undo("Row sets changed.")
         tap(starting("exercise.settings."), "Sets, sides and replacement")
         see("Week 1 · 3 sets")

@@ -167,10 +167,17 @@ def test_cases(node):
     if node["nodeType"] == "Test Case":
         yield {"id": "/".join(node["nodeIdentifierURL"].split("/")[-3:]), "result": node.get("result", "unknown"),
                "seconds": node.get("durationInSeconds") or 0,
-               "messages": [n["name"] for n in descendants(node) if n["nodeType"] == "Failure Message"]}
+               "messages": [message(n) for n in descendants(node) if n["nodeType"] == "Failure Message"]}
         return
     for child in node.get("children", []):
         yield from test_cases(child)
+
+
+def message(failure):
+    """What failed, after its file and line. Xcode 26 puts them into the text and Xcode 27 next to it."""
+    place = failure.get("sourceLocation")
+    where = f"{Path(place['filePath']).name}:{place['lineNumber']}: " if place else ""
+    return failure["name"] if failure["name"].startswith(where) else where + failure["name"]
 
 
 def descendants(node):
