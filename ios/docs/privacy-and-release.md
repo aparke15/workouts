@@ -37,6 +37,57 @@ Store Connect refuses a build number it has already seen for a version, so
 each upload**. Change `MARKETING_VERSION` for a new release. Don't set
 either in Xcode's target settings, which would override the file.
 
+## Bundle ID, and the phone with the old one
+
+The app is `dev.integratedsoftware.workoutguy`. Builds before version 1.0.0
+were `com.aparke15.WorkoutGuy`. iOS treats the two as different apps, each
+with its own workouts, settings and Keychain items. A normal build installs
+next to an old one and starts empty.
+
+**Never delete the old app until the restored data has been checked in the
+new one.** Deleting an app deletes its workouts.
+
+### Update the old app in place
+
+Use this to re-sign or update a phone that has the old app. Export a backup
+first (**Account → Backups → Export to Files**). Then build with the old ID
+on the command line, signed by the same team that signed the installed app:
+
+```sh
+xcodebuild build -project ios/WorkoutGuy.xcodeproj -scheme WorkoutGuy \
+  -configuration Release -destination 'generic/platform=iOS' \
+  -derivedDataPath "$TMPDIR/old-id" -allowProvisioningUpdates \
+  DEVELOPMENT_TEAM=<team ID> PRODUCT_BUNDLE_IDENTIFIER=com.aparke15.WorkoutGuy
+app="$TMPDIR/old-id/Build/Products/Release-iphoneos/WorkoutGuy.app"
+plutil -extract CFBundleIdentifier raw "$app/Info.plist"   # com.aparke15.WorkoutGuy
+xcrun devicectl device install app --device <device ID> "$app"
+```
+
+Check the printed ID before installing. Install over the old app without
+deleting it. If iOS refuses the install, stop: don't delete the app to get
+past the error. Keep the old ID out of the project file.
+
+The override also renames WorkoutKit's nested resource bundle. On a
+simulator the update kept every record and the app found its resources.
+A simulator doesn't check signing, so the phone's own install is the first
+test of that part.
+
+### Move to the new app
+
+1. In the old app, finish or discard any workout in progress. Choose
+   **Account → Backups → Export to Files** and save the file outside the app,
+   such as in iCloud Drive.
+2. Install the new app. Both apps are now on the phone.
+3. In the new app, choose **Account → Backups → Restore from Files**, pick
+   that file and choose **Include account records**, which brings body
+   weight, saved timers and settings.
+4. Compare the two apps: programs, the current week, recent workouts and
+   their notes, body weight, timers and settings.
+5. Log only in the new app from then on. Delete the old app only after
+   step 4, and keep the backup file.
+
+Details of a restore are in [phone backups](phone-backups.md).
+
 ## Export compliance
 
 `ITSAppUsesNonExemptEncryption` is `NO`. The app uses only Apple's own
