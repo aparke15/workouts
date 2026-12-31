@@ -163,7 +163,7 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
             )}
           </div>
         )}
-        <div className="flex gap-2">
+        <div className="flex gap-2 narrow:flex-wrap">
           {canSwap && (
             <Button variant="ghost" size="sm" className="flex-1" disabled={paused} onClick={() => setSwapping(true)}>
               ↔ swap
@@ -228,7 +228,7 @@ function SetRow({ ex, plan, log, type: shown, onTap }: { ex: Exercise; plan: Set
       onClick={onTap}
       aria-label={`set ${plan.setNumber}${type ? `, ${SET_TYPE_BADGES[type].label}` : ''}`}
       className={cx(
-        'flex items-center gap-3 rounded-2xl border p-4 text-left',
+        'flex items-center gap-3 rounded-2xl border p-4 text-left narrow:flex-wrap',
         status === 'hit' && 'border-hit bg-hit/10',
         status === 'miss' && 'border-miss bg-miss/10',
         status === 'skip' && 'border-line opacity-60',
@@ -302,7 +302,7 @@ function ActiveSet({
 
   return (
     <section aria-label={`set ${plan.setNumber} logger`} className="flex flex-col gap-4 rounded-2xl border-2 border-ink bg-panel p-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 narrow:flex-wrap">
         {ex.metric === 'interval' ? (
           <span className="text-sm font-bold uppercase text-dim">set {plan.setNumber}</span>
         ) : (
@@ -344,7 +344,7 @@ function ActiveSet({
       <Button variant="hit" size="lg" disabled={paused} onClick={() => submit(true)}>
         {log ? '✓ save' : '✓ set complete'}
       </Button>
-      <div className="flex gap-2">
+      <div className="flex gap-2 narrow:flex-wrap">
         {!matchesGoal(ex.metric, v, start) && (
           <Button className="flex-1" onClick={() => setV(start)}>
             reset to goal
