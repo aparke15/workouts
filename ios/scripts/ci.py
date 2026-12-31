@@ -100,7 +100,9 @@ def summary(suites, stopped):
         if suite.get("incomplete"):
             details += ["", f"### {platform}: incomplete test discovery", "", "Fewer tests than verify.py's minimum."]
     if stopped:
-        details += ["", "### Jobs without results", "", "Their logs say why.", "", *(f"- {name}" for name in stopped)]
+        details += ["", "### Jobs without results", "", "Their logs say why. A cancelled job without a log never got a Mac. "
+                    f"Repeat it: `gh run rerun {os.getenv('GITHUB_RUN_ID', 'RUN_ID')} --failed`", "",
+                    *(f"- {name}" for name in stopped)]
     if details:
         details += ["", "The `xcresult-` artifacts have the screenshots and logs of each failure."]
     return "\n".join([*table, *details, ""]), not details

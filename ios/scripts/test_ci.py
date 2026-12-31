@@ -125,7 +125,8 @@ class ReportTests(unittest.TestCase):
         del files["ios27-2"]
         text, passed, _ = self.report(files, ["swift", "ios27-1", "ios27-2"])
         self.assertFalse(passed)
-        self.assertIn("### Jobs without results\n\nTheir logs say why.\n\n- ios27-2", text)
+        self.assertIn("### Jobs without results\n\nTheir logs say why.", text)
+        self.assertIn(" --failed`\n\n- ios27-2\n", text)
         self.assertIn(f"- `{UI[1]}`", text)
 
     def test_a_test_left_out_of_the_simulator_must_run_on_the_mac(self):
