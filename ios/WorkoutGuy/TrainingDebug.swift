@@ -61,6 +61,14 @@ final class TrainingDebug {
         return WriteFault(inject: failPreference)
     }
 
+    /// One Undo finds the program changed, as when a sync brought a change.
+    private var staleUndo = ProcessInfo.processInfo.arguments.contains("-staleUndo")
+    func undoIsStale(_ action: CorrectionAction) -> Bool {
+        guard Self.testing, staleUndo, action.isUndo else { return false }
+        staleUndo = false
+        return true
+    }
+
     /// Preserve the original one-shot failure flags when an action gains Undo.
     func correctionFault(_ action: CorrectionAction) -> WriteFault {
         switch action {
