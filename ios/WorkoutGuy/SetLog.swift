@@ -196,17 +196,16 @@ struct PinnedLog<Bar: View>: ViewModifier {
             .onScrollGeometryChange(for: Bool.self) { abs($0.contentOffset.y + $0.contentInsets.top) <= 1 }
                 action: { atTop = $1 }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                BottomBarSlot {
-                    if pinned, hasRoom {
-                        bar()
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                            .frame(maxWidth: .infinity)
-                            .background(theme.base)
-                            .overlay(alignment: .top) { theme.line.frame(height: 1) }
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
-                            .padding(.top, gap)
-                    }
+                if pinned, hasRoom {
+                    bar()
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .background(theme.base)
+                        .overlay(alignment: .top) { theme.line.frame(height: 1) }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
+                        .padding(.top, gap)
+                        .transition(.withKeyboard)
                 }
             }
             .preference(key: BottomBarHeight.self, value: pinned && hasRoom ? barHeight : 0)
