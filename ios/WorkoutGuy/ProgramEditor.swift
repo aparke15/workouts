@@ -467,6 +467,21 @@ private struct SwapCard: View {
                     WorkoutField(label: "Replacement name", id: "Replacement name",
                                  prompt: "Name", text: $name, focus: $focus)
                         .autocorrectionDisabled()
+                    // The weight field stays next to the name. Below the suggestions it sat
+                    // half under the keyboard's bar, which takes the taps there.
+                    if exercise.phoneMetric == .weighted {
+                        let label = "Starting weight (\(exercise.unit))"
+                        Text(label).font(.subheadline.bold())
+                        WorkoutField(label: label, id: "swap.weight", prompt: "Optional",
+                                     text: $weight, focus: $focus, keyboard: .decimalPad)
+                    } else {
+                        Text(exercise.phoneMetric == .time ? "Time" : "Reps only")
+                    }
+                    // One tap fills the weight last used for this name, when it means the same load.
+                    HistoryFills(exercise: Swaps.differentExercise(exercise, name: name, startWeight: nil),
+                                 histories: histories) { load, _ in
+                        weight = RecordValue.numeric(load).entryText
+                    }
                     if weight.trimmed.isEmpty {
                         ForEach(suggestions) { entry in
                             if let last = HistoryFill.lastSwap(entry.name, replacing: exercise, histories: histories),
@@ -482,19 +497,6 @@ private struct SwapCard: View {
                         focus = nil
                     }
                     .tint(theme.ink)
-                    // One tap fills the weight last used for this name, when it means the same load.
-                    HistoryFills(exercise: Swaps.differentExercise(exercise, name: name, startWeight: nil),
-                                 histories: histories) { load, _ in
-                        weight = RecordValue.numeric(load).entryText
-                    }
-                    if exercise.phoneMetric == .weighted {
-                        let label = "Starting weight (\(exercise.unit))"
-                        Text(label).font(.subheadline.bold())
-                        WorkoutField(label: label, id: "swap.weight", prompt: "Optional",
-                                     text: $weight, focus: $focus, keyboard: .decimalPad)
-                    } else {
-                        Text(exercise.phoneMetric == .time ? "Time" : "Reps only")
-                    }
                     Button("Save swap") {
                         let title = name.trimmed, start = weight.weight
                         model.correct(.swapToday(target, exercise: exercise.id, name: title, startWeight: start))

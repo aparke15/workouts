@@ -116,6 +116,22 @@ final class WorkoutCorrectionTests: XCTestCase {
         see("0 of 3 sets logged")
     }
 
+    /// The keyboard's bar once covered part of the field and took its taps.
+    func testSwapWeightFieldTakesTapsWithTheKeyboardUp() {
+        launch()
+        createPull(start: true)
+        tap("workout.swap")
+        enter("Replacement name", "Pulldown")
+        XCTAssertTrue(app.staticTexts["Suggestions"].waitForExistence(timeout: 4))
+        let weight = app.textFields["swap.weight"], bar = app.buttons["Done"].firstMatch
+        XCTAssertTrue(bar.isHittable)
+        XCTAssertLessThanOrEqual(weight.frame.maxY, bar.frame.minY)
+        // The lowest visible part, which the bar used to cover.
+        weight.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        weight.typeText("15")
+        XCTAssertEqual(weight.value as? String, "15")
+    }
+
     func testUndoTodaySwapThenDiscardPreservesTheSameWorkout() {
         launch()
         createPull(start: true)
@@ -123,8 +139,6 @@ final class WorkoutCorrectionTests: XCTestCase {
         see("1 of 3 sets logged")
         tap("workout.swap")
         enter("Replacement name", "Pulldown")
-        // Suggestions push the weight field under the keyboard. iOS 26.3 taps it there.
-        tap("Done")
         enter("swap.weight", "15")
         tap("Done")
         tap("Save swap")
