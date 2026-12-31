@@ -9,6 +9,9 @@ package enum SessionError: Error, Equatable {
     case offline, unauthorized, expired, unavailable, storage, locked, pendingSignOut, scopeChanged
     /// A rate limit or provider refusal the person can retry later.
     case refused
+    /// The owner blocked the account. Only signing in reports it: a renewal or
+    /// sign-out refused for a block is unauthorized, like any ended session.
+    case blocked
     /// The server knows this session but does not allow the request, for
     /// example a client pushing a new program. The session stays valid.
     case denied

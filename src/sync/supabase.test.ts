@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { spaceRecords } from './supabase';
+import { ACCOUNT_BLOCKED, CHECK_REFUSED, sendCode, signInWithGoogleToken, spaceRecords, verifyCode } from './supabase';
 
 /*
  * The one thing the other sync tests can't show (they reach the database without PostgREST): one
@@ -84,4 +84,16 @@ describe("a client's records", () => {
     expect(got).toHaveLength(1500);
     expect(got.find((r) => r.id === 'l0')!.rev).toBe(1501);
   });
+});
+
+it("a refused CAPTCHA answer and a blocked account are said in the app's own words, any other refusal in the server's", async () => {
+  const refuse = (error_code: string, msg: string) => vi.stubGlobal('fetch', async () => Response.json({ code: 400, error_code, msg }, { status: 400 }));
+  refuse('captcha_failed', 'captcha protection: request disallowed (timeout-or-duplicate)');
+  await expect(sendCode('a@example.invalid', 'used')).rejects.toThrow(CHECK_REFUSED);
+  refuse('user_banned', 'User is banned');
+  await expect(verifyCode('a@example.invalid', '123456')).rejects.toThrow(ACCOUNT_BLOCKED);
+  await expect(signInWithGoogleToken('token', 'nonce')).rejects.toThrow(ACCOUNT_BLOCKED);
+  refuse('email_address_invalid', 'Email address is invalid');
+  await expect(sendCode('a@example.invalid', 'new')).rejects.toThrow('Email address is invalid');
+  vi.stubGlobal('fetch', postgrest);
 });

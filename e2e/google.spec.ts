@@ -43,6 +43,12 @@ test('a failed Google sign-in says so and tidies the address', async ({ page }) 
   expect(new URL(page.url()).search).toBe('');
 });
 
+test('coming back from Google to a blocked account says so', async ({ page }) => {
+  await page.goto('/?error=access_denied&error_code=user_banned&error_description=User+is+banned');
+  await expect(page.getByRole('status')).toContainText('this account is blocked. write to support@integratedsoftware.dev');
+  expect(new URL(page.url()).search).toBe('');
+});
+
 test('the privacy policy is reachable signed out, under the same security headers', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'privacy policy' }).click();
