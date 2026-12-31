@@ -52,7 +52,7 @@ public actor AccountService {
     private var activity: AccountSnapshot.Activity = .idle
     // Network failures and retries cannot release a first-load lock. Only
     // the store for this grant knows when training may open.
-    private var waitingForSpace = false
+    private var spaceLocked = false
     private var pending = 0, refused = 0
     private var lastSyncedAt: Int64?
     private var goalReview: GoalConflict?
@@ -81,8 +81,8 @@ public actor AccountService {
     private func publish() -> AccountSnapshot {
         revision &+= 1
         return AccountSnapshot(
-            revision: revision, phase: phase, context: context, activity: waitingForSpace ? .loading : activity,
-            pending: pending, refused: refused, lastSyncedAt: lastSyncedAt,
+            revision: revision, phase: phase, context: context, activity: activity,
+            spaceLocked: spaceLocked, pending: pending, refused: refused, lastSyncedAt: lastSyncedAt,
             goalReview: goalReview, attempt: attempt,
             localTraining: phase == .signedOut ? localTraining : .empty, captchaRequired: environment.captchaRequired,
             googleAvailable: environment.google != nil, departure: departure)
@@ -105,7 +105,7 @@ public actor AccountService {
         life.end()
         life = CoachingLife()
         context = nil
-        waitingForSpace = false
+        spaceLocked = false
         pending = 0
         refused = 0
         lastSyncedAt = nil
@@ -239,7 +239,7 @@ public actor AccountService {
     private func apply(_ backlog: SyncBacklog) {
         pending = backlog.pending
         refused = backlog.refused
-        waitingForSpace = backlog.availability == .locked
+        spaceLocked = backlog.availability == .locked
         if backlog.availability == .ready { goalReview = nil }
     }
 

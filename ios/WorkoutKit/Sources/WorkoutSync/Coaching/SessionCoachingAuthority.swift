@@ -105,7 +105,7 @@ public actor SessionCoachingAuthority: CoachingAuthority {
         case .offline: throw CoachingError.offline
         case .failed(.activeWorkout): throw CoachingError.activeWorkout
         case .failed: throw CoachingError.unavailable
-        case .idle, .syncing, .loading: break
+        case .idle, .syncing: break
         }
     }
 }

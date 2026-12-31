@@ -126,11 +126,15 @@ operation (S4).
   - A deleted program alone doesn't choose the space. If a client's space
     opens, it stays on the phone.
 - **First load** keeps the empty destination hidden until SQLite confirms
-  the download has settled. A failed page, even an HTTP 500, leaves
-  `activity == .loading` and both `trainingScope` and `ownerJournalScope`
-  unavailable. Try again resumes at the saved cursor. A later error in an
-  already loaded space leaves training open. Programs brought over from
-  this phone stay usable while the other programs are staged.
+  the download has settled. `AccountSnapshot.spaceLocked` says so, and
+  keeps `trainingScope` and `ownerJournalScope` unavailable. `activity`
+  separately says how the last attempt ended. When one stops partway, the
+  screen says that loading stopped and whether it was the connection or the
+  server, and offers Try again and Sign out. While the app is open and online it tries again after 15 seconds,
+  as web does (`LOADING_RETRY_MS`). That attempt and Try again both show
+  progress and resume at the saved cursor. A later error in an already
+  loaded space leaves training open. Programs brought over from this phone
+  stay usable while the other programs are staged.
 - **Onboarding** matches web `spaceLifecycle`. A client space opens
   first, then the personal space. Otherwise the account picks a type once
   ("For myself" or "I'm a trainer"). An individual then gets
@@ -246,7 +250,7 @@ the [email verification page](#email-verification-page) for that environment.
 For both Debug and Release, [the app plist](../WorkoutGuy-Info.plist)
 uses `WORKOUT_SYNC_CALLBACK_SCHEME` for `WorkoutSyncCallbackScheme` and
 the registered URL type. Supabase must allow the exact return address
-`com.aparke15.workoutguy://auth-callback`. Keep the Google provider's
+`dev.integratedsoftware.workoutguy://auth-callback`. Keep the Google provider's
 HTTPS redirect to Supabase and the existing web destination unchanged.
 The app supplies the native return address as `redirect_to` when starting
 the Google PKCE flow. Only the pending authentication session can finish
@@ -296,11 +300,20 @@ Checks still to do on an isolated hosted project unless noted:
    `depart_space`, the iPhone sends people to the web for both
    ([trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)).
 
+Settings to change, in this order:
+
+1. Allow `dev.integratedsoftware.workoutguy://auth-callback` in the
+   production Supabase project's redirect list. It only allows the old
+   `com.aparke15.workoutguy://auth-callback` so far.
+2. Repeat the Google sign-in check with a build that uses the new address.
+3. Remove the old address once the new one works.
+
 Done:
 
 - **Manual check, 2026-12-30.** Signing in with an emailed code and with
-  both Google sign-in options worked. This check didn't cover expired or
-  reused codes, or a revoked session.
+  both Google sign-in options worked. Google used the old return address,
+  `com.aparke15.workoutguy://auth-callback`. This check didn't cover
+  expired or reused codes, or a revoked session.
 - The [local Supabase runs](isolated-supabase.md#recorded-results) cover
   codes delivered to Mailpit, including wrong, spent and expired ones,
   refresh rotation, sign-out after a lost reply, a second account on the
@@ -416,6 +429,8 @@ for the remaining cases, including refused writes and conflicting goals.
 | `-syntheticNoGoogle` | Hides Google |
 | `-syntheticGoogleCancel` | The simulated browser returns `error=access_denied` |
 | `-syntheticServerOffline` | The server refuses every request as offline (persists for the folder) |
+| `-syntheticLoadFails` | Every download of a space fails with a server error until someone taps Try again |
+| `-syntheticLoadFailsOnce` | Only the first one fails, so the app has to retry by itself |
 | `-syntheticRevoke` | Revokes every session at launch |
 | `-syntheticPeerRename` | Renames Program A to Winter training on the synthetic server at launch. The first foreground sync must bring the new name to the phone. |
 | `-syntheticShortSession` | Access tokens last eight seconds |
@@ -469,6 +484,7 @@ text size and at `UICTContentSizeCategoryAccessibilityM`. Use a fresh
 | Ready, synced | Sign in as `a@example.invalid`, Account tab | `account.syncStatus` |
 | Client role | Sign in as `client@example.invalid`, Account tab | `account.space` |
 | Switcher | Sign in as `both@example.invalid`, Workout tab, `workout.space` | `spaces.row.space-both` |
+| First load stopped | Sign in with `-syntheticLoadFails` | `gate.loadingStopped` |
 | Offline relaunch | Sign in, relaunch with `-syntheticServerOffline` | `gate.offline` |
 | Expired session at offline launch | Sign in with `-syntheticShortSession`, advance the fixture clock one minute, relaunch with `-syntheticServerOffline` | `gate.offline` with a usable `gate.retry`. Account training stays closed until validation succeeds. |
 | Sign in again | Sign in, relaunch with `-syntheticRevoke` | `gate.signInAgain` |
