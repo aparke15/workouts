@@ -12,7 +12,9 @@ What App Review expects for privacy and support (guidelines 1.5 and 5.1.1), plus
 - **Version**: 1.0.0 (1), set only in `ios/Version.xcconfig`. To raise the build number, edit that file (`ios/docs/privacy-and-release.md`).
 - **Export compliance**: `ITSAppUsesNonExemptEncryption` is `NO`. The app uses only Apple's HTTPS, Keychain, file protection and SHA-256.
 
-The signing team, bundle ID, entitlements and `LiveSync.isEnabled` are unchanged.
+- **Bundle ID**: `dev.integratedsoftware.workoutguy`, with matching IDs for the UI tests and the Keychain service. `ios/docs/privacy-and-release.md` covers updating a phone that has `com.aparke15.WorkoutGuy` and moving it to the new app.
+
+The signing team, entitlements and `LiveSync.isEnabled` are unchanged.
 
 ## Data, policy and manifest
 
@@ -57,6 +59,7 @@ I checked these against Apple's current list and the symbols in the Release bina
 - `SupportLinkTests` (3 new iPhone journeys): passed, outside the queue in a scratch copy of the same iPhone source.
 - `e2e/google.spec.ts`: 7 of 7 passed. It covers the links signed out and signed in.
 - In the simulator without test hooks: the policy link opened the live page in Safari, and the email link was refused because there is no mail app.
+- Bundle ID on a simulator: logged a set in a build of `main`, then installed this branch with `PRODUCT_BUNDLE_IDENTIFIER=com.aparke15.WorkoutGuy` over it. The records were identical (same checksum) and the workout reopened. The new ID installed as a separate, empty app. A guide test passed under the override. No physical phone was used.
 - The full `ios/scripts/verify.sh` is queued on Gaius. Result to follow.
 
 ## Screenshots
