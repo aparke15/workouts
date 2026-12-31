@@ -243,12 +243,10 @@ extension PhoneBackupTests {
 
     func testBadFilesSkipsAndLocalWinners() async throws {
         let store = try WorkoutStore(url: temporaryURL())
-        let fixture = try Fixture.load("backup-phone-v1")
         let files = [
             Data("{".utf8), Data(#"{"format":"liftlog","version":1}"#.utf8),
             Data(#"{"format":"liftlog-backup","version":2}"#.utf8),
-            try fixture.actions[10]["result"].jsonData(),
-            try Fixture.load("backup-server-v1").actions[5]["result"].jsonData(),
+            Data(#"{"format":"liftlog-backup","version":1,"source":"phone","spaces":[],"account":{}}"#.utf8),
         ]
         for bytes in files {
             do {

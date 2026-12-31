@@ -90,6 +90,12 @@ the draft and leaves Save up to the user.
   in a phone backup using the current clock.
   In-workout receipts also require the workout revision the change left.
   Undo can reopen a session only when no workout or standalone timer runs.
+- While signed in, a receipt also holds the swap links, hidden original sets
+  and held logs that the change can remove from sync's own tables
+  (`SwapRecovery`). Undo restores them after the program rows. A sync that
+  settled hidden sets in between gets them deleted again, so a set never
+  shows beside its replacement. Discarding a one-off during a first load can
+  hand its day row to the server's copy. That discard has no Undo.
 - **App** `TrainingModel+Corrections.swift` runs actions with the same rest
   expiry, lineup and draft checks as `save`, and keeps the receipt from the
   same transaction. `WorkoutCorrectionViews.swift` holds the sheets and the

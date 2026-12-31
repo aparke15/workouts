@@ -203,23 +203,64 @@ public struct BackupRules: Sendable {
 }
 
 extension BackupRules {
-    /// Same single anonymous section as buildBackup with PHONE_SPACE.
-    public static func phoneSnapshot(_ rows: [RecordKind: [RecordValue]], at: Int64) -> RecordValue {
-        var space = RecordValue.Fields(), account = RecordValue.Fields()
-        for kind in RecordKind.allCases {
-            let list = RecordValue.array((rows[kind] ?? []).sorted { $0.id < $1.id })
-            if kind.role == nil { account[kind.rawValue] = list }
-            else { space[kind.rawValue] = list }
+    /// A phone without an account: one section (web PHONE_SPACE).
+    public static let phoneSpace: RecordValue = ["id": .null, "name": "this phone", "role": "trainer", "personal": true]
+
+    /// One space in a file: which space it is, and its rows by kind.
+    public struct Section: Sendable {
+        public let info, records: RecordValue
+
+        public init(info: RecordValue, records: RecordValue) {
+            self.info = info
+            self.records = records
         }
-        let date = Date(timeIntervalSince1970: Double(at) / 1000)
+    }
+
+    /// Web buildBackup: every kind in order, rows by id.
+    public static func build(source: String, at: Int64, sections: [Section], account: RecordValue) -> RecordValue {
+        func ordered(account: Bool, _ rows: RecordValue) -> RecordValue {
+            var result = RecordValue.Fields()
+            for kind in RecordKind.allCases where (kind.role == nil) == account {
+                result[kind.rawValue] = .array((rows[kind.rawValue].elements ?? []).sorted { $0.id < $1.id })
+            }
+            return .object(result)
+        }
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let section: RecordValue = [
-            "id": .null, "name": "this phone", "role": "trainer", "personal": true, "records": .object(space),
-        ]
+        let spaces = sections.map { section -> RecordValue in
+            var fields = section.info.selecting(["id", "name", "role", "personal"])
+            fields["records"] = ordered(account: false, section.records)
+            return .object(fields)
+        }
         return [
-            "format": .string(format), "version": .integer(Int64(version)), "source": "phone",
-            "exportedAt": .string(formatter.string(from: date)), "spaces": .array([section]), "account": .object(account),
+            "format": .string(format), "version": .integer(Int64(version)), "source": .string(source),
+            "exportedAt": .string(formatter.string(from: Date(timeIntervalSince1970: Double(at) / 1000))),
+            "spaces": .array(spaces), "account": ordered(account: true, account),
         ]
+    }
+
+    /// How `overlay` names a record that hasn't reached the server.
+    public static func pendingKey(_ kind: RecordKind, _ id: RecordKey) -> RecordKey { RecordKey(kind.rawValue) + ":" + id }
+
+    public static func keyed(_ rows: [RecordKind: [RecordValue]]) -> RecordValue {
+        var fields = RecordValue.Fields()
+        for (kind, list) in rows { fields[kind.rawValue] = .array(list) }
+        return .object(fields)
+    }
+
+    /// Same single anonymous section as buildBackup with PHONE_SPACE.
+    public static func phoneSnapshot(_ rows: [RecordKind: [RecordValue]], at: Int64) -> RecordValue {
+        let rows = keyed(rows)
+        return build(source: "phone", at: at, sections: [Section(info: phoneSpace, records: rows)], account: rows)
+    }
+
+    /// The section web's restore sheet starts on: the shown space, then the
+    /// person's own programs, then the first one this phone can take.
+    public static func defaultSection(_ sections: [RecordValue], context: RecordValue) -> Int? {
+        let ok = sections.map { restoreTarget(section: $0, context: context)["ok"] == true }
+        let shown = context["shown"]["id"]
+        return sections.indices.first { ok[$0] && sections[$0]["id"] != .null && sections[$0]["id"] == shown }
+            ?? sections.indices.first { ok[$0] && sections[$0]["personal"] == true }
+            ?? ok.firstIndex(of: true)
     }
 }

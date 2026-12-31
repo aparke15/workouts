@@ -237,7 +237,7 @@ final class SpaceSwitchingTests: XCTestCase {
         let open = try await phone.account.perform(in: scope) { try $0.session() != nil }
         XCTAssertTrue(open)
         _ = try await phone.account.perform(in: scope) { tx in
-            try tx.correct(.discardWorkout(try XCTUnwrap(tx.trainingSnapshot().target)), discard) == nil
+            try tx.correct(.discardWorkout(try XCTUnwrap(tx.trainingSnapshot().target)), discard) != nil
         }
         _ = try await self.open("space-pat", phone, from: scope)
         try checkServer(remote)
