@@ -232,7 +232,7 @@ extension ProgramLineupTests {
         let field = app.textFields[label]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, old)
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+        field.focus(atEnd: true)
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + value)
         field.expectText(value)
         tap("Done")
