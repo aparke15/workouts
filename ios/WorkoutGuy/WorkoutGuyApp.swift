@@ -97,6 +97,7 @@ struct WorkoutGuyApp: App {
                     // Stay put if the person has moved on (web Spaces.act).
                     if tab == .account { tab = .workout }
                 }
+                .exerciseGuides()
                 .sheet(isPresented: $showBackups) { BackupView() }
                 // The first import can replace NewProgramView. Keep its
                 // confirmation and export list attached to the stable parent.
@@ -105,6 +106,7 @@ struct WorkoutGuyApp: App {
                     NavigationStack {
                         ProgramEditor(program: editor.programID ?? model.snapshot?.program?.program.id ?? SlotID.oneOffs, editor: editor)
                     }
+                    .exerciseGuides()
                     .interactiveDismissDisabled(model.saving)
                     .modifier(SaveFailureAlert(inEditor: true))
                 }

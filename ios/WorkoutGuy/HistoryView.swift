@@ -284,7 +284,7 @@ private struct WorkoutTimeEditor: View {
                     ))
                     .multilineTextAlignment(.trailing).keyboardType(.decimalPad)
                     .accessibilityIdentifier("history.minutes")
-                }
+                }.editsOnTap()
             } footer: {
                 if let problem {
                     Text(problem).foregroundStyle(.themeBad)

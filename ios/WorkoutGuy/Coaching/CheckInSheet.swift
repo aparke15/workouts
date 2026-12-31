@@ -52,6 +52,7 @@ struct CheckInSheet: View {
                     TextField("How did training feel?", text: $values.text, axis: .vertical)
                         .lineLimit(3...8)
                         .accessibilityIdentifier("checkin.text")
+                        .editsOnTap()
                     Text("\(values.text.utf16.count) / \(Limits.checkIn)")
                         .font(.footnote).foregroundStyle(values.text.utf16.count > Limits.checkIn ? theme.bad : theme.dim)
                         .accessibilityLabel("\(values.text.utf16.count) of \(Limits.checkIn) characters")

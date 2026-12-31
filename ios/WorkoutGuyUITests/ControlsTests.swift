@@ -102,6 +102,21 @@ final class ControlsTests: XCTestCase {
         fixture.enter("actual.weight", "42.5")
         weight.expectText("42.5")
         fixture.tap("Done")
+        // The first tap selects the whole number again, even if nothing was typed the last time.
+        weight.tap()
+        fixture.tap("Done")
+        fixture.enter("actual.weight", "9")
+        weight.expectText("9")
+        fixture.tap("Done")
+        // The first key can leave the text as it was. The second one still goes after it.
+        let reps = fixture.app.textFields["actual.reps"]
+        fixture.enter("actual.reps", "1")
+        reps.expectText("1")
+        fixture.tap("Done")
+        fixture.enter("actual.reps", "1")
+        reps.typeText("2")
+        reps.expectText("12")
+        fixture.tap("Done")
         fixture.tap("actual.reps.fill")
         fixture.tap("actual.reps.decrease")
         XCTAssertEqual(fixture.app.textFields["actual.reps"].value as? String, "11")
@@ -137,6 +152,30 @@ final class ControlsTests: XCTestCase {
         weight.tap()
         weight.typeText(".5")
         weight.expectText("12.534")
+    }
+
+    /// The field once drew itself again with the text from before each letter. Typed at this speed,
+    /// about every second word lost letters.
+    func testQuickTypingKeepsEveryLetter() {
+        continueAfterFailure = false
+        let fixture = ControlsFixture()
+        fixture.open(.empty)
+        // Logger elements can appear before the exercise sheet finishes dismissing.
+        XCTAssertTrue(fixture.app.buttons["Pause workout"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        fixture.tap("workout.swap")
+        let name = fixture.app.textFields["Replacement name"]
+        for word in ["Winter", "Summer", "Spring", "Autumn", "Winter", "Summer", "Spring", "Autumn"] {
+            fixture.enter("Replacement name", word)
+            name.expectText(word)
+            fixture.tap("Done")
+        }
+        // Typing and deleting before the end leaves the cursor there.
+        fixture.enter("Replacement name", "Winter")
+        name.expectText("Winter")
+        name.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5)).tap()
+        name.typeText("Coldx")
+        name.typeText(XCUIKeyboardKey.delete.rawValue + " ")
+        name.expectText("Cold Winter")
     }
 
     func testRepsOnlyFractionAndBlankSuggestion() {

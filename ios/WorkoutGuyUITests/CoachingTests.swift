@@ -110,7 +110,8 @@ final class CoachingTests: XCTestCase {
                                                              : app.textFields["note.reply.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         reveal(app, field)
-        field.tap()
+        // In the margin of its box, above the text.
+        field.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 40, dy: -6)).tap()
         field.typeText("Drop the weight 5% next time")
         app.buttons["note.reply.send"].tap()
         XCTAssertTrue(app.staticTexts["waiting for your reply"].waitForNonExistence(timeout: 10))
