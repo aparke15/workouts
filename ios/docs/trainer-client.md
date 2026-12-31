@@ -5,8 +5,8 @@ assigning programs, note replies, weekly check-ins, sharing, leaving and
 deleting. The screens run over the signed-in account session, and have only
 been tested against synthetic servers. Release builds have no provider until
 [the live gate](auth-sync.md#the-live-gate) opens, so they show an
-explanation instead. Leaving a trainer and deleting a client's space work
-only in the offline host below. A signed-in session doesn't offer them (see
+explanation instead. Leaving a trainer and deleting a client's space need
+`depart_space` on the server (see
 [Leaving and deleting](#leaving-and-deleting-when-signed-in)).
 
 ## Try it (DEBUG, offline)
@@ -14,7 +14,10 @@ only in the offline host below. A signed-in session doesn't offer them (see
 **Signed in.** Launch with `-checkOfflineLaunch -syntheticAccount` and a
 fresh `WORKOUT_TEST_ID`. Sign in as `both@example.invalid` (code 000000),
 then open Account, "Trainers and clients". `pat@` is their trainer. The
-other identities are listed in `SyntheticAccountServer`.
+other identities are listed in `SyntheticAccountServer`. Add
+`-syntheticDeparture request|reply|connection|refusal` to disturb the next
+leave or delete, `-syntheticServerOffline` or `-syntheticServerOnline` for a
+relaunch, and `-syntheticOldServer` for a server without `depart_space`.
 
 **Fixed scenarios.** Set `WORKOUT_TEST_ID` to a fresh UUID and launch a Debug build with
 `-checkOfflineLaunch -coachingScenario <name>`. The test route requires
@@ -76,13 +79,13 @@ and addresses are made up (`*.test`).
 
 ```swift
 public protocol CoachingAuthority: Sendable {
-    var allowsDepartures: Bool { get }
     func grant() async throws -> CoachingGrant            // CoachingError.locked when signed out or undecided
     func transport(for grant: CoachingGrant) async throws -> any CoachingTransport
     func command<T: Sendable>(_ grant: CoachingGrant,
                               _ body: @Sendable (borrowing StoreCommand) throws -> T) async throws -> T
     func show(_ space: String, from grant: CoachingGrant) async throws     // SyncLifecycle.switchTo
-    func depart(_ action: CoachingDeparture, from grant: CoachingGrant) async throws // SyncLifecycle.depart
+    func depart(_ action: CoachingDeparture, membership: UUID,
+                from grant: CoachingGrant) async throws   // SyncLifecycle.depart
     func sync(_ grant: CoachingGrant) async throws
 }
 ```
@@ -114,7 +117,8 @@ other.
 - `transport(for:)` sends a named `ScopedRequest` for each call.
   `SessionCoordinator.scoped` checks the binding before and after it. An
   expired access token is renewed once.
-- `depart` throws `departuresUnavailable` and sends nothing.
+- `depart` is `AccountService.depart`. It returns only once the server has
+  accepted. See [below](#leaving-and-deleting-when-signed-in).
 
 | Operation | Call |
 | --- | --- |
@@ -166,19 +170,43 @@ their trainer.
 ## Leaving and deleting when signed in
 
 `leave_space` and `delete_space` answer nothing that ties a reply to one
-request. If the reply is lost, the phone can't tell whether the server did
-it. Repeating the call later could act on a space the person has since
-rejoined. Before `allowsDepartures` can be true, a server contract has to
-settle:
+request, so a phone that lost the reply couldn't tell what happened. Both
+apps now call `depart_space(operation, action, space, membership)` instead:
 
-1. An operation ID the phone saves before sending. Sending it again
-   returns the first answer and does nothing more.
-2. A definite accepted or refused answer for that exact operation, still
-   available after a lost reply, a relaunch or a new sign-in as the same
-   account. It also has to say how long answers are kept.
-3. The operation names the account, the space and the membership it was
-   reviewed for. A replay never acts on a later membership or another space.
-4. What unsent changes from either person become once the space is gone.
+1. **The operation.** The phone saves a random ID in `lifecycle_pending`
+   before it sends anything. Sending it again returns the first answer and
+   does nothing more.
+2. **The answer** is `accepted` or not, for that exact operation. An
+   accepted one is kept in the `departures` table until the person deletes
+   their account, so a phone that was off for a year still gets it. A
+   refusal isn't stored, because asking again gives the same answer: the
+   membership it names can't come back.
+3. **The membership.** `my_spaces` gives each stay in a space its own ID.
+   Joining again makes a new one. The operation names the account (from the
+   session), the space and the stay the person reviewed. A later stay,
+   another space or somebody else's operation is never touched.
+   The phone also compares the reviewed stay with a fresh list first.
+4. **Unsent changes.** Leaving sends this phone's edits first and refuses
+   while one can still go up, as on web (#218), or while a workout is in
+   progress. An edit the server *refused* can never go up. It doesn't block
+   leaving, but the confirmation says it will be lost. Deleting waits for
+   nothing, because it deletes the space for both people. The other
+   person's unsent edits in that space are dropped when their device next
+   syncs. Check-ins and weigh-ins belong to the account and stay.
+
+A second phone that asks to end the same stay is told yes. The old
+invite code stops working, so the client can't return without a new one.
+
+**A lost reply.** The space closes when the request goes out, and no edit
+can be added after that. `AccountService` asks again once at once, then at
+each launch, sign-in and sync. Until then `AccountSnapshot.departure` is
+`waiting` and `AccountGateView` shows "Leaving isn't confirmed yet". The
+app root says how it ended if the coaching screen is no longer there. A
+refusal reopens the space with everything in it.
+
+**An older server.** Without the `membership` column in `my_spaces` the
+iPhone sends nothing and points to the web. The web falls back to
+`leave_space` and `delete_space`.
 
 ## Behavior and limits
 
@@ -203,10 +231,11 @@ settle:
   deleting a space ends that client's shares.
 - **Leaving and deleting.** Both use the web's exact confirmation text.
   A review is tied to its grant token, epoch, generation and space, so a
-  confirmation shown before a switch cannot act after it. Unsent edits
-  block a departure until they are sent, or until a second confirmation
-  drops them. The real `SyncLifecycle` removes the space's rows from the
-  phone.
+  confirmation shown before a switch cannot act after it. The real
+  `SyncLifecycle` removes the space's rows from the phone.
+- **Reporting.** "Report a problem" sits beside leaving and deleting, and
+  under a note or reply the other person wrote. It opens an email to
+  support with a fixed subject, and puts nothing from the app in it.
 - **Removal from elsewhere.** When the shown space is missing from a
   fresh list, `lostShown` is set. The next sync clears the space through
   `.lostAccess`.
@@ -232,8 +261,6 @@ settle:
 
 ### Not implemented yet
 
-- Leaving and deleting through a signed-in session, which need the contract
-  above.
 - Any run against a hosted service: two real identities and a web peer.
 - Deleting the whole account from coaching (`Departure.deleteAccount`) is
   left to #120's account screen.

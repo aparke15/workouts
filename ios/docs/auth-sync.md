@@ -260,7 +260,8 @@ PostgREST: `my_spaces`, `push_records`, `push_account_records`,
 `my_account_type`, `set_account_type`, `create_space`, and GET on
 `records` and `account_records`. A space call always takes its space from
 the pinned binding, never from the payload. Revisions must be exact
-integer tokens. Departures throw `unavailable`. Coaching adds the calls
+integer tokens. Leaving and deleting use `depart_space`, for the pinned
+space and the reviewed membership only. Coaching adds the calls
 listed in [trainer-client.md](trainer-client.md#through-the-signed-in-session).
 Those name a client's or trainer's space in the payload, and the server
 decides whether the account may use it.
@@ -271,11 +272,10 @@ Work needed before opening the gate:
    copies. It still needs a way to keep both programs from a blocked
    review (#223). A goal regenerated outside a first load can still
    replace one set by hand on another device (#109, #111).
-2. **Leaving and deleting.** Coaching runs through the session, but a
-   signed-in person can't leave a trainer or delete a client's space on
-   iPhone until the server contract in
-   [trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)
-   exists.
+2. **Leaving and deleting.** Run the current `supabase/schema.sql` on the
+   service. Until it has `depart_space`, the iPhone sends people to the web
+   to leave a trainer or delete a client's space
+   ([trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)).
 
 The [local Supabase runs](isolated-supabase.md#recorded-results) cover
 email codes delivered to Mailpit, refresh rotation, global sign-out after
@@ -297,8 +297,7 @@ Evidence still needed before opening the gate:
    access-denial checks.
 5. Repeat two-identity revocation, `remove_client` while the phone is
    offline, and web/iPhone convergence on the isolated hosted service.
-6. A server contract for exact replay of leave and delete before
-   departures are enabled.
+6. Repeat a leave and a delete with a lost reply there.
 
 ## Email verification page
 
