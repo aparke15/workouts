@@ -76,11 +76,18 @@ For the iPhone deletion code, call this in the deletion's own step of
 
 ```swift
 // nil: no Apple identity. .revoked: done. .byHand: show AppleAccess.help after deleting.
-let apple = await revokeAppleBeforeDeletion(service, controller: appleSheet)
+// Offline, nothing is deleted, so Apple's sheet must not appear.
+let apple = online ? await revokeAppleBeforeDeletion(service, controller: appleSheet) : nil
 ```
 
 `appleSheet` is `@Environment(\.authorizationController)`. Tell the person
 before the sheet appears that Apple will ask them to confirm.
+
+After `.byHand`, show the link wherever the deletion ends: in the sheet, or in
+the later notice when the server's answer was lost. That notice can come after a
+relaunch, so the result must be saved with the pending deletion. If a refused
+deletion follows `.revoked`, the app closes an Apple-only account as it does for
+access removed in Settings, and signing in with Apple again reopens it.
 
 The web app can't get a code without leaving the page in the middle of a
 deletion, so its delete sheet links to Apple's steps instead.
