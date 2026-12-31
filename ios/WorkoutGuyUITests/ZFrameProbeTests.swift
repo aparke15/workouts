@@ -4,11 +4,10 @@ import XCTest
 @MainActor
 final class ZFrameProbeTests: XCTestCase {
     private let app = XCUIApplication()
-    private let folder = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "probe").path
+    override func setUp() { continueAfterFailure = false }
 
     private func launch(_ tag: String, _ env: [String: String] = [:]) {
-        app.launchEnvironment = ["WORKOUT_TEST_ID": UUID().uuidString, "DYLD_INSERT_LIBRARIES": folder + "/hook.dylib",
-                                 "PROBE_TRACE": folder + "/trace-\(tag).txt"].merging(env) { $1 }
+        app.launchEnvironment = ["WORKOUT_TEST_ID": UUID().uuidString].merging(env) { $1 }
         app.launchArguments = ["-checkOfflineLaunch", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         XCTAssertTrue(app.staticTexts["home.title"].waitForExistence(timeout: 30))
@@ -16,9 +15,7 @@ final class ZFrameProbeTests: XCTestCase {
     }
     private func mark(_ tag: String, _ step: String) {
         sleep(1)
-        let url = URL(filePath: folder + "/trace-\(tag).txt")
-        let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        try? (old + "STEP done: \(step)\n").write(to: url, atomically: false, encoding: .utf8)
+        NSLog("%@", "PROBESTEP \(tag) done: \(step)")
     }
     private func tap(_ id: String) {
         let b = app.buttons[id].firstMatch

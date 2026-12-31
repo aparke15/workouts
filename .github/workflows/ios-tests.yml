@@ -71,13 +71,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo mdutil -a -i off  # Spotlight would index everything the tests write.
-      - run: xcrun -sdk iphonesimulator clang -target arm64-apple-ios18.0-simulator -dynamiclib -o ios/probe/hook.dylib ios/probe/hook.c
+      - run: |
+          xcrun -sdk iphonesimulator clang -target arm64-apple-ios18.0-simulator -o ios/probe/sym ios/probe/sym.c
+          nohup bash ios/probe/watch.sh "$(sed -n 's/.*PRODUCT_BUNDLE_IDENTIFIER = "*\([^";]*\)"*;.*/\1/p' ios/WorkoutGuy.xcodeproj/project.pbxproj | grep -v -i test | head -1)" > /dev/null 2>&1 &
       - run: ios/scripts/verify.sh --report "$NAME.json"
         env:
           NAME: ${{ matrix.name }}
           VERIFY_ARGS: ${{ inputs.tests }}
       - if: always()
-        run: for f in ios/probe/trace-*; do echo "#### $f"; cat "$f"; done
+        run: cd ios/probe/out && cat stream.err report.err report.txt; ls -la . app; wc log.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frame-trace
+          path: ios/probe/out
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
