@@ -138,150 +138,6 @@
     },
     {
       "args": {
-        "pending": [
-          "setPlans:00000000-0000-4000-8000-000000000003:w1:s2"
-        ],
-        "phone": {
-          "setPlans": [
-            {
-              "createdAt": 1790838001000,
-              "exerciseId": "00000000-0000-4000-8000-000000000003",
-              "goalReps": 12,
-              "goalWeight": 22.5,
-              "id": "00000000-0000-4000-8000-000000000003:w1:s2",
-              "override": {
-                "propagate": false,
-                "reps": 8,
-                "weight": 30
-              },
-              "overrideAt": 1790838034000,
-              "programId": "00000000-0000-4000-8000-000000000001",
-              "setNumber": 2,
-              "updatedAt": 1790838034000,
-              "week": 1
-            }
-          ]
-        },
-        "server": {
-          "setPlans": [
-            {
-              "createdAt": 1790838001000,
-              "exerciseId": "00000000-0000-4000-8000-000000000003",
-              "goalReps": 12,
-              "goalWeight": 22.5,
-              "id": "00000000-0000-4000-8000-000000000003:w1:s2",
-              "programId": "00000000-0000-4000-8000-000000000001",
-              "setNumber": 2,
-              "updatedAt": 1790838036000,
-              "week": 1
-            }
-          ]
-        }
-      },
-      "at": 1790838039000,
-      "atLocal": "2026-10-01T08:00:39+01:00",
-      "atUtc": "2026-10-01T07:00:39.000Z",
-      "ids": [],
-      "note": "a goal set by hand here goes into the server’s newer row",
-      "op": "backup.overlay",
-      "result": {
-        "setPlans": [
-          {
-            "createdAt": 1790838001000,
-            "exerciseId": "00000000-0000-4000-8000-000000000003",
-            "goalReps": 12,
-            "goalWeight": 22.5,
-            "id": "00000000-0000-4000-8000-000000000003:w1:s2",
-            "override": {
-              "propagate": false,
-              "reps": 8,
-              "weight": 30
-            },
-            "overrideAt": 1790838034000,
-            "programId": "00000000-0000-4000-8000-000000000001",
-            "setNumber": 2,
-            "updatedAt": 1790838036001,
-            "week": 1
-          }
-        ]
-      },
-      "step": 11,
-      "type": "check"
-    },
-    {
-      "args": {
-        "pending": [
-          "setPlans:00000000-0000-4000-8000-000000000003:w1:s2"
-        ],
-        "phone": {
-          "setPlans": [
-            {
-              "createdAt": 1790838001000,
-              "exerciseId": "00000000-0000-4000-8000-000000000003",
-              "goalReps": 12,
-              "goalWeight": 22.5,
-              "id": "00000000-0000-4000-8000-000000000003:w1:s2",
-              "programId": "00000000-0000-4000-8000-000000000001",
-              "setNumber": 2,
-              "updatedAt": 1790838036000,
-              "week": 1
-            }
-          ]
-        },
-        "server": {
-          "setPlans": [
-            {
-              "createdAt": 1790838001000,
-              "exerciseId": "00000000-0000-4000-8000-000000000003",
-              "goalReps": 12,
-              "goalWeight": 22.5,
-              "id": "00000000-0000-4000-8000-000000000003:w1:s2",
-              "override": {
-                "propagate": false,
-                "reps": 8,
-                "weight": 30
-              },
-              "overrideAt": 1790838034000,
-              "programId": "00000000-0000-4000-8000-000000000001",
-              "setNumber": 2,
-              "updatedAt": 1790838034000,
-              "week": 1
-            }
-          ]
-        }
-      },
-      "at": 1790838040000,
-      "atLocal": "2026-10-01T08:00:40+01:00",
-      "atUtc": "2026-10-01T07:00:40.000Z",
-      "ids": [],
-      "note": "and a goal set elsewhere into our newer row",
-      "op": "backup.overlay",
-      "result": {
-        "setPlans": [
-          {
-            "createdAt": 1790838001000,
-            "exerciseId": "00000000-0000-4000-8000-000000000003",
-            "goalReps": 12,
-            "goalWeight": 22.5,
-            "id": "00000000-0000-4000-8000-000000000003:w1:s2",
-            "override": {
-              "propagate": false,
-              "reps": 8,
-              "weight": 30
-            },
-            "overrideAt": 1790838034000,
-            "programId": "00000000-0000-4000-8000-000000000001",
-            "setNumber": 2,
-            "updatedAt": 1790838036001,
-            "week": 1
-          }
-        ]
-      },
-      "step": 12,
-      "type": "check"
-    },
-    {
-      "args": {
         "server": {
           "account": [
             {
@@ -1300,9 +1156,9 @@
           }
         ]
       },
-      "at": 1790838041000,
-      "atLocal": "2026-10-01T08:00:41+01:00",
-      "atUtc": "2026-10-01T07:00:41.000Z",
+      "at": 1790838039000,
+      "atLocal": "2026-10-01T08:00:39+01:00",
+      "atUtc": "2026-10-01T07:00:39.000Z",
       "ids": [],
       "op": "backup.serverSnapshot",
       "result": {
@@ -1328,7 +1184,7 @@
           "checkIns": [],
           "timers": []
         },
-        "exportedAt": "2026-10-01T07:00:41.000Z",
+        "exportedAt": "2026-10-01T07:00:39.000Z",
         "format": "liftlog-backup",
         "source": "server",
         "spaces": [
@@ -1994,7 +1850,7 @@
         ],
         "version": 1
       },
-      "step": 13,
+      "step": 11,
       "type": "command"
     },
     {
@@ -2066,9 +1922,9 @@
           ]
         }
       },
-      "at": 1790838042000,
-      "atLocal": "2026-10-01T08:00:42+01:00",
-      "atUtc": "2026-10-01T07:00:42.000Z",
+      "at": 1790838040000,
+      "atLocal": "2026-10-01T08:00:40+01:00",
+      "atUtc": "2026-10-01T07:00:40.000Z",
       "ids": [],
       "op": "backup.clientTraining",
       "result": {
@@ -2119,7 +1975,7 @@
           }
         ]
       },
-      "step": 14,
+      "step": 12,
       "type": "check"
     },
     {
@@ -2164,9 +2020,9 @@
         },
         "spaces": []
       },
-      "at": 1790838043000,
-      "atLocal": "2026-10-01T08:00:43+01:00",
-      "atUtc": "2026-10-01T07:00:43.000Z",
+      "at": 1790838041000,
+      "atLocal": "2026-10-01T08:00:41+01:00",
+      "atUtc": "2026-10-01T07:00:41.000Z",
       "ids": [],
       "note": "not in a space the server listed: what is here still goes in",
       "op": "backup.serverSnapshot",
@@ -2193,7 +2049,7 @@
           "checkIns": [],
           "timers": []
         },
-        "exportedAt": "2026-10-01T07:00:43.000Z",
+        "exportedAt": "2026-10-01T07:00:41.000Z",
         "format": "liftlog-backup",
         "source": "server",
         "spaces": [
@@ -2800,8 +2656,152 @@
         ],
         "version": 1
       },
-      "step": 15,
+      "step": 13,
       "type": "command"
+    },
+    {
+      "args": {
+        "pending": [
+          "setPlans:00000000-0000-4000-8000-000000000003:w1:s2"
+        ],
+        "phone": {
+          "setPlans": [
+            {
+              "createdAt": 1790838001000,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "goalReps": 12,
+              "goalWeight": 22.5,
+              "id": "00000000-0000-4000-8000-000000000003:w1:s2",
+              "override": {
+                "propagate": false,
+                "reps": 8,
+                "weight": 30
+              },
+              "overrideAt": 1790838034000,
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1790838034000,
+              "week": 1
+            }
+          ]
+        },
+        "server": {
+          "setPlans": [
+            {
+              "createdAt": 1790838001000,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "goalReps": 12,
+              "goalWeight": 22.5,
+              "id": "00000000-0000-4000-8000-000000000003:w1:s2",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1790838036000,
+              "week": 1
+            }
+          ]
+        }
+      },
+      "at": 1790838042000,
+      "atLocal": "2026-10-01T08:00:42+01:00",
+      "atUtc": "2026-10-01T07:00:42.000Z",
+      "ids": [],
+      "note": "a goal set by hand here goes into the server’s newer row",
+      "op": "backup.overlay",
+      "result": {
+        "setPlans": [
+          {
+            "createdAt": 1790838001000,
+            "exerciseId": "00000000-0000-4000-8000-000000000003",
+            "goalReps": 12,
+            "goalWeight": 22.5,
+            "id": "00000000-0000-4000-8000-000000000003:w1:s2",
+            "override": {
+              "propagate": false,
+              "reps": 8,
+              "weight": 30
+            },
+            "overrideAt": 1790838034000,
+            "programId": "00000000-0000-4000-8000-000000000001",
+            "setNumber": 2,
+            "updatedAt": 1790838036001,
+            "week": 1
+          }
+        ]
+      },
+      "step": 14,
+      "type": "check"
+    },
+    {
+      "args": {
+        "pending": [
+          "setPlans:00000000-0000-4000-8000-000000000003:w1:s2"
+        ],
+        "phone": {
+          "setPlans": [
+            {
+              "createdAt": 1790838001000,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "goalReps": 12,
+              "goalWeight": 22.5,
+              "id": "00000000-0000-4000-8000-000000000003:w1:s2",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1790838036000,
+              "week": 1
+            }
+          ]
+        },
+        "server": {
+          "setPlans": [
+            {
+              "createdAt": 1790838001000,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "goalReps": 12,
+              "goalWeight": 22.5,
+              "id": "00000000-0000-4000-8000-000000000003:w1:s2",
+              "override": {
+                "propagate": false,
+                "reps": 8,
+                "weight": 30
+              },
+              "overrideAt": 1790838034000,
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1790838034000,
+              "week": 1
+            }
+          ]
+        }
+      },
+      "at": 1790838043000,
+      "atLocal": "2026-10-01T08:00:43+01:00",
+      "atUtc": "2026-10-01T07:00:43.000Z",
+      "ids": [],
+      "note": "and a goal set elsewhere into our newer row",
+      "op": "backup.overlay",
+      "result": {
+        "setPlans": [
+          {
+            "createdAt": 1790838001000,
+            "exerciseId": "00000000-0000-4000-8000-000000000003",
+            "goalReps": 12,
+            "goalWeight": 22.5,
+            "id": "00000000-0000-4000-8000-000000000003:w1:s2",
+            "override": {
+              "propagate": false,
+              "reps": 8,
+              "weight": 30
+            },
+            "overrideAt": 1790838034000,
+            "programId": "00000000-0000-4000-8000-000000000001",
+            "setNumber": 2,
+            "updatedAt": 1790838036001,
+            "week": 1
+          }
+        ]
+      },
+      "step": 15,
+      "type": "check"
     }
   ],
   "checkpoints": [],
@@ -4267,8 +4267,8 @@
     }
   ],
   "source": {
-    "commit": "5e0482776208219ed625779cb29a0ce1d4d9b8b9",
-    "tree": "663f94f76d65238eee1c12677fcf93a955add47b"
+    "commit": "adc13b921a618b2cc8d13b07f656b6f8208b76f0",
+    "tree": "7949b2531bfe185b66cb24582dffdb8b07a99891"
   },
   "title": "B1/B3: a liftlog-backup v1 file from the server: every space (personal first), a client’s section holding only their training, this phone’s pending and refused rows laid over the shown space and the account",
   "zone": "Europe/Dublin"

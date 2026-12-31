@@ -2739,181 +2739,6 @@
     },
     {
       "args": {
-        "account": {},
-        "asClient": false,
-        "section": {
-          "records": {
-            "setPlans": [
-              {
-                "createdAt": 1772496000000,
-                "exerciseId": "00000000-0000-4000-8000-000000000003",
-                "goalReps": 12,
-                "goalWeight": 22.5,
-                "id": "00000000-0000-4000-8000-000000000003:w2:s1",
-                "override": {
-                  "propagate": false,
-                  "reps": 8,
-                  "weight": 30
-                },
-                "overrideAt": 1772499691000,
-                "programId": "00000000-0000-4000-8000-000000000001",
-                "setNumber": 1,
-                "updatedAt": 1772495999999,
-                "week": 2
-              }
-            ]
-          }
-        }
-      },
-      "at": 1772499693000,
-      "atLocal": "2026-03-02T20:01:33-05:00",
-      "atUtc": "2026-03-03T01:01:33.000Z",
-      "ids": [],
-      "note": "an older row with a goal set by hand",
-      "op": "backup.planRestore",
-      "result": {
-        "account": {
-          "added": 0,
-          "deleted": 0,
-          "keptNewer": 0,
-          "same": 0,
-          "trainers": 0,
-          "updated": 0
-        },
-        "programs": [
-          "00000000-0000-4000-8000-000000000001"
-        ],
-        "put": [
-          {
-            "kind": "setPlans",
-            "row": {
-              "createdAt": 1772496000000,
-              "exerciseId": "00000000-0000-4000-8000-000000000003",
-              "goalReps": 12,
-              "goalWeight": 22.5,
-              "id": "00000000-0000-4000-8000-000000000003:w2:s1",
-              "override": {
-                "propagate": false,
-                "reps": 8,
-                "weight": 30
-              },
-              "overrideAt": 1772499691000,
-              "programId": "00000000-0000-4000-8000-000000000001",
-              "setNumber": 1,
-              "updatedAt": 1772496000001,
-              "week": 2
-            }
-          }
-        ],
-        "space": {
-          "added": 0,
-          "deleted": 0,
-          "keptNewer": 0,
-          "same": 0,
-          "trainers": 0,
-          "updated": 1
-        }
-      },
-      "step": 35,
-      "type": "query"
-    },
-    {
-      "args": {
-        "plan": {
-          "$ref": "step:35.result"
-        }
-      },
-      "at": 1772499694000,
-      "atLocal": "2026-03-02T20:01:34-05:00",
-      "atUtc": "2026-03-03T01:01:34.000Z",
-      "ids": [],
-      "op": "backup.applyRestore",
-      "result": 1,
-      "step": 36,
-      "type": "command"
-    },
-    {
-      "args": {
-        "account": {},
-        "asClient": false,
-        "section": {
-          "records": {
-            "setPlans": [
-              {
-                "createdAt": 1772496000000,
-                "exerciseId": "00000000-0000-4000-8000-000000000003",
-                "goalReps": 12,
-                "goalWeight": 22.5,
-                "id": "00000000-0000-4000-8000-000000000003:w2:s1",
-                "override": {
-                  "propagate": false,
-                  "reps": 8,
-                  "weight": 20
-                },
-                "overrideAt": 1772499634000,
-                "programId": "00000000-0000-4000-8000-000000000001",
-                "setNumber": 1,
-                "updatedAt": 1772496000002,
-                "week": 2
-              }
-            ]
-          }
-        }
-      },
-      "at": 1772499695000,
-      "atLocal": "2026-03-02T20:01:35-05:00",
-      "atUtc": "2026-03-03T01:01:35.000Z",
-      "ids": [],
-      "note": "a newer row with a goal set earlier than ours",
-      "op": "backup.planRestore",
-      "result": {
-        "account": {
-          "added": 0,
-          "deleted": 0,
-          "keptNewer": 0,
-          "same": 0,
-          "trainers": 0,
-          "updated": 0
-        },
-        "programs": [
-          "00000000-0000-4000-8000-000000000001"
-        ],
-        "put": [
-          {
-            "kind": "setPlans",
-            "row": {
-              "createdAt": 1772496000000,
-              "exerciseId": "00000000-0000-4000-8000-000000000003",
-              "goalReps": 12,
-              "goalWeight": 22.5,
-              "id": "00000000-0000-4000-8000-000000000003:w2:s1",
-              "override": {
-                "propagate": false,
-                "reps": 8,
-                "weight": 30
-              },
-              "overrideAt": 1772499691000,
-              "programId": "00000000-0000-4000-8000-000000000001",
-              "setNumber": 1,
-              "updatedAt": 1772496000003,
-              "week": 2
-            }
-          }
-        ],
-        "space": {
-          "added": 0,
-          "deleted": 0,
-          "keptNewer": 0,
-          "same": 0,
-          "trainers": 0,
-          "updated": 1
-        }
-      },
-      "step": 37,
-      "type": "query"
-    },
-    {
-      "args": {
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -2925,13 +2750,13 @@
           "weeks": 1
         }
       },
-      "at": 1772499696000,
-      "atLocal": "2026-03-02T20:01:36-05:00",
-      "atUtc": "2026-03-03T01:01:36.000Z",
+      "at": 1772499693000,
+      "atLocal": "2026-03-02T20:01:33-05:00",
+      "atUtc": "2026-03-03T01:01:33.000Z",
       "ids": [],
       "op": "backup.clientMayPush",
       "result": false,
-      "step": 38,
+      "step": 35,
       "type": "check"
     },
     {
@@ -2947,13 +2772,13 @@
           "weeks": 1
         }
       },
-      "at": 1772499697000,
-      "atLocal": "2026-03-02T20:01:37-05:00",
-      "atUtc": "2026-03-03T01:01:37.000Z",
+      "at": 1772499694000,
+      "atLocal": "2026-03-02T20:01:34-05:00",
+      "atUtc": "2026-03-03T01:01:34.000Z",
       "ids": [],
       "op": "backup.clientMayPush",
       "result": true,
-      "step": 39,
+      "step": 36,
       "type": "check"
     },
     {
@@ -2969,13 +2794,13 @@
           "updatedAt": 1
         }
       },
-      "at": 1772499698000,
-      "atLocal": "2026-03-02T20:01:38-05:00",
-      "atUtc": "2026-03-03T01:01:38.000Z",
+      "at": 1772499695000,
+      "atLocal": "2026-03-02T20:01:35-05:00",
+      "atUtc": "2026-03-03T01:01:35.000Z",
       "ids": [],
       "op": "backup.clientMayPush",
       "result": true,
-      "step": 40,
+      "step": 37,
       "type": "check"
     },
     {
@@ -2991,13 +2816,13 @@
           "week": 1
         }
       },
-      "at": 1772499699000,
-      "atLocal": "2026-03-02T20:01:39-05:00",
-      "atUtc": "2026-03-03T01:01:39.000Z",
+      "at": 1772499696000,
+      "atLocal": "2026-03-02T20:01:36-05:00",
+      "atUtc": "2026-03-03T01:01:36.000Z",
       "ids": [],
       "op": "backup.clientMayPush",
       "result": false,
-      "step": 41,
+      "step": 38,
       "type": "check"
     },
     {
@@ -3017,13 +2842,13 @@
           "week": 1
         }
       },
-      "at": 1772499700000,
-      "atLocal": "2026-03-02T20:01:40-05:00",
-      "atUtc": "2026-03-03T01:01:40.000Z",
+      "at": 1772499697000,
+      "atLocal": "2026-03-02T20:01:37-05:00",
+      "atUtc": "2026-03-03T01:01:37.000Z",
       "ids": [],
       "op": "backup.clientMayPush",
       "result": true,
-      "step": 42,
+      "step": 39,
       "type": "check"
     },
     {
@@ -3039,13 +2864,13 @@
           "week": 1
         }
       },
-      "at": 1772499701000,
-      "atLocal": "2026-03-02T20:01:41-05:00",
-      "atUtc": "2026-03-03T01:01:41.000Z",
+      "at": 1772499698000,
+      "atLocal": "2026-03-02T20:01:38-05:00",
+      "atUtc": "2026-03-03T01:01:38.000Z",
       "ids": [],
       "op": "backup.clientMayPush",
       "result": false,
-      "step": 43,
+      "step": 40,
       "type": "check"
     },
     {
@@ -3125,9 +2950,9 @@
           }
         }
       },
-      "at": 1772499702000,
-      "atLocal": "2026-03-02T20:01:42-05:00",
-      "atUtc": "2026-03-03T01:01:42.000Z",
+      "at": 1772499699000,
+      "atLocal": "2026-03-02T20:01:39-05:00",
+      "atUtc": "2026-03-03T01:01:39.000Z",
       "ids": [],
       "op": "backup.planRestore",
       "result": {
@@ -3194,14 +3019,14 @@
           "updated": 0
         }
       },
-      "step": 44,
+      "step": 41,
       "type": "query"
     },
     {
       "args": {},
-      "at": 1772499703000,
-      "atLocal": "2026-03-02T20:01:43-05:00",
-      "atUtc": "2026-03-03T01:01:43.000Z",
+      "at": 1772499700000,
+      "atLocal": "2026-03-02T20:01:40-05:00",
+      "atUtc": "2026-03-03T01:01:40.000Z",
       "ids": [],
       "op": "repo.listPrograms",
       "projection": true,
@@ -3219,6 +3044,181 @@
           "type": "strength"
         }
       ],
+      "step": 42,
+      "type": "query"
+    },
+    {
+      "args": {
+        "account": {},
+        "asClient": false,
+        "section": {
+          "records": {
+            "setPlans": [
+              {
+                "createdAt": 1772496000000,
+                "exerciseId": "00000000-0000-4000-8000-000000000003",
+                "goalReps": 12,
+                "goalWeight": 22.5,
+                "id": "00000000-0000-4000-8000-000000000003:w2:s1",
+                "override": {
+                  "propagate": false,
+                  "reps": 8,
+                  "weight": 30
+                },
+                "overrideAt": 1772499699000,
+                "programId": "00000000-0000-4000-8000-000000000001",
+                "setNumber": 1,
+                "updatedAt": 1772495999999,
+                "week": 2
+              }
+            ]
+          }
+        }
+      },
+      "at": 1772499701000,
+      "atLocal": "2026-03-02T20:01:41-05:00",
+      "atUtc": "2026-03-03T01:01:41.000Z",
+      "ids": [],
+      "note": "an older row with a goal set by hand",
+      "op": "backup.planRestore",
+      "result": {
+        "account": {
+          "added": 0,
+          "deleted": 0,
+          "keptNewer": 0,
+          "same": 0,
+          "trainers": 0,
+          "updated": 0
+        },
+        "programs": [
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "put": [
+          {
+            "kind": "setPlans",
+            "row": {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "goalReps": 12,
+              "goalWeight": 22.5,
+              "id": "00000000-0000-4000-8000-000000000003:w2:s1",
+              "override": {
+                "propagate": false,
+                "reps": 8,
+                "weight": 30
+              },
+              "overrideAt": 1772499699000,
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000001,
+              "week": 2
+            }
+          }
+        ],
+        "space": {
+          "added": 0,
+          "deleted": 0,
+          "keptNewer": 0,
+          "same": 0,
+          "trainers": 0,
+          "updated": 1
+        }
+      },
+      "step": 43,
+      "type": "query"
+    },
+    {
+      "args": {
+        "plan": {
+          "$ref": "step:43.result"
+        }
+      },
+      "at": 1772499702000,
+      "atLocal": "2026-03-02T20:01:42-05:00",
+      "atUtc": "2026-03-03T01:01:42.000Z",
+      "ids": [],
+      "op": "backup.applyRestore",
+      "result": 1,
+      "step": 44,
+      "type": "command"
+    },
+    {
+      "args": {
+        "account": {},
+        "asClient": false,
+        "section": {
+          "records": {
+            "setPlans": [
+              {
+                "createdAt": 1772496000000,
+                "exerciseId": "00000000-0000-4000-8000-000000000003",
+                "goalReps": 12,
+                "goalWeight": 22.5,
+                "id": "00000000-0000-4000-8000-000000000003:w2:s1",
+                "override": {
+                  "propagate": false,
+                  "reps": 8,
+                  "weight": 20
+                },
+                "overrideAt": 1772499642000,
+                "programId": "00000000-0000-4000-8000-000000000001",
+                "setNumber": 1,
+                "updatedAt": 1772496000002,
+                "week": 2
+              }
+            ]
+          }
+        }
+      },
+      "at": 1772499703000,
+      "atLocal": "2026-03-02T20:01:43-05:00",
+      "atUtc": "2026-03-03T01:01:43.000Z",
+      "ids": [],
+      "note": "a newer row with a goal set earlier than ours",
+      "op": "backup.planRestore",
+      "result": {
+        "account": {
+          "added": 0,
+          "deleted": 0,
+          "keptNewer": 0,
+          "same": 0,
+          "trainers": 0,
+          "updated": 0
+        },
+        "programs": [
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "put": [
+          {
+            "kind": "setPlans",
+            "row": {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "goalReps": 12,
+              "goalWeight": 22.5,
+              "id": "00000000-0000-4000-8000-000000000003:w2:s1",
+              "override": {
+                "propagate": false,
+                "reps": 8,
+                "weight": 30
+              },
+              "overrideAt": 1772499699000,
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000003,
+              "week": 2
+            }
+          }
+        ],
+        "space": {
+          "added": 0,
+          "deleted": 0,
+          "keptNewer": 0,
+          "same": 0,
+          "trainers": 0,
+          "updated": 1
+        }
+      },
       "step": 45,
       "type": "query"
     }
@@ -3542,6 +3542,736 @@
               "programId": "00000000-0000-4000-8000-000000000001",
               "setNumber": 1,
               "updatedAt": 1772496000000,
+              "week": 2
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "goalReps": 12,
+              "goalWeight": 22.5,
+              "id": "00000000-0000-4000-8000-000000000003:w2:s2",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1772496000000,
+              "week": 2
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "goalReps": 12,
+              "goalWeight": 22.5,
+              "id": "00000000-0000-4000-8000-000000000003:w2:s3",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 3,
+              "updatedAt": 1772496000000,
+              "week": 2
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "goalReps": 12,
+              "goalWeight": 22.5,
+              "id": "00000000-0000-4000-8000-000000000003:w3:s1",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000000,
+              "week": 3
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "goalReps": 12,
+              "goalWeight": 22.5,
+              "id": "00000000-0000-4000-8000-000000000003:w3:s2",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1772496000000,
+              "week": 3
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "goalReps": 12,
+              "goalWeight": 22.5,
+              "id": "00000000-0000-4000-8000-000000000003:w3:s3",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 3,
+              "updatedAt": 1772496000000,
+              "week": 3
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000004",
+              "goalReps": 15,
+              "goalWeight": 41.25,
+              "id": "00000000-0000-4000-8000-000000000004:w1:s1",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000000,
+              "week": 1
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000004",
+              "goalReps": 15,
+              "goalWeight": 41.25,
+              "id": "00000000-0000-4000-8000-000000000004:w1:s2",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1772496000000,
+              "week": 1
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000004",
+              "goalReps": 15,
+              "goalWeight": 41.25,
+              "id": "00000000-0000-4000-8000-000000000004:w1:s3",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 3,
+              "updatedAt": 1772496000000,
+              "week": 1
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000004",
+              "goalReps": 15,
+              "goalWeight": 42.5,
+              "id": "00000000-0000-4000-8000-000000000004:w2:s1",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000000,
+              "week": 2
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000004",
+              "goalReps": 15,
+              "goalWeight": 42.5,
+              "id": "00000000-0000-4000-8000-000000000004:w2:s2",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1772496000000,
+              "week": 2
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000004",
+              "goalReps": 15,
+              "goalWeight": 42.5,
+              "id": "00000000-0000-4000-8000-000000000004:w2:s3",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 3,
+              "updatedAt": 1772496000000,
+              "week": 2
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000004",
+              "goalReps": 15,
+              "goalWeight": 43.75,
+              "id": "00000000-0000-4000-8000-000000000004:w3:s1",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000000,
+              "week": 3
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000004",
+              "goalReps": 15,
+              "goalWeight": 43.75,
+              "id": "00000000-0000-4000-8000-000000000004:w3:s2",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1772496000000,
+              "week": 3
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000004",
+              "goalReps": 15,
+              "goalWeight": 43.75,
+              "id": "00000000-0000-4000-8000-000000000004:w3:s3",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 3,
+              "updatedAt": 1772496000000,
+              "week": 3
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000006",
+              "goalReps": 5,
+              "goalWeight": 82.5,
+              "id": "00000000-0000-4000-8000-000000000006:w1:s1",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000000,
+              "week": 1
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000006",
+              "goalReps": 5,
+              "goalWeight": 82.5,
+              "id": "00000000-0000-4000-8000-000000000006:w1:s2",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1772496000000,
+              "week": 1
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000006",
+              "goalReps": 5,
+              "goalWeight": 82.5,
+              "id": "00000000-0000-4000-8000-000000000006:w1:s3",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 3,
+              "updatedAt": 1772496000000,
+              "week": 1
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000006",
+              "goalReps": 5,
+              "goalWeight": 85,
+              "id": "00000000-0000-4000-8000-000000000006:w2:s1",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000000,
+              "week": 2
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000006",
+              "goalReps": 5,
+              "goalWeight": 85,
+              "id": "00000000-0000-4000-8000-000000000006:w2:s2",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1772496000000,
+              "week": 2
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000006",
+              "goalReps": 5,
+              "goalWeight": 85,
+              "id": "00000000-0000-4000-8000-000000000006:w2:s3",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 3,
+              "updatedAt": 1772496000000,
+              "week": 2
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000006",
+              "goalReps": 5,
+              "goalWeight": 87.5,
+              "id": "00000000-0000-4000-8000-000000000006:w3:s1",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000000,
+              "week": 3
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000006",
+              "goalReps": 5,
+              "goalWeight": 87.5,
+              "id": "00000000-0000-4000-8000-000000000006:w3:s2",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1772496000000,
+              "week": 3
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000006",
+              "goalReps": 5,
+              "goalWeight": 87.5,
+              "id": "00000000-0000-4000-8000-000000000006:w3:s3",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 3,
+              "updatedAt": 1772496000000,
+              "week": 3
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000007",
+              "goalReps": 12,
+              "goalWeight": 12.5,
+              "id": "00000000-0000-4000-8000-000000000007:w1:s1",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000000,
+              "week": 1
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000007",
+              "goalReps": 12,
+              "goalWeight": 12.5,
+              "id": "00000000-0000-4000-8000-000000000007:w1:s2",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1772496000000,
+              "week": 1
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000007",
+              "goalReps": 12,
+              "goalWeight": 12.5,
+              "id": "00000000-0000-4000-8000-000000000007:w2:s1",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000000,
+              "week": 2
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000007",
+              "goalReps": 12,
+              "goalWeight": 12.5,
+              "id": "00000000-0000-4000-8000-000000000007:w2:s2",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1772496000000,
+              "week": 2
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000007",
+              "goalReps": 12,
+              "goalWeight": 12.5,
+              "id": "00000000-0000-4000-8000-000000000007:w3:s1",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000000,
+              "week": 3
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000007",
+              "goalReps": 12,
+              "goalWeight": 12.5,
+              "id": "00000000-0000-4000-8000-000000000007:w3:s2",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1772496000000,
+              "week": 3
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000008",
+              "goalTime": 45,
+              "id": "00000000-0000-4000-8000-000000000008:w1:s1",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000000,
+              "week": 1
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000008",
+              "goalTime": 45,
+              "id": "00000000-0000-4000-8000-000000000008:w1:s2",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1772496000000,
+              "week": 1
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000008",
+              "goalTime": 45,
+              "id": "00000000-0000-4000-8000-000000000008:w2:s1",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000000,
+              "week": 2
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000008",
+              "goalTime": 45,
+              "id": "00000000-0000-4000-8000-000000000008:w2:s2",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1772496000000,
+              "week": 2
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000008",
+              "goalTime": 45,
+              "id": "00000000-0000-4000-8000-000000000008:w3:s1",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000000,
+              "week": 3
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000008",
+              "goalTime": 45,
+              "id": "00000000-0000-4000-8000-000000000008:w3:s2",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1772496000000,
+              "week": 3
+            }
+          ],
+          "workouts": []
+        }
+      }
+    },
+    {
+      "afterStep": 44,
+      "label": "after a goal set by hand came in",
+      "rows": {
+        "account": {
+          "accountSettings": [],
+          "bodyEntries": [
+            {
+              "createdAt": 1772499606000,
+              "date": "2026-03-01",
+              "id": "w-2026-03-01",
+              "unit": "kg",
+              "updatedAt": 1772499606000,
+              "weight": 90.4
+            },
+            {
+              "createdAt": 1772496004000,
+              "date": "2026-03-02",
+              "id": "w-2026-03-02",
+              "unit": "kg",
+              "updatedAt": 1772496004000,
+              "weight": 90.05
+            }
+          ],
+          "checkIns": [],
+          "timers": []
+        },
+        "local": {
+          "settings": [
+            {
+              "json": {
+                "at": 1772496000001,
+                "choice": [
+                  30,
+                  8,
+                  null,
+                  false
+                ],
+                "slot": [
+                  "00000000-0000-4000-8000-000000000001",
+                  "00000000-0000-4000-8000-000000000003",
+                  2,
+                  1,
+                  1772496000000
+                ]
+              },
+              "key": "restore.goal:00000000-0000-4000-8000-000000000003:w2:s1"
+            }
+          ],
+          "staged": []
+        },
+        "pending": [
+          "bodyEntries:w-2026-03-01",
+          "bodyEntries:w-2026-03-02",
+          "days:00000000-0000-4000-8000-000000000002",
+          "days:00000000-0000-4000-8000-000000000005",
+          "exercises:00000000-0000-4000-8000-000000000003",
+          "exercises:00000000-0000-4000-8000-000000000004",
+          "exercises:00000000-0000-4000-8000-000000000006",
+          "exercises:00000000-0000-4000-8000-000000000007",
+          "exercises:00000000-0000-4000-8000-000000000008",
+          "programStates:00000000-0000-4000-8000-000000000001",
+          "programs:00000000-0000-4000-8000-000000000001",
+          "programs:from-file",
+          "setLogs:00000000-0000-4000-8000-000000000009",
+          "setLogs:00000000-0000-4000-8000-000000000010",
+          "setPlans:00000000-0000-4000-8000-000000000003:w1:s1",
+          "setPlans:00000000-0000-4000-8000-000000000003:w1:s2",
+          "setPlans:00000000-0000-4000-8000-000000000003:w1:s3",
+          "setPlans:00000000-0000-4000-8000-000000000003:w2:s1",
+          "setPlans:00000000-0000-4000-8000-000000000003:w2:s2",
+          "setPlans:00000000-0000-4000-8000-000000000003:w2:s3",
+          "setPlans:00000000-0000-4000-8000-000000000003:w3:s1",
+          "setPlans:00000000-0000-4000-8000-000000000003:w3:s2",
+          "setPlans:00000000-0000-4000-8000-000000000003:w3:s3",
+          "setPlans:00000000-0000-4000-8000-000000000004:w1:s1",
+          "setPlans:00000000-0000-4000-8000-000000000004:w1:s2",
+          "setPlans:00000000-0000-4000-8000-000000000004:w1:s3",
+          "setPlans:00000000-0000-4000-8000-000000000004:w2:s1",
+          "setPlans:00000000-0000-4000-8000-000000000004:w2:s2",
+          "setPlans:00000000-0000-4000-8000-000000000004:w2:s3",
+          "setPlans:00000000-0000-4000-8000-000000000004:w3:s1",
+          "setPlans:00000000-0000-4000-8000-000000000004:w3:s2",
+          "setPlans:00000000-0000-4000-8000-000000000004:w3:s3",
+          "setPlans:00000000-0000-4000-8000-000000000006:w1:s1",
+          "setPlans:00000000-0000-4000-8000-000000000006:w1:s2",
+          "setPlans:00000000-0000-4000-8000-000000000006:w1:s3",
+          "setPlans:00000000-0000-4000-8000-000000000006:w2:s1",
+          "setPlans:00000000-0000-4000-8000-000000000006:w2:s2",
+          "setPlans:00000000-0000-4000-8000-000000000006:w2:s3",
+          "setPlans:00000000-0000-4000-8000-000000000006:w3:s1",
+          "setPlans:00000000-0000-4000-8000-000000000006:w3:s2",
+          "setPlans:00000000-0000-4000-8000-000000000006:w3:s3",
+          "setPlans:00000000-0000-4000-8000-000000000007:w1:s1",
+          "setPlans:00000000-0000-4000-8000-000000000007:w1:s2",
+          "setPlans:00000000-0000-4000-8000-000000000007:w2:s1",
+          "setPlans:00000000-0000-4000-8000-000000000007:w2:s2",
+          "setPlans:00000000-0000-4000-8000-000000000007:w3:s1",
+          "setPlans:00000000-0000-4000-8000-000000000007:w3:s2",
+          "setPlans:00000000-0000-4000-8000-000000000008:w1:s1",
+          "setPlans:00000000-0000-4000-8000-000000000008:w1:s2",
+          "setPlans:00000000-0000-4000-8000-000000000008:w2:s1",
+          "setPlans:00000000-0000-4000-8000-000000000008:w2:s2",
+          "setPlans:00000000-0000-4000-8000-000000000008:w3:s1",
+          "setPlans:00000000-0000-4000-8000-000000000008:w3:s2"
+        ],
+        "space": {
+          "days": [
+            {
+              "createdAt": 1772496000000,
+              "id": "00000000-0000-4000-8000-000000000002",
+              "name": "upper a",
+              "order": 0,
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "type": "strength",
+              "updatedAt": 1772496000000
+            },
+            {
+              "createdAt": 1772496000000,
+              "id": "00000000-0000-4000-8000-000000000005",
+              "name": "lower a",
+              "notes": "brace before each rep",
+              "order": 1,
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "type": "strength",
+              "updatedAt": 1772496000000
+            }
+          ],
+          "exerciseNotes": [],
+          "exercises": [
+            {
+              "activeFromWeek": 1,
+              "createdAt": 1772496000000,
+              "dayId": "00000000-0000-4000-8000-000000000002",
+              "defaultSets": 3,
+              "id": "00000000-0000-4000-8000-000000000003",
+              "metric": "weight_reps",
+              "name": "dumbbell bench press",
+              "order": 0,
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "progression": {
+                "increment": 2.5,
+                "type": "double_progression",
+                "unit": "kg"
+              },
+              "repRange": "8-12",
+              "restSeconds": 90,
+              "startWeight": 22.5,
+              "updatedAt": 1772496000000,
+              "weekSetCounts": {}
+            },
+            {
+              "activeFromWeek": 1,
+              "createdAt": 1772496000000,
+              "dayId": "00000000-0000-4000-8000-000000000002",
+              "defaultSets": 3,
+              "deletedAt": 1772499606000,
+              "id": "00000000-0000-4000-8000-000000000004",
+              "metric": "weight_reps",
+              "name": "cable row",
+              "order": 1,
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "progression": {
+                "increment": 1.25,
+                "type": "fixed_increment",
+                "unit": "kg"
+              },
+              "repRange": "10-15",
+              "restSeconds": 90,
+              "startWeight": 41.25,
+              "updatedAt": 1772499606000,
+              "weekSetCounts": {}
+            },
+            {
+              "activeFromWeek": 1,
+              "createdAt": 1772496000000,
+              "dayId": "00000000-0000-4000-8000-000000000005",
+              "defaultSets": 3,
+              "id": "00000000-0000-4000-8000-000000000006",
+              "lastSet": "amrap",
+              "metric": "weight_reps",
+              "name": "barbell back squat",
+              "order": 0,
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "progression": {
+                "increment": 2.5,
+                "type": "fixed_increment",
+                "unit": "kg"
+              },
+              "repRange": "5",
+              "restSeconds": 180,
+              "startWeight": 82.5,
+              "updatedAt": 1772496000000,
+              "weekSetCounts": {}
+            },
+            {
+              "activeFromWeek": 1,
+              "createdAt": 1772496000000,
+              "dayId": "00000000-0000-4000-8000-000000000005",
+              "defaultSets": 2,
+              "id": "00000000-0000-4000-8000-000000000007",
+              "metric": "weight_reps",
+              "name": "walking lunge",
+              "order": 1,
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "progression": {
+                "increment": 1.25,
+                "type": "double_progression",
+                "unit": "kg"
+              },
+              "repRange": "10-12",
+              "restSeconds": 60,
+              "startWeight": 12.5,
+              "updatedAt": 1772496000000,
+              "weekSetCounts": {}
+            },
+            {
+              "activeFromWeek": 1,
+              "createdAt": 1772496000000,
+              "dayId": "00000000-0000-4000-8000-000000000005",
+              "defaultSets": 2,
+              "id": "00000000-0000-4000-8000-000000000008",
+              "metric": "time",
+              "name": "plank",
+              "order": 2,
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "progression": {
+                "increment": 0,
+                "type": "none",
+                "unit": "kg"
+              },
+              "repRange": "30s-45s",
+              "restSeconds": 45,
+              "updatedAt": 1772496000000,
+              "weekSetCounts": {}
+            }
+          ],
+          "noteReplies": [],
+          "programStates": [
+            {
+              "createdAt": 1772496001000,
+              "id": "00000000-0000-4000-8000-000000000001",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "status": "active",
+              "updatedAt": 1772496001000
+            }
+          ],
+          "programs": [
+            {
+              "createdAt": 1772496000000,
+              "id": "00000000-0000-4000-8000-000000000001",
+              "isTemplate": false,
+              "name": "renamed after the backup",
+              "notes": "",
+              "updatedAt": 1772496006000,
+              "weeks": 3
+            },
+            {
+              "createdAt": 1772499606000,
+              "id": "from-file",
+              "isTemplate": false,
+              "name": "only in the file",
+              "notes": "",
+              "updatedAt": 1772499606000,
+              "weeks": 1
+            }
+          ],
+          "setLogs": [
+            {
+              "actualReps": 11,
+              "actualWeight": 22.5,
+              "createdAt": 1772496002000,
+              "date": 1772496002000,
+              "done": true,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "id": "00000000-0000-4000-8000-000000000009",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setPlanId": "00000000-0000-4000-8000-000000000003:w1:s1",
+              "updatedAt": 1772499606000,
+              "week": 1
+            },
+            {
+              "actualReps": 9,
+              "actualWeight": 22.5,
+              "createdAt": 1772496003000,
+              "date": 1772496003000,
+              "done": true,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "id": "00000000-0000-4000-8000-000000000010",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setPlanId": "00000000-0000-4000-8000-000000000003:w1:s2",
+              "updatedAt": 1772496003000,
+              "week": 1
+            }
+          ],
+          "setPlans": [
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "goalReps": 12,
+              "goalWeight": 22.5,
+              "id": "00000000-0000-4000-8000-000000000003:w1:s1",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000000,
+              "week": 1
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "goalReps": 12,
+              "goalWeight": 22.5,
+              "id": "00000000-0000-4000-8000-000000000003:w1:s2",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 2,
+              "updatedAt": 1772496000000,
+              "week": 1
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "goalReps": 12,
+              "goalWeight": 22.5,
+              "id": "00000000-0000-4000-8000-000000000003:w1:s3",
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 3,
+              "updatedAt": 1772496000000,
+              "week": 1
+            },
+            {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "goalReps": 12,
+              "goalWeight": 22.5,
+              "id": "00000000-0000-4000-8000-000000000003:w2:s1",
+              "override": {
+                "propagate": false,
+                "reps": 8,
+                "weight": 30
+              },
+              "overrideAt": 1772499699000,
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000001,
               "week": 2
             },
             {
@@ -4275,7 +5005,7 @@
             "reps": 8,
             "weight": 30
           },
-          "overrideAt": 1772499691000,
+          "overrideAt": 1772499699000,
           "programId": "00000000-0000-4000-8000-000000000001",
           "setNumber": 1,
           "updatedAt": 1772496000001,
@@ -5564,8 +6294,8 @@
     }
   ],
   "source": {
-    "commit": "5e0482776208219ed625779cb29a0ce1d4d9b8b9",
-    "tree": "663f94f76d65238eee1c12677fcf93a955add47b"
+    "commit": "adc13b921a618b2cc8d13b07f656b6f8208b76f0",
+    "tree": "7949b2531bfe185b66cb24582dffdb8b07a99891"
   },
   "title": "B1/B3: restoring a backup merges record by record: newer local wins, ties stay local, a newer incoming deletion applies, rows only in the file are added; a repeat restore adds nothing; restore targets and a client’s restore",
   "zone": "America/Toronto"

@@ -146,16 +146,16 @@ const server: CaseDef = {
       { note: 'an edit the server refused: kept here, no longer pending, listed as refused' },
     );
     await h.do('backup.overlay', { server: { days: [tie] }, phone: { days: [{ ...tie, name: 'upper (phone)' }] }, pending: [`days:${upper}`] }, { note: 'the tie: the phone row wins at the same updatedAt' });
+    const srv = { spaces: { [personal.id]: srvMine, [coach.id]: serverRows(coachRows, 1) }, account: serverRows(accountRows, 1) };
+    await h.do('backup.serverSnapshot', { spaces: [coach, personal], shown: personal, server: srv });
+    await h.do('backup.clientTraining', { rows: coachRows });
+    await h.do('backup.serverSnapshot', { spaces: [], shown: personal, server: { spaces: {}, account: srv.account } }, { note: 'not in a space the server listed: what is here still goes in' });
     // Two versions of one planned set: the newer row, with the goal someone set last (domain/goalMerge.ts).
     const worked = { ...mine.setPlans!.find((p) => p.id === planIdFor(bench, 1, 2))!, updatedAt: tieAt };
     const chosen = { ...worked, override: { weight: 30, reps: 8, propagate: false }, overrideAt: tieAt - 2000, updatedAt: tieAt - 2000 };
     const pending = [`setPlans:${worked.id}`];
     await h.do('backup.overlay', { server: { setPlans: [worked] }, phone: { setPlans: [chosen] }, pending }, { note: 'a goal set by hand here goes into the server’s newer row' });
     await h.do('backup.overlay', { server: { setPlans: [chosen] }, phone: { setPlans: [worked] }, pending }, { note: 'and a goal set elsewhere into our newer row' });
-    const srv = { spaces: { [personal.id]: srvMine, [coach.id]: serverRows(coachRows, 1) }, account: serverRows(accountRows, 1) };
-    await h.do('backup.serverSnapshot', { spaces: [coach, personal], shown: personal, server: srv });
-    await h.do('backup.clientTraining', { rows: coachRows });
-    await h.do('backup.serverSnapshot', { spaces: [], shown: personal, server: { spaces: {}, account: srv.account } }, { note: 'not in a space the server listed: what is here still goes in' });
   },
 };
 
@@ -219,15 +219,6 @@ const merge: CaseDef = {
     await h.checkpoint('after the first restore');
     await h.do('backup.planRestore', restore, { note: 'the same file again' });
     await h.do('backup.applyRestore', { plan: h.ref(h.step) });
-    // A goal set by hand in the file goes into our newer row, and ours into the file's.
-    const bench2 = planIdFor(await exerciseNamed(upper, 'dumbbell bench press'), 2, 1);
-    const withGoal = async (weight: number, chosenAgo: number, rowAgo: number) => {
-      const { dirty: _d, ...row } = (await db.recordTable('setPlans').get(bench2))!;
-      return { section: { records: { setPlans: [{ ...row, override: { weight, reps: 8, propagate: false }, overrideAt: h.clock - chosenAgo, updatedAt: row.updatedAt - rowAgo }] } }, account: {}, asClient: false };
-    };
-    await h.do('backup.planRestore', await withGoal(30, 1000, 1), { note: 'an older row with a goal set by hand' });
-    await h.do('backup.applyRestore', { plan: h.ref(h.step) });
-    await h.do('backup.planRestore', await withGoal(20, 60_000, -1), { note: 'a newer row with a goal set earlier than ours' });
     // A client's section restores only their training and one-off structure.
     const clientRows: KindRows<RecordKind> = {
       programs: [
@@ -242,6 +233,16 @@ const merge: CaseDef = {
     for (const k of Object.keys(clientRows) as RecordKind[]) for (const r of clientRows[k]!) await h.do('backup.clientMayPush', { kind: k, row: r });
     await h.do('backup.planRestore', { section: { records: clientRows }, account: {}, asClient: true });
     await h.do('repo.listPrograms');
+    // A goal set by hand in the file goes into our newer row, and ours into the file's.
+    const bench2 = planIdFor(await exerciseNamed(upper, 'dumbbell bench press'), 2, 1);
+    const withGoal = async (weight: number, chosenAgo: number, rowAgo: number) => {
+      const { dirty: _d, ...row } = (await db.recordTable('setPlans').get(bench2))!;
+      return { section: { records: { setPlans: [{ ...row, override: { weight, reps: 8, propagate: false }, overrideAt: h.clock - chosenAgo, updatedAt: row.updatedAt - rowAgo }] } }, account: {}, asClient: false };
+    };
+    await h.do('backup.planRestore', await withGoal(30, 1000, 1), { note: 'an older row with a goal set by hand' });
+    await h.do('backup.applyRestore', { plan: h.ref(h.step) });
+    await h.checkpoint('after a goal set by hand came in');
+    await h.do('backup.planRestore', await withGoal(20, 60_000, -1), { note: 'a newer row with a goal set earlier than ours' });
   },
 };
 
