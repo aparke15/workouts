@@ -1,6 +1,6 @@
 # S4 desktop web evidence for #120
 
-At 02ad5a9, all five isolation checks fail in Chromium. Keep the affected cross-tab flows blocked pending a fix and verification. See [#104](https://github.com/aparke15/workouts/issues/104), [#107](https://github.com/aparke15/workouts/issues/107) and the [transfer contract](iphone-transfer-sync.md).
+At 02ad5a9, all five isolation checks fail in Chromium. They pass since the fix, described first. See [#104](https://github.com/aparke15/workouts/issues/104), [#107](https://github.com/aparke15/workouts/issues/107) and the [transfer contract](iphone-transfer-sync.md).
 
 ## Verification after the fix
 
@@ -14,7 +14,11 @@ At 30acd7a, switching from B to C at the runner's final online check redirected 
 
 The web runner serializes sync and space transitions with interactive restore through Web Locks where available. The engine independently checks persisted space identity and generation before dispatch and within writes. The UI binds restore to the preview destination and checks it again inside the restore transaction. The harness catches only the explicit space-change rejection. The runner unit test verifies that sync waits for lock acquisition.
 
-Browsers without Web Locks retain the in-tab queue and IndexedDB destination checks. The tests do not establish account isolation across authentication changes or cover older tabs still running the previous build. Keep #104 and #107 open for remaining lifecycle and UI coverage.
+Browsers without Web Locks retain the in-tab queue and IndexedDB destination checks. Every browser the app is built for has Web Locks over HTTPS, so in production only a tab left open since before 17 December 2026 syncs without the lock.
+
+[two-tabs.test.ts](../../src/sync/two-tabs.test.ts) covers every write without the lock. A second tab switches, leaves and re-enters, signs out or signs in as someone else right before each write of a sync, first load, restore, undo, switch, deletion and leave, and of sending what was set aside for an account. The database must end up exactly as that tab left it, with nothing sent. The runner tests cover what the runner asks the server for: sharing, exercise suggestions, backups, adding a client, joining a trainer and deleting the account. `e2e/switch.spec.ts` and `e2e/clients.spec.ts` repeat a deletion and a change of account through the screens and the real schema, with and without the lock.
+
+The two-tab browser tests also passed with one tab on the build at 09bd19d and the other on this change, in both arrangements. That run was made by hand and isn't in CI.
 
 ## Reproduce
 
@@ -38,4 +42,4 @@ The [browser harness](../../e2e/s4/harness.ts) bundles production lifecycle, syn
 
 ## Limits
 
-These checks force interleavings at the engine and lifecycle boundaries. They bypass runner scheduling, UI navigation, auth and SQL. Forget exercises the local clear used by sign-out and simulates the next personal membership. Actual account changes and rendered visibility remain unverified. Restore calls the target, plan and apply functions with tab-local status, without rendering the dialog. A transport attempt establishes exposure to the adapter, not server acceptance. The fake does not persist accepted pushes or replay them. Runner-level serialization fixes will need corresponding tests through the runner. Other suspension points including account sync, #109/#111 winner behavior, real service convergence and iPhone coverage remain separate work.
+These checks force interleavings at the engine and lifecycle boundaries. They bypass runner scheduling, UI navigation, auth and SQL. Forget exercises the local clear used by sign-out and simulates the next personal membership. They change no accounts and don't check what the screens show. Restore calls the target, plan and apply functions with tab-local status, without rendering the dialog. A transport attempt establishes exposure to the adapter, not server acceptance. The fake does not persist accepted pushes or replay them. The tests above cover the runner, account changes and the screens. #109/#111 winner behavior, real service convergence and iPhone coverage remain separate work.
