@@ -216,14 +216,14 @@ final class WorkoutStoreTests: XCTestCase {
         do {
             let db = try Database(url: url)
             try db.execute("CREATE TABLE migrations (version INTEGER PRIMARY KEY)")
-            try db.execute("INSERT INTO migrations VALUES (13)")
+            try db.execute("INSERT INTO migrations VALUES (14)")
         }
         XCTAssertThrowsError(try WorkoutStore(url: url)) { error in
-            XCTAssertEqual(error as? StoreError, .unsupportedVersion(13))
+            XCTAssertEqual(error as? StoreError, .unsupportedVersion(14))
         }
         let db = try Database(url: url)
         XCTAssertEqual(try db.integer("SELECT COUNT(*) FROM migrations"), 1)
-        XCTAssertEqual(try db.integer("SELECT MAX(version) FROM migrations"), 13)
+        XCTAssertEqual(try db.integer("SELECT MAX(version) FROM migrations"), 14)
     }
 
     func testRejectsIncompleteLedger() throws {
