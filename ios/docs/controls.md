@@ -44,6 +44,8 @@ and interval sets. The rule:
 - Other sizes compare the bottom of the row with the bottom of the screen
   while the list is at the top. If it doesn't fit, **Log set** is pinned
   until the workout closes, so it doesn't move between sets.
+- From iOS 26 on, every size pins it while a number is being edited. The
+  keyboard and its **Done** button cover the row then.
 - With the keyboard open in landscape there's no room for both the bar and
   the field, so the bar hides until **Done**.
 
@@ -63,6 +65,10 @@ On iOS 18 it is the system's bar. From iOS 26 on, that bar is clear: the page
 shows through, the edited field can end up under **Done**, and the bar takes
 the taps around it. There, the modifier adds a bar of its own to the page, so
 the page ends above it. The pinned **Log set** button sits on top of that bar.
+
+iOS scrolls only the text of an edited field into view. The bar keeps 24
+points clear above it for the field's box and its − and + buttons. If the page
+has another bar in between, that bar has to do it: pass `room: 0`.
 
 ## Verification on Gaius
 

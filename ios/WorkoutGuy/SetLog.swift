@@ -155,12 +155,16 @@ struct LogIntervalButton: View {
 /// Accessibility text sizes always pin it. Other sizes pin it once its row,
 /// with the list at the top, ends below the screen: a small phone, landscape
 /// or a day with much to say. It then stays pinned for the rest of the
-/// workout, so it doesn't move from one set to the next.
+/// workout, so it doesn't move from one set to the next. From iOS 26 on, any
+/// size also pins it while a number is being edited, as the keyboard and its
+/// Done button cover the row.
 struct PinnedLog<Bar: View>: ViewModifier {
     /// The bottom of the Log set row on screen. Nil when there is nothing to log.
     let rowBottom: CGFloat?
     @Binding var overflows: Bool
     let pinned: Bool
+    /// Done shows above the keyboard.
+    let editing: Bool
     @ViewBuilder let bar: () -> Bar
     @Environment(\.workoutTheme) private var theme
     @State private var atTop = true
@@ -170,7 +174,7 @@ struct PinnedLog<Bar: View>: ViewModifier {
 
     private struct Fit: Equatable {
         let row, screen: CGFloat?
-        let atTop: Bool
+        let atTop, editing: Bool
     }
 
     /// Landscape with the keyboard open leaves too little for the bar and the
@@ -182,14 +186,17 @@ struct PinnedLog<Bar: View>: ViewModifier {
             .onScrollGeometryChange(for: Bool.self) { abs($0.contentOffset.y + $0.contentInsets.top) <= 1 }
                 action: { atTop = $1 }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if pinned, hasRoom {
-                    bar()
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .frame(maxWidth: .infinity)
-                        .background(theme.base)
-                        .overlay(alignment: .top) { theme.line.frame(height: 1) }
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
+                BottomBarSlot {
+                    if pinned, hasRoom {
+                        bar()
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity)
+                            .background(theme.base)
+                            .overlay(alignment: .top) { theme.line.frame(height: 1) }
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
+                            .padding(.top, editing ? KeyboardDone.room : 0)
+                    }
                 }
             }
             .preference(key: BottomBarHeight.self, value: pinned && hasRoom ? barHeight : 0)
@@ -199,10 +206,10 @@ struct PinnedLog<Bar: View>: ViewModifier {
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { screenBottom = $0 }
                     .ignoresSafeArea(.keyboard)
             }
-            .task(id: Fit(row: rowBottom, screen: screenBottom, atTop: atTop)) {
+            .task(id: Fit(row: rowBottom, screen: screenBottom, atTop: atTop, editing: editing)) {
                 // Let the row, the screen and the scroll position settle together.
                 await Task.yield()
-                guard !Task.isCancelled, atTop, let rowBottom, let screenBottom else { return }
+                guard !Task.isCancelled, atTop, !editing, let rowBottom, let screenBottom else { return }
                 if rowBottom > screenBottom + 0.5 { overflows = true }
             }
     }

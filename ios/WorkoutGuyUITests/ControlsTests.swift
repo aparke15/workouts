@@ -170,6 +170,8 @@ extension ControlsTests {
     /// The system's bar above the keyboard is clear from iOS 26 on. It covered the reps while they
     /// were being edited, took the taps on the buttons beside them and lay on Log set.
     func testDoneLeavesTheEditedNumberAndLogSetAlone() {
+        // On iOS 18 the bar is solid and has a place of its own.
+        guard #available(iOS 26, *) else { return }
         continueAfterFailure = false
         for size in ["default", "large"] {
             let fixture = ControlsFixture(), app = fixture.app
@@ -185,20 +187,27 @@ extension ControlsTests {
                     XCTAssertTrue(done.waitForExistence(timeout: 5), step)
                     // The page may still be moving up.
                     XCTAssertTrue(more.wait(for: \.isHittable, toEqual: true, timeout: 4), step)
-                    let bar = done.frame.minY
-                    for control in [field, app.buttons["\(id).decrease"], more] {
-                        XCTAssertTrue(control.isHittable, step)
-                        XCTAssertLessThanOrEqual(control.frame.maxY, bar, step)
-                    }
-                    if log.exists {
-                        let inView = log.isHittable && log.frame.maxY <= bar
-                        XCTAssertTrue(inView || log.frame.minY >= bar, "\(step): Log set \(log.frame), Done from \(bar)")
+                    // From the bottom up: Done, Log set, the number with its buttons.
+                    var bottom = done.frame.minY
+                    for control in [log, field, app.buttons["\(id).decrease"], more] {
+                        XCTAssertTrue(control.isHittable, "\(control) \(step)")
+                        XCTAssertLessThanOrEqual(control.frame.maxY, bottom, "\(control) \(step)")
+                        if control === log { bottom = log.frame.minY }
                     }
                 }
                 more.tap()
                 field.expectText(sum)
-                done.tap()
+                if id == "actual.weight" {
+                    done.tap()
+                } else {
+                    let label = app.staticTexts["Reps"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                    label.press(forDuration: 0, thenDragTo: label.withOffset(CGVector(dx: 0, dy: 80)))
+                }
                 XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+                XCTAssertFalse(done.exists)
+            }
+            if size == "default", app.frame.height > 800 {
+                XCTAssertEqual(log.frame.midY, app.buttons["workout.skip"].frame.midY, accuracy: 1, "Back in its row")
             }
             app.terminate()
         }

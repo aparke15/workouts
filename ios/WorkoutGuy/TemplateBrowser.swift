@@ -110,7 +110,7 @@ private struct TemplateBrowser: View {
                         Button("Cancel") { dismiss() }.accessibilityIdentifier("templates.cancel")
                     }
                 }
-                .keyboardDone()
+                .keyboardDone(room: 0) // The Next button is in between.
                 .navigationDestination(item: $inspecting) { item in
                     TemplateInspection(template: item, unit: unit) {
                         if oneOff {
