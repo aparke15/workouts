@@ -19,6 +19,7 @@ final class ExerciseProgressUITests: XCTestCase {
 
     func testExerciseProgressSearchRecordsAndFilters() {
         continueAfterFailure = false
+        // "squat" adds rows under the name. The starting weight has to stay clear of the keyboard's bar.
         fixture.open(.empty, exercise: "squat")
         complete()
         history()

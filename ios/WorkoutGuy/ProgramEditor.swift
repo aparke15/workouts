@@ -146,6 +146,10 @@ struct ProgramEditor: View {
                     }
                     ToolbarItem(placement: .keyboard) { DismissKeyboard() }
                 }
+        } else if editing {
+            // The other forms have no title. Even an empty one moves them down on iOS 26,
+            // and the starting weight ends up behind the keyboard's bar.
+            form.navigationTitle("Edit exercise").navigationBarTitleDisplayMode(.inline)
         } else {
             form
         }
@@ -437,8 +441,6 @@ struct ProgramEditor: View {
                 EditorHistoryButton(exercise: exercise)
             }
         }
-        .navigationTitle(editing ? "Edit exercise" : "")
-        .navigationBarTitleDisplayMode(editing ? .inline : .automatic)
         .navigationBarBackButtonHidden(stage != nil)
         .interactiveDismissDisabled(stage != nil)
         .environment(\.editMode, .constant(metric == .interval ? .active : .inactive))
