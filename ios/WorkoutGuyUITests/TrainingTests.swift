@@ -158,7 +158,7 @@ extension TrainingCase {
             field.tap()
             field.typeText(text)
         } else {
-            field.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+            field.focus(atEnd: true)
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + text)
         }
         field.expectText(text)
@@ -1617,7 +1617,7 @@ extension TimerTrainingTests {
         timerRepeats(true)
         let rest = app.textFields["Rest between"]
         XCTAssertEqual(rest.value as? String, "45")
-        rest.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+        rest.focus(atEnd: true)
         rest.typeText("oops")
         rest.expectText("45oops")
         tap("Done")
@@ -1652,6 +1652,47 @@ extension TimerTrainingTests {
         tap("Save timer")
         see("Timer saved")
         XCTAssertEqual(app.textFields["Timer name"].value as? String, "Bike")
+    }
+
+    /// On iOS 18, a timer opened right after another one could keep the other's name and times.
+    /// Saving it would have overwritten the timer that was tapped.
+    func testStandaloneTimerOpensWithItsOwnValues() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        launch(minutes: 0)
+        tap("workout.timers")
+        let name = app.textFields["Timer name"], rounds = app.textFields["Block 1 rounds"]
+        func save(_ text: String) {
+            enter("Timer name", text)
+            tap("Done")
+            tap("Save timer")
+            see("Timer saved")
+        }
+        func open(_ button: String, _ title: String, _ block: String, _ count: String) {
+            tap("Back to timers")
+            tap(button)
+            XCTAssertTrue(rounds.waitForExistence(timeout: 5), button)
+            XCTAssertEqual(name.value as? String, title, button)
+            XCTAssertEqual(rounds.value as? String, count, button)
+            see("Block 1 · \(block)")
+        }
+        tap("timers.Tabata")
+        replace("Block 1 rounds", from: "8", with: "4")
+        tap("Done")
+        save("Trial")
+        // The form of a new timer stays open once it's saved.
+        XCTAssertTrue(app.buttons["Save changes"].exists)
+        XCTAssertEqual(name.value as? String, "Trial")
+        XCTAssertEqual(rounds.value as? String, "4")
+        // An empty name reads as its placeholder.
+        open("timers.EMOM", "Timer name", "EMOM", "10")
+        save("Other")
+        open("Edit Trial", "Trial", "Tabata", "4")
+        open("Edit Other", "Other", "EMOM", "10")
+        open("timers.Tabata", "Timer name", "Tabata", "8")
+        enter("Timer name", "Never saved")
+        tap("Done")
+        open("timers.EMOM", "Timer name", "EMOM", "10")
     }
 
     func testStandaloneTimerStaleSaveAndStart() {

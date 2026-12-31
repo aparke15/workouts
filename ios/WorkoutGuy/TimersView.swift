@@ -23,6 +23,8 @@ struct TimersView: View {
     private func edit(_ draft: TimerDraft) {
         model.timerNotice = nil
         model.timerEditor = draft
+        // Without a new ID, iOS 18 can open the form with the name and times of the timer just closed.
+        model.timerScreenID = UUID()
     }
 
     private var list: some View {
