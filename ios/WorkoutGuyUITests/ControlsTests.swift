@@ -197,17 +197,29 @@ extension ControlsTests {
                 }
                 more.tap()
                 field.expectText(sum)
-                if id == "actual.weight" {
+                switch (size, id) {
+                case ("default", "actual.weight"):
+                    // From the weight straight to the reps, without Done.
+                    let reps = app.textFields["actual.reps"]
+                    XCTAssertTrue(reps.isHittable)
+                    XCTAssertLessThanOrEqual(reps.frame.maxY, log.frame.minY)
+                    continue
+                case ("default", _):
+                    log.tap()
+                case (_, "actual.weight"):
                     done.tap()
-                } else {
+                default:
                     let label = app.staticTexts["Reps"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
                     label.press(forDuration: 0, thenDragTo: label.withOffset(CGVector(dx: 0, dy: 80)))
                 }
                 XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
                 XCTAssertFalse(done.exists)
             }
-            if size == "default", app.frame.height > 800 {
-                XCTAssertEqual(log.frame.midY, app.buttons["workout.skip"].frame.midY, accuracy: 1, "Back in its row")
+            if size == "default" {
+                XCTAssertTrue(app.staticTexts["1 of 3 sets logged"].waitForExistence(timeout: 5))
+                if app.frame.height > 800 {
+                    XCTAssertEqual(log.frame.midY, app.buttons["workout.skip"].frame.midY, accuracy: 1, "Back in its row")
+                }
             }
             app.terminate()
         }

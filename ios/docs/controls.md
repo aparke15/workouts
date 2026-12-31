@@ -45,7 +45,9 @@ and interval sets. The rule:
   while the list is at the top. If it doesn't fit, **Log set** is pinned
   until the workout closes, so it doesn't move between sets.
 - From iOS 26 on, every size pins it while a number is being edited. The
-  keyboard and its **Done** button cover the row then.
+  keyboard and its **Done** button cover the row then. The page scrolls until
+  the pinned button covers its own row, so the numbers in between stay in
+  reach: weight, reps, **Log set**. If they don't fit, only the edited one does.
 - With the keyboard open in landscape there's no room for both the bar and
   the field, so the bar hides until **Done**.
 

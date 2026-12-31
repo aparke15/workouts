@@ -24,10 +24,13 @@ extension RecordValue {
 
 extension View {
     /// Shows Done above the on-screen keyboard while a field in this list or form is being edited.
-    /// Goes outside its other bottom bars. From iOS 26 on, `editing` is true while it shows.
+    /// Goes outside its other bottom bars.
+    ///
+    /// A page that pins a button above Done passes where the button's row starts on screen. While Done
+    /// shows, `editing` is the height from the edited field down to that row. On iOS 18 it stays nil.
     func keyboardDone(_ identifier: String = "keyboard.done", room: CGFloat = KeyboardDone.room,
-                      editing: Binding<Bool> = .constant(false)) -> some View {
-        modifier(KeyboardDone(identifier: identifier, room: room, editing: editing))
+                      above row: CGFloat? = nil, editing: Binding<CGFloat?> = .constant(nil)) -> some View {
+        modifier(KeyboardDone(identifier: identifier, room: room, row: row, editing: editing))
     }
 }
 
@@ -42,10 +45,12 @@ struct KeyboardDone: ViewModifier {
     let identifier: String
     /// 0 if the page has another bar in between.
     let room: CGFloat
-    @Binding var editing: Bool
+    let row: CGFloat?
+    @Binding var editing: CGFloat?
     @State private var open = false
-    /// The keyboard is for a field on this page, not for one in a sheet above it.
-    @State private var here = false
+    /// The height from the edited field down to `row`. Nil if the field isn't on this page, but in a
+    /// sheet above it.
+    @State private var below: CGFloat?
     @State private var marker = PageMarker()
     @State private var height: CGFloat = 0
     /// The pinned Log set button is in between. It leaves room for the field itself.
@@ -54,11 +59,11 @@ struct KeyboardDone: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
-            let shown = open && here, added = shown ? height : 0
+            let shown = open && below != nil, added = shown ? height : 0
             content
                 .background { marker }
-                .onReceive(posts(UITextField.textDidBeginEditingNotification)) { here = marker.page(has: $0.object) }
-                .onReceive(posts(UITextView.textDidBeginEditingNotification)) { here = marker.page(has: $0.object) }
+                .onReceive(posts(UITextField.textDidBeginEditingNotification)) { begin($0.object) }
+                .onReceive(posts(UITextView.textDidBeginEditingNotification)) { begin($0.object) }
                 .onReceive(posts(UIResponder.keyboardWillChangeFrameNotification)) { post in
                     let keyboard = post.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
                     open = marker.window.map { $0.bounds.maxY - (keyboard?.minY ?? .infinity) > 100 } ?? false
@@ -83,7 +88,7 @@ struct KeyboardDone: ViewModifier {
                 }
                 // The Undo notice stays above it.
                 .transformPreference(BottomBarHeight.self) { $0 += added }
-                .onChange(of: shown) { editing = shown }
+                .onChange(of: shown ? below : nil) { editing = shown ? below : nil }
         } else {
             // The keyboard's bar is the system's grey, not the theme's page.
             content.toolbar { ToolbarItem(placement: .keyboard) { button.workoutSystemSurface() } }
@@ -95,6 +100,10 @@ struct KeyboardDone: ViewModifier {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         }
         .accessibilityIdentifier(identifier)
+    }
+
+    private func begin(_ field: Any?) {
+        below = marker.bottom(of: field).map { bottom in max(Self.room, (row ?? 0) - bottom) }
     }
 
     private func posts(_ name: Notification.Name) -> NotificationCenter.Publisher {
@@ -119,11 +128,13 @@ private struct PageMarker: UIViewRepresentable {
 
     var window: UIWindow? { place.view?.window }
 
-    func page(has field: Any?) -> Bool {
+    /// Where a field ends on screen. Nil if it is on another page.
+    func bottom(of field: Any?) -> CGFloat? {
         var above: UIResponder? = place.view
         while let next = above, !(next is UIViewController) { above = next.next }
-        guard let page = (above as? UIViewController)?.view, let field = field as? UIView else { return false }
-        return field.isDescendant(of: page)
+        guard let page = (above as? UIViewController)?.view, let field = field as? UIView,
+              field.isDescendant(of: page) else { return nil }
+        return field.convert(field.bounds, to: nil).maxY
     }
 
     func makeUIView(context: Context) -> UIView {

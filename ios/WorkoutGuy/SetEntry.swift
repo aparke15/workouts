@@ -25,8 +25,8 @@ struct SetEntry<Details: View>: View {
     let log: SetLog
     let open: Int
     let logPinned: Bool
-    /// The bottom of the Log set row on screen, pinned or not.
-    let logBottom: (CGFloat) -> Void
+    /// The Log set row on screen, pinned or not.
+    let logRow: (CGRect) -> Void
     @ViewBuilder let details: () -> Details
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.workoutTheme) private var theme
@@ -139,7 +139,7 @@ struct SetEntry<Details: View>: View {
                         .accessibilityIdentifier("workout.skip")
                     }
                     .disabled(paused || model.blockingRepeatTap)
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { logBottom($0) }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { logRow($0) }
                 }
             }
             // Keep the active stroke inside the grouped list’s rounded mask.

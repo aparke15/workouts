@@ -65,7 +65,7 @@ def prepare(ref):
                             }""")
     replace(workout, "        List {", "        ScrollViewReader { scroll in\n        List {")
     # The keyboard's Done button. Older baselines used the system's bar for it.
-    toolbar = ".keyboardDone(editing: $editing)"
+    toolbar = ".keyboardDone(above: logRow?.minY, editing: $editing)"
     if toolbar not in workout.read_text(encoding="utf-8"):
         toolbar = ".toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }"
     # The transient scroll indicator fades independently of UIKit animations.

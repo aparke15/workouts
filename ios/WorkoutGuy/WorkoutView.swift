@@ -21,8 +21,8 @@ struct WorkoutView: View {
     @State private var setDrafts = DraftKeeper<SetDraft>()
     @State private var intervalDrafts = DraftKeeper<IntervalResultDraft>()
     @State private var logOverflows = false
-    @State private var logBottom: CGFloat?
-    @State private var editing = false
+    @State private var logRow: CGRect?
+    @State private var editing: CGFloat?
     @State private var pendingDrop: (target: WorkoutTarget, exercise: RecordValue)?
     @State private var departure: (review: IntervalDeparture, title: String)?
 
@@ -38,7 +38,7 @@ struct WorkoutView: View {
         let adjacent = day.supportsPhoneLogging && nextExercise?.phoneMetric != .interval
             && nextExercise?.has("swapOf") == false && session.rest == nil && !oneOffLinks && dropOptions.isEmpty
         let entry = nextEntry(nextPlan, nextExercise)
-        let logPinned = entry != nil && (size.isAccessibilitySize || logOverflows || editing)
+        let logPinned = entry != nil && (size.isAccessibilitySize || logOverflows || editing != nil)
         List {
             Group {
             sessionHeader
@@ -74,12 +74,12 @@ struct WorkoutView: View {
                 switch entry {
                 case .interval(let log, let key):
                     IntervalEntry(title: day.title(exercise), log: log, countdown: model.snapshot?.countdown ?? 0,
-                                  logPinned: logPinned) { logBottom = $0 }
+                                  logPinned: logPinned) { logRow = $0 }
                         .id(key)
                         .disabled(session.pausedAt != nil)
                 case .set(let log, let key):
                     SetEntry(title: day.title(exercise), log: log, open: open, logPinned: logPinned) {
-                        logBottom = $0
+                        logRow = $0
                     } details: {
                         if adjacent { detailActions }
                     }
@@ -146,7 +146,7 @@ struct WorkoutView: View {
         .background(theme.base)
         .overlay(alignment: .bottom) { WorkoutRecordNotice() }
         .modifier(PinnedRest(session: session, headerHeight: timingHeight))
-        .modifier(PinnedLog(rowBottom: entry == nil ? nil : logBottom, overflows: $logOverflows,
+        .modifier(PinnedLog(rowBottom: entry == nil ? nil : logRow?.maxY, overflows: $logOverflows,
                             pinned: logPinned, editing: editing) {
             Group {
                 switch entry {
@@ -213,7 +213,7 @@ struct WorkoutView: View {
                 .interactiveDismissDisabled(model.saving)
         }
         .scrollDismissesKeyboard(.immediately)
-        .keyboardDone(editing: $editing)
+        .keyboardDone(above: logRow?.minY, editing: $editing)
     }
 
     private enum Entry {

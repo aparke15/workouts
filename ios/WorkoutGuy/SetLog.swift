@@ -163,14 +163,16 @@ struct PinnedLog<Bar: View>: ViewModifier {
     let rowBottom: CGFloat?
     @Binding var overflows: Bool
     let pinned: Bool
-    /// Done shows above the keyboard.
-    let editing: Bool
+    /// The height from the edited number down to the Log set row. Nil while Done isn't showing.
+    let editing: CGFloat?
     @ViewBuilder let bar: () -> Bar
     @Environment(\.workoutTheme) private var theme
     @State private var atTop = true
     @State private var screenBottom: CGFloat?
     @State private var room: CGFloat = .infinity
     @State private var barHeight: CGFloat = 0
+    /// A number with its title.
+    @ScaledMetric private var number: CGFloat = 110
 
     private struct Fit: Equatable {
         let row, screen: CGFloat?
@@ -180,6 +182,14 @@ struct PinnedLog<Bar: View>: ViewModifier {
     /// Landscape with the keyboard open leaves too little for the bar and the
     /// field being typed in. Done brings the bar back.
     private var hasRoom: Bool { room >= 220 }
+
+    /// While a number is edited, the page ends this far above the bar. The bar then covers its own row,
+    /// and the numbers in between stay in reach: after the weight come the reps. If they don't fit,
+    /// only the edited number does.
+    private var gap: CGFloat {
+        guard let editing else { return 0 }
+        return room - barHeight - editing < number ? KeyboardDone.room : editing
+    }
 
     func body(content: Content) -> some View {
         content
@@ -195,7 +205,7 @@ struct PinnedLog<Bar: View>: ViewModifier {
                             .background(theme.base)
                             .overlay(alignment: .top) { theme.line.frame(height: 1) }
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
-                            .padding(.top, editing ? KeyboardDone.room : 0)
+                            .padding(.top, gap)
                     }
                 }
             }
@@ -206,10 +216,10 @@ struct PinnedLog<Bar: View>: ViewModifier {
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { screenBottom = $0 }
                     .ignoresSafeArea(.keyboard)
             }
-            .task(id: Fit(row: rowBottom, screen: screenBottom, atTop: atTop, editing: editing)) {
+            .task(id: Fit(row: rowBottom, screen: screenBottom, atTop: atTop, editing: editing != nil)) {
                 // Let the row, the screen and the scroll position settle together.
                 await Task.yield()
-                guard !Task.isCancelled, atTop, !editing, let rowBottom, let screenBottom else { return }
+                guard !Task.isCancelled, atTop, editing == nil, let rowBottom, let screenBottom else { return }
                 if rowBottom > screenBottom + 0.5 { overflows = true }
             }
     }
