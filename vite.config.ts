@@ -117,36 +117,25 @@ function securityHeaders(supabaseUrl: string | undefined, googleButton: boolean)
 }
 
 /*
- * The privacy policy: plain HTML at /privacy.html (works signed out, and for Google's brand
- * review). The contact address comes from VITE_CONTACT_EMAIL at build time, so it isn't committed.
+ * The privacy policy and support page: plain HTML at /privacy.html and /support.html. They work
+ * signed out and without JavaScript. Google's brand review, the App Store listing and the iPhone
+ * app link to them, so keep the addresses.
  */
-const PRIVACY_UPDATED = '26 December 2026';
+const LEGAL_PAGES = ['privacy.html', 'support.html', 'privacy.css'];
 
-function privacyPage(contact: string | undefined): Plugin {
-  const escape = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  const render = () => {
-    const html = readFileSync(resolve(import.meta.dirname, 'src/legal/privacy.html'), 'utf8').replaceAll('%UPDATED%', PRIVACY_UPDATED);
-    const email = contact?.trim();
-    return email
-      ? html.replaceAll('%CONTACT_EMAIL%', escape(email))
-      : html.replace(/<a href="mailto:%CONTACT_EMAIL%">%CONTACT_EMAIL%<\/a>/, 'the developer (no contact address was set for this build)');
-  };
-  const css = () => readFileSync(resolve(import.meta.dirname, 'src/legal/privacy.css'), 'utf8');
+function legalPages(): Plugin {
+  const read = (name: string) => readFileSync(resolve(import.meta.dirname, 'src/legal', name), 'utf8');
   return {
-    name: 'privacy-page',
-    buildStart() {
-      if (!contact?.trim()) this.warn('VITE_CONTACT_EMAIL is not set: the privacy policy will have no contact address.');
-    },
+    name: 'legal-pages',
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: 'privacy.html', source: render() });
-      this.emitFile({ type: 'asset', fileName: 'privacy.css', source: css() });
+      for (const name of LEGAL_PAGES) this.emitFile({ type: 'asset', fileName: name, source: read(name) });
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const path = (req.url ?? '').split('?')[0];
-        if (path !== '/privacy.html' && path !== '/privacy.css') return next();
-        res.setHeader('content-type', path.endsWith('.css') ? 'text/css' : 'text/html');
-        res.end(path.endsWith('.css') ? css() : render());
+        const name = (req.url ?? '').split('?')[0]!.slice(1);
+        if (!LEGAL_PAGES.includes(name)) return next();
+        res.setHeader('content-type', name.endsWith('.css') ? 'text/css' : 'text/html');
+        res.end(read(name));
       });
     },
   };
@@ -171,7 +160,7 @@ const env = (mode: string) => loadEnv(mode, process.cwd(), 'VITE_');
 export default defineConfig(({ mode }) => ({
   plugins: [
     securityHeaders(env(mode).VITE_SUPABASE_URL, Boolean(env(mode).VITE_GOOGLE_CLIENT_ID?.trim())),
-    privacyPage(env(mode).VITE_CONTACT_EMAIL),
+    legalPages(),
     react(),
     tailwindcss(),
     exerciseCacheCleanup(),

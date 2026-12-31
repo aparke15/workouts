@@ -39,6 +39,7 @@ struct AccountSignInView: View {
                         if account.snapshot.googleAvailable && !sent { google }
                         emailSteps
                     }
+                    SupportLinks()
                 }
                 .padding()
             }

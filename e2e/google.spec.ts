@@ -47,11 +47,32 @@ test('the privacy policy is reachable signed out, under the same security header
   await page.goto('/');
   await page.getByRole('link', { name: 'privacy policy' }).click();
   await expect(page.getByRole('heading', { name: 'Privacy policy' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'privacy@example.test' })).toHaveAttribute('href', 'mailto:privacy@example.test');
+  await expect(page.getByRole('link', { name: 'support@integratedsoftware.dev' })).toHaveAttribute('href', 'mailto:support@integratedsoftware.dev');
   const res = await page.request.get('/privacy.html');
   expect(res.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
   expect(res.headers()['cross-origin-opener-policy']).toBe('same-origin-allow-popups');
   // Google's button styles itself inline; scripts stay strict.
   expect(res.headers()['content-security-policy']).toMatch(/style-src [^;]*'unsafe-inline'/);
   expect(res.headers()['content-security-policy']).not.toMatch(/script-src [^;]*'unsafe-inline'/);
+});
+
+test('support is reachable signed out and signed in, and the two pages link to each other', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'support', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Support', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'support@integratedsoftware.dev' })).toHaveAttribute('href', 'mailto:support@integratedsoftware.dev');
+  await expect(page.getByRole('heading', { name: 'Delete your account' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Export your data' })).toBeVisible();
+  await page.getByRole('link', { name: 'privacy policy' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Privacy policy' })).toBeVisible();
+  await page.getByRole('link', { name: 'support page' }).click();
+  await expect(page.getByRole('heading', { name: 'Support', exact: true })).toBeVisible();
+
+  await page.getByRole('link', { name: '← workout guy' }).click();
+  await page.getByRole('button', { name: 'Sign in with Google (stand-in)' }).click();
+  await page.getByRole('button', { name: /for myself/ }).click();
+  await page.getByRole('button', { name: 'account', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'privacy policy' })).toHaveAttribute('href', '/privacy.html');
+  await page.getByRole('link', { name: 'support', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Support', exact: true })).toBeVisible();
 });

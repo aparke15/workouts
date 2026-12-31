@@ -23,6 +23,7 @@
 		A10000000000000000000015 /* WorkoutKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = WorkoutKit; sourceTree = "<group>"; };
 		A10000000000000000000006 /* WorkoutGuy.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = WorkoutGuy.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000007 /* WorkoutGuyUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = WorkoutGuyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000017 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -45,6 +46,7 @@
 		A10000000000000000000004 = {
 			isa = PBXGroup;
 			children = (
+				A10000000000000000000017 /* Version.xcconfig */,
 				A10000000000000000000015 /* WorkoutKit */,
 				A10000000000000000000008 /* WorkoutGuy */,
 				A10000000000000000000009 /* WorkoutGuyUITests */,
@@ -138,6 +140,7 @@
 /* Begin XCBuildConfiguration section */
 		A10000000000000000000050 /* Project Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000000000000000000017 /* Version.xcconfig */;
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
 				COPY_PHASE_STRIP = NO;
@@ -154,6 +157,7 @@
 		};
 		A10000000000000000000051 /* Project Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000000000000000000017 /* Version.xcconfig */;
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -171,6 +175,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_KEY_CFBundleDisplayName = "workout guy";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -185,6 +190,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_KEY_CFBundleDisplayName = "workout guy";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
