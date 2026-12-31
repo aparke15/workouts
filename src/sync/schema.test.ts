@@ -424,6 +424,25 @@ describe('supabase schema', () => {
       expect((await mine(OTHER, kit.id))!.membership).toBe(stay);
     });
 
+    it.each([
+      ['they left', 'delete from public.space_members m where m.space_id = p_space and m.user_id = auth.uid();'],
+      ['their role changed', "update public.space_members m set role = 'trainer' where m.space_id = p_space and m.user_id = auth.uid();"],
+    ])('refuses a push if %s while it waited for its turn', async (_what, change) => {
+      // One connection can't wait for itself, so the change happens inside the push, as it gets the lock.
+      const lock = 'perform pg_advisory_xact_lock(hashtextextended(p_space::text, 0));';
+      const { def } = (await pg.query<{ def: string }>(`select pg_get_functiondef('public.push_records(uuid, jsonb)'::regprocedure) def`)).rows[0]!;
+      expect(def.split(lock)).toHaveLength(2);
+      const send = (id: string) => as(OTHER, () => push(kit.id, [rec('setLogs', id, 1, 100)]));
+      await send('before');
+      await pg.exec(def.replace(lock, () => `${lock} ${change}`));
+      try {
+        await expect(send('after')).rejects.toThrow(/not a member of this space/);
+      } finally {
+        await pg.exec(def);
+      }
+      expect((await pg.query('select id from public.records where space_id = $1', [kit.id])).rows).toEqual([{ id: 'before' }]);
+    });
+
     it('is not for signed-out callers, and forgets an account with the account', async () => {
       await pg.exec('set role anon');
       await expect(pg.query('select * from public.depart_space($1, $2, $3, $4)', [randomUUID(), 'leave', kit.id, stay])).rejects.toThrow(/permission denied/);
