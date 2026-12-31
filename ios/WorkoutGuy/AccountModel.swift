@@ -650,13 +650,8 @@ final class AccountModel {
     /// Only a sign-out may offer to discard. The same failures refuse a space switch.
     private func report(_ error: Error, signingOut: Bool = false) {
         if error is CancellationError { return }
-        if let refusal = error as? GoalReviewError {
-            problem = switch refusal {
-            case .changed:
-                AccountProblem(title: "Goals changed", message: "Goals or workouts changed after you opened this review. Nothing was saved. Compare them and choose again.")
-            case .clock:
-                AccountProblem(title: "Check the clock", message: "Nothing was saved. To keep this iPhone’s goals, try again when the device clock is later than both versions.")
-            }
+        if error is GoalReviewError {
+            problem = AccountProblem(title: "Goals changed", message: "Goals or workouts changed after you opened this review. Nothing was saved. Compare them and choose again.")
             return
         }
         let failure = error as? AccountError

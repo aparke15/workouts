@@ -11,7 +11,7 @@ import manifest from './v1-manifest.json';
 
 export const scenarios = [
   'discovery', 'staged', 'clear', 'progression', 'swap', 'reswap', 'trained siblings sync',
-  'trained siblings conflict', 'trained siblings stale', 'second stale', 'frozen',
+  'trained siblings conflict', 'trained siblings stale', 'second stale', 'frozen', 'second restore signed in',
 ] as const;
 type Scenario = typeof scenarios[number];
 const files = new Map<string, string>();
@@ -59,7 +59,6 @@ export class Recording {
   begin(space: string, backup: Backup, second?: Backup) {
     this.space = space;
     this.inputs = { backups: second ? [backup, second] : [backup], incoming: second ? undefined : [] };
-    this.step('restore', 0);
   }
 
   page(rows: RemoteRow[]) {

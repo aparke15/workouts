@@ -607,17 +607,30 @@ struct DoneBeforeNames: View {
 
 // MARK: Undo notice
 
-/// A five second Undo offer for the latest correction, above the tab bar, and
+/// The height of the tab bar or the pinned Log set button. The Undo notice
+/// sits above it.
+struct BottomBarHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// A five second Undo offer for the latest correction, over the page and above
+/// the tab bar or the pinned Log set button. It never moves either of them, so
+/// a tap meant for Undo can't land on a tab (web floats its toast too). Also
 /// the alert for a correction that found its rows changed.
 struct CorrectionFeedback: ViewModifier {
     @Environment(TrainingModel.self) private var model
+    @State private var barHeight: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            .onPreferenceChange(BottomBarHeight.self) { [$barHeight] height in $barHeight.wrappedValue = height }
+            .overlay(alignment: .bottom) {
                 if let notice = model.corrections.notice {
                     CorrectionNotice(text: notice, receipt: model.corrections.receipt)
                         .id(notice + (model.corrections.receipt.map { $0.id.uuidString } ?? ""))
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, barHeight + 8)
                 }
             }
             .alert("Couldn’t save change", isPresented: Binding(
@@ -631,34 +644,56 @@ struct CorrectionFeedback: ViewModifier {
 private struct CorrectionNotice: View {
     @Environment(TrainingModel.self) private var model
     @Environment(\.workoutTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var size
+    /// The offer is over. The notice stays while it fades, to catch a tap that comes a moment late.
+    @State private var ended = false
     let text: String
     let receipt: CorrectionReceipt?
 
+    private static let fade: TimeInterval = 1
+
     var body: some View {
-        HStack {
+        let shape = RoundedRectangle(cornerRadius: 16)
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout())
+        layout {
             Text(text).font(.headline).foregroundStyle(theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
                 .accessibilityIdentifier("correction.notice")
-            Spacer()
             if let receipt {
                 Button {
-                    guard receipt.id == model.corrections.receipt?.id else { return }
+                    guard !ended, receipt.id == model.corrections.receipt?.id else { return }
                     model.correct(.undo(receipt))
                 } label: {
-                    Text("Undo").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    Text("Undo").fontWeight(.semibold).underline()
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
                 .fixedSize()
-                .disabled(model.saving)
+                .disabled(model.saving || ended)
                 .accessibilityHint("Undo: \(text)")
                 .foregroundStyle(theme.ink)
                 .accessibilityIdentifier("correction.undo")
             }
         }
         .padding(.horizontal)
-        .frame(minHeight: 44)
-        .background(theme.panel)
+        .frame(minHeight: 48)
+        .background(theme.raised, in: shape)
+        .overlay(shape.strokeBorder(theme.line))
+        .opacity(ended ? 0 : 1)
+        .background {
+            // Takes the taps that miss Undo. Nothing under the notice should get them.
+            Color.clear.contentShape(shape).onTapGesture {}.accessibilityHidden(true)
+        }
         .task {
             try? await Task.sleep(for: .seconds(receipt == nil ? 3 : 5))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeIn(duration: Self.fade)) { ended = true }
+            var stay = Self.fade
+            #if DEBUG
+            if TrainingDebug.holdsEndedNotice { stay = 60 }
+            #endif
+            try? await Task.sleep(for: .seconds(stay))
             guard !Task.isCancelled, model.corrections.notice == text else { return }
             if receipt == nil || model.corrections.receipt?.id == receipt?.id {
                 model.corrections.notice = nil

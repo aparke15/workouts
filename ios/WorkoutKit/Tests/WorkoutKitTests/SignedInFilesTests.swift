@@ -97,11 +97,10 @@ final class SignedInFilesTests: XCTestCase {
         }
     }
 
-    /// As the app will once SignedInRestore is on.
     private func restore(_ preview: PhoneRestorePreview, _ phone: Phone, _ scope: ScopeToken) async throws -> Int {
         let stamp = write()
         return try await phone.account.perform(in: scope) {
-            try $0.confirmRestore(preview, stamp, resolution: nil, signedIn: true).merged
+            try $0.confirmRestore(preview, stamp).merged
         }
     }
 
@@ -319,18 +318,7 @@ final class SignedInFilesTests: XCTestCase {
         XCTAssertNil(none, "nothing is logged in this space")
     }
 
-    // MARK: restore, built and off
-
-    func testSignedInRestoreIsOff() async throws {
-        XCTAssertFalse(SignedInRestore.isEnabled)
-        let remote = server()
-        let (phone, scope) = try await signIn("a@example.invalid", remote)
-        let data = try await phone.account.backup(in: scope, online: true, at: now).data
-        let review = try await preview(data, phone, scope), stamp = write()
-        await fails(PhoneBackupError.unsupportedDestination) {
-            _ = try await phone.account.perform(in: scope) { try $0.confirmRestore(review, stamp) }
-        }
-    }
+    // MARK: restore
 
     func testRestoreMergesOnceAndNeverRevivesDeletedRecords() async throws {
         let remote = server()
@@ -358,7 +346,7 @@ final class SignedInFilesTests: XCTestCase {
         XCTAssertEqual(again.changes, 2)
         do {
             try await third.account.perform(in: scope3) { tx in
-                _ = try tx.confirmRestore(again, stamp, resolution: nil, signedIn: true)
+                _ = try tx.confirmRestore(again, stamp)
                 throw Stop()
             }
             XCTFail("unexpected success")

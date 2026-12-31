@@ -150,6 +150,12 @@ export interface SetPlan extends BaseRecord {
   goalReps?: number;
   goalTime?: number;
   override?: GoalOverride;
+  /**
+   * When someone last set or cleared `override` (epoch ms). Only a person's choice changes it, so
+   * it says whose goal is the latest when two phones meet (goalMerge.ts). Unset: nobody has since
+   * goals got a time.
+   */
+  overrideAt?: number;
 }
 
 /** What a set is logged as. */

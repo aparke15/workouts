@@ -53,14 +53,48 @@ final class SignedInFilesTests: XCTestCase {
         add(shot)
     }
 
-    func testBackupCoversTheAccountAndRestoreStaysOff() {
+    func testBackupCoversTheAccount() {
         open("both@example.invalid")
         tap("account.backups")
-        XCTAssertTrue(app.staticTexts["backup.restoreUnavailable"].waitForExistence(timeout: 6))
-        XCTAssertFalse(app.buttons["Restore from Files"].exists)
+        XCTAssertTrue(app.buttons["Restore from Files"].waitForExistence(timeout: 6))
         screenshot("signed-in-backups")
         tap("Export to Files")
         message("Backup saved")
+    }
+
+    /// A file from a phone that was never signed in goes into the account's
+    /// own programs, and up to the server.
+    func testRestoreGoesIntoTheAccount() {
+        open("a@example.invalid")
+        tap("account.backups")
+        tap("Restore from Files")
+        XCTAssertTrue(app.staticTexts["Source, Personal phone backup"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Destination, My programs"].exists)
+        tap("Include account records")
+        let restore = app.buttons["Restore records"], owner = app.switches["backup.owner"].firstMatch
+        XCTAssertTrue(restore.waitForExistence(timeout: 6))
+        for _ in 0..<6 where !owner.exists || !owner.isHittable || owner.frame.maxY > restore.frame.minY - 16 {
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertFalse(restore.isEnabled)
+        owner.switches.firstMatch.tap()
+        screenshot("signed-in-restore-confirm")
+        tap("Restore records")
+        let alert = app.alerts["Restore to your account?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 6))
+        alert.buttons["Restore"].tap()
+        XCTAssertTrue(app.staticTexts["backup.restored"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["backup.restored"].label, "Restored 3 records")
+        tap("Done")
+
+        tap("tab.account")
+        tap("account.syncNow")
+        let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
+        XCTAssertTrue(status.wait(for: \.label, toEqual: "Sync: synced", timeout: 12), status.label)
+        XCTAssertFalse(app.staticTexts["account.refused"].exists)
+        tap("workout.files")
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'program.export.' AND label CONTAINS 'Restored strength'"))
+        XCTAssertTrue(row.firstMatch.waitForExistence(timeout: 6))
     }
 
     func testNoConnectionOffersWhatThisIPhoneHas() {
@@ -80,9 +114,9 @@ final class SignedInFilesTests: XCTestCase {
         message("Backup saved")
     }
 
-    /// The restore that SignedInRestore turns on, over a file with three spaces.
+    /// Over a file with three spaces.
     func testRestoreOffersOnlyTheShownSpacesSection() {
-        open("both@example.invalid", ["-signedInRestore", "-readTestExport"])
+        open("both@example.invalid", ["-readTestExport"])
         tap("account.backups")
         tap("Export to Files")
         message("Backup saved")

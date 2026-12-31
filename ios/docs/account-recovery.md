@@ -88,9 +88,9 @@ space adopts anonymous rows ([auth-sync.md](auth-sync.md)).
   Regeneration changed the restored goal from 25 to 20 and restamped the
   row at 100. Neither runner sent it. The server retained 80 and the
   offline copy retained 60. This demonstrates why whole-row time is
-  insufficient. It does not choose a new winner. Anonymous programs
-  cannot enter sync through `showSpaceForSync`. Signed-in restore and
-  restore followed by sign-in remain disabled in the app.
+  insufficient. Goals have had a time of their own since
+  ([Goals set by hand](replication.md#goals-set-by-hand)). Anonymous programs
+  cannot enter sync through `showSpaceForSync`.
 
 ### Reproduce the lifecycle checks
 
@@ -146,9 +146,11 @@ retires that marker. Applying a goal to future weeks also retires the
 markers of later overrides actually cleared. Markers stay out of both
 file formats and the sync payload.
 
-File preview and first-load settlement compare incoming plans against
-that original clock. A newer manual choice can beat a later generated
-timestamp. When an incoming log would survive the merge, its exercise
+File preview and first-load settlement take the goal someone chose last,
+by [its own time](replication.md#goals-set-by-hand). A goal from before
+goals had a time gives way to one with a time. Between two without, the
+original clock decides, so a newer manual choice can still beat a later
+generated timestamp. When an incoming log would survive the merge, its exercise
 week also keeps the generated sibling goals it was trained against.
 A newer local log deletion prevents that constraint. An untouched base
 without incoming training still allows earned progression.
@@ -157,9 +159,10 @@ Before writing incoming rows, the writer checks the local week and live
 logs, including archived history. A goal difference in a past or logged
 week throws `GoalConflict`. The file stays unapplied or the staged load
 stays editable with its cursor, arrivals, pending rows and markers intact.
-The package accepts one side per exercise week. Choosing incoming keeps
-the source rows and clocks. Choosing local restamps those plans for push
-and requires a clock later than the competing choice. Neither choice
+The package accepts one side per exercise week. Where the two versions
+differ, the picked goal becomes a new choice (`GoalMerge.pick`), dated
+after both even when this iPhone's clock is behind. An incoming plan that
+already has the later goal keeps its clocks. Neither choice
 rewrites actuals. The writer checks the resulting goals again after
 regeneration, before committing. A missing parent, mismatched exercise
 or sibling, reused slot, competing log version or insufficient authority
@@ -180,34 +183,35 @@ pnpm exec vitest run src/sync/restored-goals.test.ts
 ```
 
 [RestoredGoalTests](../WorkoutKit/Tests/WorkoutKitTests/RestoredGoalTests.swift)
-replays [all 11 web cases](../../fixtures/replication/restored-goals/README.md)
-from empty SQLite files. Only inputs drive the 111 operations and 43 ID
+replays [all 12 web cases](../../fixtures/replication/restored-goals/README.md)
+from empty SQLite files. Only inputs drive the 123 operations and 48 ID
 draws. The server starts with incoming rows and their revision head,
 advances its sequence on each attempted insert and retains winners through
 retry and a fresh peer pull. The terminal pull is suspended while the
-local edits run. The 35 observations compare ordered preview keys, all
+local edits run. The 41 observations compare ordered preview keys, all
 recorded programs, exercises, plans and logs, dirty flags, pending count,
 markers, staged envelopes, loading state and cursors. Retry and peer
 checks use separate reads. Cases cover discovery, staged edits,
 progression, explicit clear, swap and reswap, trained siblings, stale
-previews, interruption and explicit reaffirmation after restart.
+previews, interruption, explicit reaffirmation after restart and a second
+restore while signed in.
 
 Additional tests exercise both choices for file and staged conflicts.
 They retain the 45 and 50 logged actuals with either the 60 or 80
 override, inject failure after regeneration, retry, compare a fresh peer,
-and reject an old review, an invalid clock, a competing log, a missing
+and reject an old review, a competing log, a missing
 day and lost plan permission. Other controls cover a legacy plan without
 creation time, propagation, slot reuse, a newer log tombstone, a failed
 baseline insert and migration rollback.
 
 Discovery here is a test-only handoff into an empty synthetic account.
 Quick swap uses a temporary native workout session. The test server
-models owner writes and rejects divergent equal-time payloads outside
-the fixtures. It does not implement SQL hashing, authentication or a
+models owner writes, merges goals and rejects divergent equal-time payloads
+outside the fixtures. It does not implement SQL hashing, authentication or a
 hosted service. Two paths present the review screen: an anonymous Files
 restore, below, and the first sync after signing in with a restored
-backup. Signed-in restore is built and tested, and stays off in
-[`SignedInRestore`](../WorkoutKit/Sources/WorkoutStore/PhoneBackup.swift).
+backup. Restoring while signed in never asks. The goal chosen last stays
+([signed-in files](phone-backups.md#signed-in-files-119)).
 
 ### Signed-in goal review
 
@@ -220,6 +224,36 @@ transaction above. Both paths share `GoalReviewForm`.
 swift test --package-path ios/WorkoutKit --filter 'GoalReview|testRestoredGoal'
 ios/scripts/verify.sh -only-testing:WorkoutGuyUITests/AccountSyncTests
 ```
+
+### Keeping both copies
+
+Choosing goals can't settle every first sync. The two programs or their
+logged results may no longer match, or Sides may be set differently. The
+owner can then keep both, as on the web
+([ADR 0007](../../docs/adr/0007-a-blocked-first-load-keeps-both-copies.md)).
+The review shows each copy's name, such as "Strength (device copy
+2026-12-25)". **Keep both copies and sync** asks once more, and only
+**Create copies and sync** goes ahead. Cancelling the question, or swiping
+it away, changes nothing.
+
+- **What moves.** This iPhone's version of each program in the review
+  becomes a new program with its goals, sets, workouts and notes. The
+  account's version takes the original's place. If a day or exercise moved
+  from one program to another, both are copied.
+- **All or nothing.** [KeepBothCopies.swift](../WorkoutKit/Sources/WorkoutStore/KeepBothCopies.swift)
+  makes the copies and takes the account's records in one SQLite
+  transaction. If that fails, the review is still there. If the connection
+  drops afterwards, the next sync sends the rest and makes no second copy.
+- **A workout in progress** carries on in the copy, with its rest timer,
+  warm-up ticks and Undo
+  ([DeviceWorkout.swift](../WorkoutKit/Sources/WorkoutStore/DeviceWorkout.swift)).
+- **Current programs** stay as they are in the account. A copy isn't
+  current until someone starts it.
+- **Calendar and Progress** count training that's in both programs once.
+- **The answer fits one review.** If a set is logged, the account changes or
+  the date in a name moves on, a new review opens instead.
+- **Who can.** Someone who may write every part of a program. A client in
+  their trainer's space can't, and restoring a file never offers it.
 
 ### Offline Files goal review
 
@@ -251,8 +285,9 @@ version at 51 blocks both choices. The successful cases check the
 original first log, second deletion and chosen plan after reopening.
 A full swap before two same-named exercises checks positions directly
 against the logger, with file order reversed and different choices.
-Other cases reject an old decision, a substituted preview, a clock
-tie and mismatched units. The store suite also injects failure after
+Another keeps this iPhone's goals while its clock is behind the file's.
+Other cases reject an old decision, a substituted preview and
+mismatched units. The store suite also injects failure after
 regeneration and retries the same resolution.
 
 A staged mismatch test reopens SQLite after each blocked decision and
@@ -325,7 +360,7 @@ contain credentials, codes, callback state or CAPTCHA values.
 - A different owner cannot replace signed-in rows through a callback.
   Switching spaces uses S4 and requires reopening the coordinator for the
   new generation. S3 loading visibility and the restored-program fence
-  still apply. Signed-in restore and restore followed by sign-in stay disabled.
+  still apply.
 - Email uses the trimmed address and a 6–10 digit code. When configured,
   send and verify each take a fresh CAPTCHA response. Only digests of
   consumed responses stay in memory for that coordinator. The provider must

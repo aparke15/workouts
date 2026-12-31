@@ -44,6 +44,40 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertFalse(match.exists, label, line: line)
     }
 
+    /// Runs every accessibility check on what's on screen. Contrast goes first:
+    /// the other checks change the text size, which can move a scrolled page.
+    /// It also fails text that's cut off where the page meets the title bar or
+    /// the footer, so on a page with a `footer` that text is left out.
+    private func audit(_ screen: String, footer: [XCUIElement] = [], line: UInt = #line) throws {
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = screen
+        add(picture)
+        // On a scrolling page, the text that never moves.
+        var fixed = [String](), top = CGFloat.zero, bottom = app.frame.maxY
+        for element in footer {
+            fixed.append(element.label)
+            bottom = min(bottom, element.frame.minY - 16)
+        }
+        if !footer.isEmpty {
+            let bar = app.navigationBars["Review goals"]
+            fixed += ["Review goals", bar.buttons.firstMatch.label]
+            top = bar.frame.maxY
+        }
+        var found = [String]()
+        for checks in [XCUIAccessibilityAuditType.contrast, .all.subtracting(.contrast)] {
+            try app.performAccessibilityAudit(for: checks) { issue in
+                // Read here: Xcode 26 won't let the `??` below hold on to the issue.
+                let problem = issue.compactDescription, details = issue.detailedDescription
+                let element = issue.element.flatMap { $0.exists ? $0 : nil }
+                if checks == .contrast, let element, !fixed.contains(element.label),
+                   element.frame.minY < top || element.frame.maxY > bottom { return true }
+                found.append("\(problem): \(element?.label ?? details)")
+                return true
+            }
+        }
+        XCTAssertEqual(found, [], screen, line: line)
+    }
+
     private func signIn(_ email: String) {
         tap("tab.account")
         tap("account.signIn")
@@ -74,7 +108,13 @@ final class AccountSyncTests: XCTestCase {
                       "The sign-in keyboard must leave with the sheet")
         tap("tab.workout")
         see("Program A", timeout: 12)
-        tap("tab.account")
+        // All 44 points of the shortcut take taps, not only its text.
+        let shortcut = app.buttons["account.openSync"].firstMatch
+        XCTAssertTrue(shortcut.waitForExistence(timeout: 6))
+        XCTAssertGreaterThanOrEqual(shortcut.frame.height, 44 - 0.001)
+        XCTAssertGreaterThanOrEqual(shortcut.frame.width, 44 - 0.001)
+        shortcut.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
+        XCTAssertTrue(app.buttons["tab.account"].wait(for: \.isSelected, toEqual: true, timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["account.syncStatus"].waitForExistence(timeout: 6))
         XCTAssertEqual(app.descendants(matching: .any)["account.space"].label.contains("My programs"), true)
         tap("account.signOut")
@@ -131,13 +171,15 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["Set 3 · 40 kg × 8"].exists, !merged, "logged in the account")
     }
 
-    func testRestoredGoalsCancelRelaunchRefreshAndFinishSync() {
+    func testRestoredGoalsCancelRelaunchRefreshAndFinishSync() throws {
         signInWithRestoredGoals()
         XCTAssertTrue(app.buttons["account.reviewGoals"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.descendants(matching: .any)["account.syncStatus"].firstMatch.label, "Sync: review goals")
         tap("account.reviewGoals")
         let confirm = app.buttons["account.goals.confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        try audit("choosing goals", footer: [app.staticTexts["0 of 1 chosen"], confirm])
+        XCTAssertFalse(app.buttons["account.goals.keepBoth"].exists)
         XCTAssertFalse(confirm.isEnabled)
         for (side, weight) in [("local", "60 kg"), ("incoming", "80 kg")] {
             _ = goalRow(side, above: confirm)
@@ -147,6 +189,7 @@ final class AccountSyncTests: XCTestCase {
         }
         chooseAccountGoals(confirm)
         XCTAssertTrue(confirm.isEnabled)
+        XCTAssertEqual(app.buttons["account.goals.close"].label, "Cancel")
         tap("account.goals.close")
         checkRestoredGoal(weight: 60, merged: false)
         app.terminate()
@@ -196,7 +239,8 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(message.waitForExistence(timeout: 6))
         XCTAssertTrue(message.label.contains("Per-side settings differ"), message.label)
         see("make Sides match")
-        never("Keep both copies")
+        XCTAssertEqual(app.buttons["account.goals.close"].label, "Close")
+        XCTAssertTrue(app.buttons["account.goals.keepBoth"].exists)
         XCTAssertFalse(app.buttons["account.goals.confirm"].exists)
         XCTAssertFalse(app.buttons["account.goals.0.local"].exists)
         tap("account.goals.checkAgain")
@@ -206,6 +250,102 @@ final class AccountSyncTests: XCTestCase {
         checkRestoredGoal(weight: 60, merged: false)
         tap("tab.account")
         XCTAssertTrue(app.buttons["account.reviewGoals"].waitForExistence(timeout: 6))
+    }
+
+    /// Opens the review from the sync shortcut in the header.
+    private func openGoalReviewWithLargeText(_ flags: [String]) {
+        signInWithRestoredGoals(flags)
+        let review = app.buttons["account.reviewGoals"]
+        XCTAssertTrue(review.waitForExistence(timeout: 8))
+        app.terminate()
+        launch(["-syntheticRestoredGoals", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"] + flags)
+        let shortcut = app.buttons["account.openSync"].firstMatch
+        XCTAssertTrue(shortcut.wait(for: \.label, toEqual: "Sync: review goals", timeout: 10))
+        shortcut.tap()
+        XCTAssertTrue(review.waitForExistence(timeout: 6))
+        for _ in 0..<3 where !review.settlesOnScreen() { app.swipeUp(velocity: .slow) }
+        review.tap()
+    }
+
+    func testChoosingGoalsWithLargeText() throws {
+        openGoalReviewWithLargeText([])
+        let confirm = app.buttons["account.goals.confirm"], count = app.staticTexts["0 of 1 chosen"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        try audit("choosing goals", footer: [count, confirm])
+        for side in ["local", "incoming"] {
+            XCTAssertGreaterThanOrEqual(goalRow(side, above: count).frame.height, 44 - 0.001)
+        }
+        try audit("choosing goals, further down", footer: [count, confirm])
+    }
+
+    @discardableResult private func showKeepBoth(above check: XCUIElement) -> XCUIElement {
+        let copy = app.buttons["account.goals.keepBoth"]
+        for _ in 0..<6 where !copy.settlesOnScreen() || copy.frame.maxY > check.frame.minY { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(copy.isHittable)
+        XCTAssertLessThanOrEqual(copy.frame.maxY, check.frame.minY + 0.01)
+        return copy
+    }
+
+    func testKeepingBothCopiesWithLargeText() throws {
+        openGoalReviewWithLargeText(["-changedCounting"])
+        let check = app.buttons["account.goals.checkAgain"]
+        XCTAssertTrue(check.waitForExistence(timeout: 6))
+        try audit("a review that choosing can't settle", footer: [check])
+        showKeepBoth(above: check)
+        try audit("keeping both copies", footer: [check])
+        showKeepBoth(above: check).tap()
+        XCTAssertTrue(app.staticTexts["account.goals.copyQuestion"].waitForExistence(timeout: 5))
+        try audit("the question before copying")
+    }
+
+    func testBlockedRestoredGoalsKeepBothAndSyncAfterRelaunch() throws {
+        signInWithRestoredGoals(["-changedCounting"])
+        tap("account.reviewGoals")
+        let name = app.staticTexts["account.goals.copy.0"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 6))
+        let expected = name.label
+        XCTAssertTrue(expected.contains(" (device copy "), expected)
+        let check = app.buttons["account.goals.checkAgain"]
+        let copy = showKeepBoth(above: check)
+        XCTAssertGreaterThanOrEqual(copy.frame.height, 44 - 0.01)
+        try audit("keeping both copies", footer: [check])
+        showKeepBoth(above: check).tap()
+        let question = app.staticTexts["account.goals.copyQuestion"]
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        XCTAssertEqual(question.label, "Keep both copies and sync?")
+        try audit("the question before copying")
+        let cancel = app.buttons["account.goals.cancelCopy"]
+        XCTAssertEqual(cancel.label, "Cancel")
+        XCTAssertGreaterThanOrEqual(cancel.frame.height, 44 - 0.001)
+        cancel.tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(copy.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(name.label, expected)
+        XCTAssertTrue(check.isEnabled)
+        copy.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        // Use the full sheet height for the downward swipe from the title.
+        let start = question.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(copy.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(name.label, expected)
+        copy.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        let accept = app.buttons["account.goals.confirmCopy"]
+        XCTAssertEqual(accept.label, "Create copies and sync")
+        XCTAssertGreaterThanOrEqual(accept.frame.height, 44 - 0.001)
+        accept.tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(copy.waitForNonExistence(timeout: 10))
+        let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
+        XCTAssertTrue(status.wait(for: \.label, toEqual: "Sync: synced", timeout: 12), status.label)
+        XCTAssertFalse(app.buttons["account.reviewGoals"].exists)
+        app.terminate()
+        launch(["-syntheticRestoredGoals", "-changedCounting"])
+        tap("workout.programs")
+        see(expected)
     }
 
     func testSwitchingAccountsNeverShowsThePreviousAccount() {

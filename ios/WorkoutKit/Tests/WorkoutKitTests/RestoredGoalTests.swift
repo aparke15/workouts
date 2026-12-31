@@ -23,9 +23,10 @@ private final class Draws: IDSource {
     }
 }
 
-// Owner-only model of push_records. The sequence advances on every
-// attempted insert, even if the existing winner is returned. No case
-// needs SQL's JSONB hash ordering for a divergent equal-time choice.
+// Owner-only model of push_records, merging set plans as it does. The
+// sequence advances on every attempted insert, even if the existing winner
+// is returned. No case needs SQL's JSONB hash ordering for a divergent
+// equal-time choice.
 private actor RestoredGoalServer: SyncTransport {
     let space: ShownSpace
     var rows: [JSON: JSON] = [:]
@@ -81,7 +82,7 @@ private actor RestoredGoalServer: SyncTransport {
         var winners = [JSON]()
         for sent in batch {
             let key = JSON.array([sent["kind"], sent["id"]])
-            let data = sent["data"]
+            var data = sent["data"]
             XCTAssertEqual(sent["id"], data["id"])
             XCTAssertEqual(sent["updated_at"], data["updatedAt"])
             XCTAssertFalse(data.has("dirty"))
@@ -89,14 +90,20 @@ private actor RestoredGoalServer: SyncTransport {
             if let old = rows[key] {
                 if old["data"] == data { continue }
                 if old["updated_at"] == sent["updated_at"] { throw ReplayFailure.divergentTie }
-                if old["updated_at"].number! > sent["updated_at"].number! {
+                let theirs = old["updated_at"].number! > sent["updated_at"].number!
+                data = GoalMerge.versions(sent["kind"].text.flatMap(RecordKind.init(rawValue:)),
+                                          base: theirs ? old["data"] : data, other: theirs ? data : old["data"])
+                if data == old["data"] {
                     winners.append(old)
                     continue
                 }
             }
             var fields = try XCTUnwrap(sent.fields)
+            fields["data"] = data
+            fields["updated_at"] = data["updatedAt"]
             fields["rev"] = .integer(Int64(head))
             rows[key] = .object(fields)
+            if data != sent["data"] { winners.append(.object(fields)) }
         }
         return try JSON.array(winners).jsonData()
     }
@@ -215,8 +222,9 @@ private struct GoalReplay {
     }
 
     func file(_ backup: JSON, _ write: TrainingWrite) async throws -> PhoneRestorePreview {
-        try await store.previewPhoneRestore(backup.jsonData(), in: space, includeAccount: true,
-                                            now: write.at)
+        let file = try BackupFile(backup.jsonData(), now: write.at)
+        let shown: JSON? = space == .local ? nil : ["id": .string(space.id), "role": "trainer", "personal": true]
+        return try await store.command(in: space) { try $0.previewRestore(file, includeAccount: true, shown: shown) }
     }
 
     mutating func step(_ operation: JSON, peerURL: URL) async throws {
@@ -247,6 +255,15 @@ private struct GoalReplay {
                 _ = try await store.confirmPhoneRestore(XCTUnwrap(preview), write)
                 label = "applied"
             } catch PhoneBackupError.stalePreview { label = "previewChanged" }
+        case "signIn":
+            guard space == .local else { throw ReplayFailure.invalid }
+            let generation = try XCTUnwrap(UUID(uuidString: source.nextID()))
+            try await store.command(in: space) { [destination] tx in
+                try tx.discover(destination, generation: generation)
+            }
+            space = destination
+            try await sync(write)
+            label = nil
         case "discover":
             guard !discovering, space == .local else { throw ReplayFailure.invalid }
             discovering = true
@@ -339,9 +356,9 @@ extension WorkoutStoreTests {
     func testRestoredGoalManifest() async throws {
         let manifest = try readGoalFixture("v1-manifest")
         XCTAssertEqual(manifest["version"], 1)
-        XCTAssertEqual(manifest["source"], "cc6355520740b5c6baed4d71209ba025197dce05")
+        XCTAssertEqual(manifest["source"], "b3f6d119e9a43e9bd8d9133003802a4772455183")
         let cases = try XCTUnwrap(manifest["cases"].fields)
-        XCTAssertEqual(cases.count, 11)
+        XCTAssertEqual(cases.count, 12)
         let dir = try XCTUnwrap(Bundle.module.resourceURL).appending(path: "restored-goals/v1")
         let names = try cases.keys.map { try $0.requireString() }.sorted()
         let stems = names.map { $0.replacingOccurrences(of: " ", with: "-") }
@@ -456,6 +473,7 @@ extension WorkoutStoreTests {
                 let before = try await run.snapshot()
                 let first = try await run.conflict(run.secondFile())
                 XCTAssertNil(first.blocked)
+                XCTAssertNil(first.keepBothCopies())
                 XCTAssertEqual(first.groups.map(\.week), [4])
                 XCTAssertEqual(first.groups[0].sets.map { $0.local["setNumber"] }, [1, 2, 3])
                 run.store = try WorkoutStore(url: run.url)
@@ -466,12 +484,6 @@ extension WorkoutStoreTests {
                 } catch GoalReviewError.changed {}
                 let review = try await run.conflict(preview)
                 let resolution = GoalResolution(review: review, sides: [side])
-                if side == .local {
-                    do {
-                        try await run.decide(preview, resolution, at: decisionTime - 5000)
-                        XCTFail("clock behind local edits")
-                    } catch GoalReviewError.clock {}
-                }
                 if !file {
                     do {
                         try await run.sync(stamp("unused", decisionTime), resolution: resolution, writable: [.setLogs])
@@ -575,6 +587,107 @@ extension WorkoutStoreTests {
         XCTAssertNotNil(compatible.resolution([0: .local]))
         let result = try await run.snapshot()
         for key in ["plans", "logs", "markers", "pending", "loading"] { XCTAssertEqual(result[key], original[key]) }
+    }
+
+    func testRestoredGoalCopyRequiresEveryPermissionAndCommitsAtomically() async throws {
+        let run = try await trainedWeek(file: false)
+        try await run.store.command(in: run.space) { tx in
+            try tx.db.execute("DELETE FROM staged WHERE kind = 'days'")
+        }
+        let before = try await run.snapshot()
+        let blocked = try await run.conflict(nil)
+        XCTAssertEqual(blocked.blocked, .incompatible)
+        let keep = try XCTUnwrap(blocked.keepBothCopies())
+        let write = TrainingWrite(at: decisionTime, ids: try Draws((0..<200).map { .string("id\($0)") }))
+        for permissions in [Set<RecordKind>([.setLogs]), Set(RecordSet.space.kinds).subtracting([.noteReplies])] {
+            do {
+                try await run.sync(write, resolution: keep, writable: permissions)
+                XCTFail("partial write access")
+            } catch let change as GoalConflict {
+                XCTAssertNil(change.keepBothCopies())
+                XCTAssertTrue(change.copyNames.isEmpty)
+            }
+        }
+        do {
+            try await run.sync(stamp("unused", decisionTime + 86_400_000), resolution: keep)
+            XCTFail("the displayed name has changed")
+        } catch let later as GoalConflict { XCTAssertNotEqual(later.copyNames, blocked.copyNames) }
+        try await run.store.withWriter { db in
+            try db.execute("""
+                CREATE TEMP TRIGGER fail_copy BEFORE DELETE ON loading
+                BEGIN SELECT RAISE(ABORT, 'after copy'); END
+                """)
+        }
+        do {
+            try await run.sync(write, resolution: keep)
+            XCTFail("commit failure")
+        } catch StoreError.sqlite(_, _, let message) { XCTAssertTrue(message.contains("after copy")) }
+        try await run.store.withWriter { try $0.execute("DROP TRIGGER fail_copy") }
+        let rolledBack = try await run.snapshot()
+        XCTAssertEqual(before, rolledBack)
+        let pushes = await run.server.pushes
+        XCTAssertEqual(pushes, 0)
+        try await run.sync(write, resolution: keep)
+        let done = try await run.snapshot()
+        let logs = try XCTUnwrap(done["logs"].elements)
+        XCTAssertTrue(logs.contains { $0.id.isDeviceCopy && $0["actualWeight"] == 50 })
+        XCTAssertFalse(logs.contains { $0.id == "local-log" })
+        let fresh = try await run.store.command(in: run.space) { try $0.historyRows(.programs) }
+        XCTAssertEqual(fresh.filter { $0.id.isDeviceCopy }.count, 1)
+    }
+
+    func testRestoredGoalCopyFollowsMovedRecordsAcrossProgramsAndRejectsStagedCollisions() async throws {
+        let run = try await trainedWeek(file: false)
+        let source = try await run.store.command(in: run.space) { tx -> String in
+            let program = try XCTUnwrap(tx.historyRows(.programs).first?["id"].text)
+            // The next two programs have no conflicting goals themselves.
+            // Moving A's day into B, then B's day into C, puts both at risk.
+            for id in ["side-b", "side-c"] { try tx.insert(.programs, block(id)) }
+            try tx.write(.days, day("moved-a", program))
+            try tx.write(.days, day("moved-b", "side-b"))
+            try tx.db.execute("DELETE FROM staged WHERE kind = 'days'")
+            let moved = [day("moved-a", "side-b"), day("moved-b", "side-c")]
+            for (index, row) in moved.enumerated() {
+                try tx.stage(.days, payload: String(decoding: row.jsonData(), as: UTF8.self), revision: Int64(200 + index))
+            }
+            return program
+        }
+        let blocked = try await run.conflict(nil)
+        XCTAssertEqual(blocked.copyNames.count, 3)
+        XCTAssertTrue(blocked.copyNames.contains { $0.hasPrefix("side-c (device copy ") })
+        let original = try await run.snapshot()
+        let staged = try XCTUnwrap(original["staged"].elements)
+        let first = try XCTUnwrap([source, "side-b", "side-c"].sorted().first)
+        let orphan = day("outsider", "devcopy-fixed-" + first)
+        try await run.store.command(in: run.space) { tx in
+            try tx.stage(.days, payload: String(decoding: orphan.jsonData(), as: UTF8.self), revision: 203)
+        }
+        let changed = try await run.conflict(nil)
+        let keep = try XCTUnwrap(changed.keepBothCopies())
+        let before = try await run.snapshot()
+        XCTAssertEqual(before["staged"].elements?.count, staged.count + 1)
+        do {
+            try await run.sync(stamp("fixed", decisionTime), resolution: keep)
+            XCTFail("a staged orphan would attach to the new program")
+        } catch ProgramFileError.collision {}
+        let after = try await run.snapshot()
+        XCTAssertEqual(after, before)
+        let pushes = await run.server.pushes
+        XCTAssertEqual(pushes, 0)
+        let ids = try Draws((0..<400).map { .string("fresh\($0)") })
+        try await run.sync(TrainingWrite(at: decisionTime, ids: ids), resolution: keep)
+        try await run.store.command(in: run.space) { tx in
+            let copies = try tx.historyRows(.programs).filter { $0.id.isDeviceCopy }
+            XCTAssertEqual(copies.count, 3)
+            let days = try tx.historyRows(.days)
+            for (key, owner) in [("moved-a", source), ("moved-b", "side-b")] {
+                let child = try XCTUnwrap(days.first { $0.id.isDeviceCopy && $0["name"] == "A" &&
+                    $0["id"].text?.hasSuffix("-" + key) == true })
+                XCTAssertTrue(child["programId"].text?.hasSuffix("-" + owner) == true)
+            }
+            XCTAssertEqual(days.first { $0["id"] == "moved-a" }?["programId"], "side-b")
+            XCTAssertEqual(days.first { $0["id"] == "moved-b" }?["programId"], "side-c")
+        }
     }
 
     func testRestoredGoalStaleAndIncompatibleReviewNeverAuthorizesMerge() async throws {

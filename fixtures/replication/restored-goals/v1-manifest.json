@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": "cc6355520740b5c6baed4d71209ba025197dce05",
+  "source": "b3f6d119e9a43e9bd8d9133003802a4772455183",
   "cases": {
     "discovery": {
       "operations": [
@@ -317,6 +317,42 @@
         "conflict": 4,
         "reopened": 4,
         "settled": 4
+      }
+    },
+    "second restore signed in": {
+      "operations": [
+        "signIn",
+        "restore",
+        "logSet",
+        "logSet",
+        "logSet",
+        "logSet",
+        "preview",
+        "applyPreview",
+        "restore",
+        "settle",
+        "retry",
+        "freshPeer"
+      ],
+      "draws": 5,
+      "expected": [
+        "preview",
+        "applied",
+        "reapplied",
+        "settled",
+        "retry",
+        "peer"
+      ],
+      "backupRows": [
+        15,
+        16
+      ],
+      "incomingRows": 0,
+      "plans": 12,
+      "logs": {
+        "applied": 5,
+        "reapplied": 5,
+        "settled": 5
       }
     }
   }

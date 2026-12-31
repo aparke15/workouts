@@ -1,5 +1,7 @@
 # S4 restored goals on desktop web
 
+**Settled.** A goal set by hand now has a time of its own, and the one someone chose last stays, in both apps and in the database ([ADR 0012](../adr/0012-a-goal-set-by-hand-keeps-its-own-time.md)). That answers the decisions listed at the end. The rest records what went wrong before, and why.
+
 At deee07c, logging during either space discovery or first pull can replace a newer manual goal on the server. A retry leaves the loss in place. Keep this part of [S4](iphone-transfer-sync.md) blocked for [#120](https://github.com/aparke15/workouts/issues/120) pending a decision on [#109](https://github.com/aparke15/workouts/issues/109) and [#111](https://github.com/aparke15/workouts/issues/111) and verification on both clients.
 
 ## Web candidate after #144

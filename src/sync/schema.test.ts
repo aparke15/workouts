@@ -2,8 +2,10 @@ import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import type { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
-import goalMerge from '../../fixtures/goal-merge.json' with { type: 'json' };
+import goalMerge from '../../fixtures/replication/goal-merge.json' with { type: 'json' };
+import { mergePlans } from '../domain/goalMerge';
 import { ACCOUNT_KINDS, CLIENT_WRITABLE, RECORD_KINDS, TRAINER_UNWRITABLE } from '../domain/kinds';
+import type { SetPlan } from '../domain/types';
 import { db } from '../db/db';
 import { startWorkoutTemplate } from '../db/oneOff';
 import { WORKOUT_TEMPLATES } from '../db/workoutTemplates';
@@ -777,6 +779,31 @@ describe('goals set by hand', () => {
     });
   });
 
+  it('gives any two versions the same result as the app', async () => {
+    let seed = 1;
+    const pick = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    // Few different times, so many pairs share a goal time or were planned at different ones.
+    const version = (plan: object, updatedAt: number) =>
+      ({
+        ...plan, goalWeight: pick(9), createdAt: 100 + 300 * pick(3), updatedAt,
+        ...(pick(5) < 3 ? { override: { weight: 60 + pick(2), reps: 5, propagate: pick(2) === 1 } } : {}),
+        ...(pick(4) ? { overrideAt: 200 + 200 * pick(5) } : {}),
+        ...(pick(12) ? {} : { deletedAt: updatedAt }),
+      }) as SetPlan & Plan;
+    // One time is even and the other odd, so there's always a newer row.
+    const pairs = Array.from({ length: 400 }, () => {
+      const plan = slot();
+      return [version(plan, 200 + 2 * pick(500)), version(plan, 201 + 2 * pick(500))] as const;
+    });
+    await pushPlans(COACH, ...pairs.map(([first]) => first));
+    await pushPlans(COACH, ...pairs.map(([, second]) => second));
+    const { rows } = await pg.query<{ id: string; data: Plan }>(`select id, data from public.records where space_id = $1 and kind = 'setPlans'`, [spaceId]);
+    const stored = new Map(rows.map((r) => [r.id, r.data]));
+    const merged = pairs.map(([a, b]) => (a.updatedAt > b.updatedAt ? mergePlans(a, b) : mergePlans(b, a)));
+    expect(merged.map((p) => stored.get(p.id))).toEqual(merged);
+    expect(merged.filter((p, i) => !pairs[i]!.includes(p as SetPlan & Plan)).length).toBeGreaterThan(50);
+  });
+
   it('merges a phone that logged offline with a goal its trainer set meanwhile, whoever syncs first', async () => {
     const plan = slot();
     await pushPlans(COACH, { ...plan, goalWeight: 45, updatedAt: 1000 });
@@ -845,6 +872,10 @@ describe('goals set by hand', () => {
     }
     await pg.exec(check);
     expect(await counts()).toEqual(before);
+    // A project nobody has signed in to yet, with the same schema.
+    const empty = await startServer();
+    await expect(empty.exec(check)).rejects.toThrow(/Sign in to the app once, then run this again/);
+    await empty.close();
   });
 
   it('leaves every other kind of record to its own time', async () => {

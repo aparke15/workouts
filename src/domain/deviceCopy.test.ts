@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { trainingByDay } from './calendar';
 import { LIMITS } from './checks';
-import { deviceCopyName } from './deviceCopy';
+import { deviceCopy, deviceCopyName } from './deviceCopy';
 import { copiedIdFor, copyDepth, exerciseNoteIdFor, isCopiedId, noteReplyIdFor, originOf, planIdFor } from './ids';
+import type { ProgramExport } from './programImport';
 import { countedOnce } from './training';
 import type { SetLog, Workout } from './types';
 
@@ -35,6 +36,18 @@ it('names a copy for the device and day, within the limit, without piling up', (
   expect(deviceCopyName('block', at)).toBe('block (device copy 2026-12-05)');
   expect(deviceCopyName('block (device copy 2025-01-01)', at)).toBe('block (device copy 2026-12-05)');
   expect(deviceCopyName('x'.repeat(200), at)).toHaveLength(LIMITS.name);
+});
+
+it('keeps a goal set by hand, and when it was chosen', () => {
+  const row = { programId: 'p', exerciseId: 'e', week: 1, createdAt: 5 };
+  const override = { weight: 80, reps: 5, propagate: true };
+  const data = {
+    program: { id: 'p', name: 'block' }, days: [], exercises: [{ id: 'e' }], setLogs: [], exerciseNotes: [], noteReplies: [],
+    // The second was cleared by hand.
+    setPlans: [{ ...row, id: 'e:w1:s1', setNumber: 1, updatedAt: 800, override, overrideAt: 700 }, { ...row, id: 'e:w1:s2', setNumber: 2, updatedAt: 600, overrideAt: 500 }],
+  } as unknown as ProgramExport;
+  const { setPlans } = deviceCopy(data, [], { newId: () => fresh(1), now: 9000 });
+  expect(setPlans.map((p) => [originOf(p.id), p.override, p.overrideAt, p.updatedAt])).toEqual([['e:w1:s1', override, 700, 800], ['e:w1:s2', undefined, 500, 600]]);
 });
 
 describe('countedOnce', () => {

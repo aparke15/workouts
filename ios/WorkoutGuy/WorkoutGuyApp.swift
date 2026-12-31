@@ -49,10 +49,13 @@ struct WorkoutGuyApp: App {
                             Spacer()
                             if model.saving { ProgressView() }
                             if account.snapshot.phase == .ready, model.store?.isLocal == false {
-                                Button { tab = .account } label: { SyncStatusRow() }
-                                    .buttonStyle(.plain)
-                                    .frame(minHeight: 44)
-                                    .accessibilityHint("Opens Account")
+                                Button { tab = .account } label: {
+                                    // Inside the label, or only the text takes taps.
+                                    SyncStatusRow().frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityHint("Opens Account")
+                                .accessibilityIdentifier("account.openSync")
                             }
                             if browsing, tab == .workout, let lineup = model.snapshot?.lineup {
                                 WorkoutTools(lineup: lineup, showBackups: $showBackups)
@@ -105,7 +108,7 @@ struct WorkoutGuyApp: App {
                 // Sheets disable their own forms. Disabling their presenter
                 // would also disable Retry on the sheet's failure alert.
                 .disabled(model.saving && model.correction == nil && model.editor == nil && model.historyEditor == nil)
-                // Undo for corrections, deletion and early finish. Takes no space without a notice.
+                // Undo for corrections, deletion and early finish. It floats, so nothing moves.
                 .modifier(CorrectionFeedback())
                 .onChange(of: model.historyRevision) {
                     // A committed file restore can replace the entire lineup.

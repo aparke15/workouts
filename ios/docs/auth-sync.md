@@ -117,10 +117,12 @@ server contract supports exact replay of the original operation (S4).
     leaves it as it was and the next sync tries again.
   - The first load is staged (ADR 0006): the account's rows merge before
     anything is pushed, and moved programs stay usable meanwhile. For the
-    same record, the later edit wins, as on the server. Goal baselines from
-    a restored backup move too, so an older restored goal can't replace a
-    newer one from another phone. Restores from before those baselines
-    existed have no such protection (#109, #111).
+    same record, the later edit wins, as on the server, except that a goal
+    set by hand [goes by its own time](replication.md#goals-set-by-hand).
+    For goals from before they had one, the baselines of a restored backup
+    move too, so an older restored goal can't replace a newer one from
+    another phone. Restores from before those baselines existed have no
+    such protection.
   - Timers and body weight join the account in whichever space opens first.
     An account that already has settings keeps them. Otherwise the phone's
     settings become the account's.
@@ -190,10 +192,9 @@ server contract supports exact replay of the original operation (S4).
   - A blocked review has no choices. It says what differs, that nothing was
     replaced, and that signing out deletes unsent changes. Different Sides
     can be matched in the exercise's settings here or on another device,
-    then "Check again" compares once more. A difference nobody can match,
-    such as two versions of one logged set, has no way out in the app yet
-    except signing out and discarding. Web now offers to keep both copies
-    (#223). Native recovery must also preserve both before live use.
+    then "Check again" compares once more. For a difference nobody can
+    match, such as two versions of one logged set, the owner can
+    [keep both copies](account-recovery.md#keeping-both-copies).
 - **Refused edits.** A permission error (42501, HTTP 403) never ends the
   session. The phone checks its membership again, marks only the row the
   server won't take as refused and sends the rest. A client isn't offered
@@ -349,16 +350,12 @@ by sending it again or signing in again.
 
 Features still to build:
 
-1. **Goals that review can't settle.** The iPhone needs a way to keep both
-   programs from a blocked review (#223). A goal regenerated outside a
-   first load can still replace one set by hand on another device
-   (#109, #111).
-2. **Leaving and deleting a space** (#122). A signed-in person can't leave
+1. **Leaving and deleting a space** (#122). A signed-in person can't leave
    a trainer or delete a client's space on iPhone until the server contract
    in [trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)
    exists and supports exact replay after a lost reply.
-3. **Sign in with Apple**, next to Google.
-4. **Opening offline while signed in.** A relaunch without a connection
+2. **Sign in with Apple**, next to Google.
+3. **Opening offline while signed in.** A relaunch without a connection
    stays closed today.
 
 Proven locally, by [the local Supabase test](isolated-supabase.md) on macOS
@@ -579,6 +576,7 @@ text size and at `UICTContentSizeCategoryAccessibilityM`. Use a fresh
 | CAPTCHA build | Add `-syntheticCaptcha` | `signIn.send` |
 | Choose account type | Sign in as `new@example.invalid` | `onboarding.heading` |
 | Ready, synced | Sign in as `a@example.invalid`, Account tab | `account.syncStatus` |
+| Header shortcut | Sign in as `a@example.invalid`, Workout tab | `account.openSync` |
 | Client role | Sign in as `client@example.invalid`, Account tab | `account.space` |
 | Switcher | Sign in as `both@example.invalid`, Workout tab, `workout.space` | `spaces.row.space-both` |
 | First load stopped | Sign in with `-syntheticLoadFails` | `gate.loadingStopped` |
