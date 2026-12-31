@@ -221,16 +221,19 @@ extension StoreCommand {
 
 extension Row {
     // For queries selecting an ID and typeof(ID) as their first two columns.
-    func recordKey() throws -> RecordKey {
-        if self.text(1) == "blob" {
+    func recordKey() throws -> RecordKey { try recordKey(at: 0) }
+
+    /// The ID in one column and its typeof in the next.
+    func recordKey(at column: Int32) throws -> RecordKey {
+        if self.text(column + 1) == "blob" {
             // RecordKey.binding stores unpaired UTF-16 in big-endian order.
-            let bytes = self.blob(0)
+            let bytes = self.blob(column)
             guard bytes.count.isMultiple(of: 2) else { throw StoreError.invalidRecord }
             return RecordKey(utf16: stride(from: 0, to: bytes.count, by: 2).map {
                 (UInt16(bytes[$0]) << 8) | UInt16(bytes[$0 + 1])
             })
         }
-        guard let text = self.text(0) else { throw StoreError.invalidRecord }
+        guard let text = self.text(column) else { throw StoreError.invalidRecord }
         return RecordKey(text)
     }
 }

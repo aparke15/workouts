@@ -57,6 +57,20 @@ export function fmtProgression(p: Progression): string {
 /** A set type in words, as the type sheet and the set's label say it. */
 export const SET_TYPE_NAMES: Record<SetType, string> = { warmup: 'warm-up', drop: 'drop', failure: 'to failure', amrap: 'AMRAP' };
 
+/** Why the server refused a record, from the reasons push_records gives (supabase/schema.sql). */
+export function refusedReason(reason: string): string {
+  switch (reason) {
+    case 'too large':
+      return 'too large to save to the server';
+    case 'only the trainer can change programs':
+      return 'only your trainer can change programs';
+    case 'only your client writes their workout notes':
+      return 'only your client can write their workout notes';
+    default:
+      return "the server can't read it";
+  }
+}
+
 /** Names a record for the person: "the weigh-in on 2026-12-03", "the program “block 1”". */
 export function describeRecord(kind: string, data?: object): string {
   const d = (data ?? {}) as { name?: unknown; date?: unknown };

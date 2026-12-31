@@ -467,8 +467,11 @@ extension SyntheticAccountServer: SessionTransport {
                             && !current.rows.contains { $0.space == space && $0.kind == RecordKind.programs.rawValue
                                 && $0.id == row["id"].text }
                     }) { throw SessionError.denied }
+                    let trainer = current.memberships[account]?.contains { $0.id == space && $0.role == "trainer" } == true
                     return Self.store(pushed, set, owner: ownerKey, space: space, &current) { kind in
-                        refuse && kind == RecordKind.accountSettings.rawValue ? "synthetic refusal" : nil
+                        if refuse && kind == RecordKind.accountSettings.rawValue { return "synthetic refusal" }
+                        return trainer && kind == RecordKind.exerciseNotes.rawValue
+                            ? "only your client writes their workout notes" : nil
                     }
                 }
                 guard case .integer(let after) = call["after"], case .integer(let limit) = call["limit"],

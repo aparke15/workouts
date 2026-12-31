@@ -67,6 +67,8 @@ public struct ProgramFilePreview: Sendable {
     public var exportedAt: RecordValue { file["exportedAt"] }
     public let count: Int
     public func count(_ kind: RecordKind) -> Int { file.rows(kind).count }
+    /// Workout notes of the file that a client's space can't take from a trainer.
+    public let notesLeftOut: Int
     fileprivate let file: RecordValue
     fileprivate let context: ProgramFileContext
 }
@@ -140,12 +142,13 @@ extension StoreCommand {
     }
 
     /// Imports go into the shown space. A client's programs are their
-    /// trainer's to add (web useCanEdit).
+    /// trainer's to add (web useCanEdit). The review says what stays out.
     public func previewProgramImport(_ file: ProgramFile) throws -> ProgramFilePreview {
         try checkBackupReady()
         try checkMayEdit()
         guard try checkBackupRowCounts() >= file.count else { throw PhoneBackupError.tooManyRows(.space) }
-        return ProgramFilePreview(count: file.count, file: file.value, context: fileContext)
+        let (value, left) = programFile(file.value)
+        return ProgramFilePreview(count: file.count - left.rows, notesLeftOut: left.notes, file: value, context: fileContext)
     }
 
     public func confirmProgramImport(_ preview: ProgramFilePreview, _ stamp: TrainingWrite) throws -> ProgramImportResult {
@@ -242,7 +245,21 @@ private extension StoreCommand {
         return data
     }
 
-    func importProgram(_ file: RecordValue, _ stamp: TrainingWrite) throws -> RecordKey {
+}
+
+extension StoreCommand {
+    /// The file as this space can take it. The server refuses a workout note
+    /// from a trainer in a client's space (checkMayWriteNotes). The replies
+    /// stay out too: alone, one reads as the answer to a deleted note.
+    func programFile(_ file: RecordValue) -> (file: RecordValue, left: (notes: Int, rows: Int)) {
+        guard trainsClient, var fields = file.fields else { return (file, (0, 0)) }
+        let notes = file.rows(.exerciseNotes).count, replies = file.rows(.noteReplies).count
+        for kind in [RecordKind.exerciseNotes, .noteReplies] { fields[RecordKey(kind.rawValue)] = .array([]) }
+        return (.object(fields), (notes, notes + replies))
+    }
+
+    func importProgram(_ source: RecordValue, _ stamp: TrainingWrite) throws -> RecordKey {
+        let (file, _) = programFile(source)
         let mapped = ProgramImport.remap(file, now: stamp.at, ids: stamp.ids, freshUnscopedMarkers: true)
         let id = mapped["program"].id
         // Orphan states or children could otherwise silently attach to the new program.

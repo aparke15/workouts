@@ -273,6 +273,50 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(unit.settlesOnScreen())
         tap(id)
         XCTAssertTrue(refused.waitForExistence(timeout: 10))
+        // The person learns what it was, why, and when the last sync finished.
+        XCTAssertEqual(refused.label, "1 change couldn’t sync")
+        XCTAssertEqual(app.staticTexts["account.refusedChange"].label, "Your settings: the server can’t read it")
+        XCTAssertTrue(app.staticTexts["account.lastSynced"].label.hasPrefix("Last synced today "))
+    }
+
+    /// The edit is sent about two seconds later, while Undo is still offered.
+    func testSignedInSwapAndDiscardOfferUndo() {
+        launch()
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        tap("Start A")
+        tap("workout.log")
+        see("1 of 2 sets logged")
+        tap("workout.swap")
+        type("Pulldown", into: "Replacement name")
+        tap("Done")
+        type("15", into: "swap.weight")
+        tap("Done")
+        tap("Save swap")
+        see("Set 1 · 15 kg")
+        undo("Row swapped for today.")
+        see("Set 2 · 20 kg")
+        tap("Workout options")
+        tap("Discard workout")
+        let alert = app.alerts["Discard this workout?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Discard"].tap()
+        undo("Workout discarded.")
+        see("1 of 2 sets logged")
+        tap("tab.account")
+        tap("account.syncNow")
+        let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
+        XCTAssertTrue(status.wait(for: \.label, toEqual: "Sync: synced", timeout: 12))
+        XCTAssertFalse(app.staticTexts["account.refused"].exists)
+    }
+
+    private func undo(_ notice: String, line: UInt = #line) {
+        let text = app.staticTexts["correction.notice"]
+        XCTAssertTrue(text.waitForExistence(timeout: 5), notice, line: line)
+        XCTAssertEqual(text.label, notice, line: line)
+        app.buttons["correction.undo"].tap()
+        XCTAssertTrue(app.staticTexts["Change undone."].waitForExistence(timeout: 5), notice, line: line)
     }
 
     func testClientsAreNotOfferedNewPrograms() {

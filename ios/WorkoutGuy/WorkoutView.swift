@@ -387,10 +387,12 @@ struct WorkoutView: View {
                 Button("Bar and plates") { model.editor = .plates(ex.unit) }
                 Button("Exercise history") { showHistory = true }
                     .accessibilityIdentifier("workout.history")
-                Button("Workout note") {
-                    model.editor = .workoutNote(target, ex, model.snapshot?.workoutNotes[ex.id] ?? "")
+                if model.canWriteNotes {
+                    Button("Workout note") {
+                        model.editor = .workoutNote(target, ex, model.snapshot?.workoutNotes[ex.id] ?? "")
+                    }
+                    .disabled(session.pausedAt != nil)
                 }
-                .disabled(session.pausedAt != nil)
                 if session.interval == nil {
                     Button("Add set · \(day.title(ex))") { model.correct(.addWorkoutSet(target, exercise: ex)) }
                         .disabled(session.pausedAt != nil || ex.setCount(week: session.week) >= Limits.sets)

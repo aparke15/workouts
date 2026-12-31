@@ -420,6 +420,9 @@ Use **Restore from Files** in Backups for a full `liftlog-backup` file.
   are excluded. As with full backups, native import and export strip
   `dirty`, `pending` and `refused` from the top level of each record.
   Other unknown fields, including nested uses of these names, survive.
+- A trainer importing into a client's space leaves the file's workout notes
+  and their replies out, on both platforms, and is told so. The server
+  refuses a trainer's workout note there.
 - The SQLite writer reads only the selected program in the shown anonymous
   local space, including deleted children. It orders IDs by UTF-16. Import
   uses the same field validation and reference registry as the web client.

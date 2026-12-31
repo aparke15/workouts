@@ -9,7 +9,7 @@ import { BottomSheet, Button, Field, Header, inputCls } from '../components/ui';
 import { BackupSection } from '../components/Backup';
 import { SpaceCard } from '../components/Spaces';
 import { SyncDot } from '../components/SyncBadge';
-import { describeRecord } from '../format';
+import { describeRecord, refusedReason } from '../format';
 import { showToast } from '../toast';
 import { useRoute } from '../router';
 import { useLoading } from '../hooks';
@@ -291,7 +291,7 @@ function Status() {
             <ul className="mt-1 list-disc pl-5 text-dim">
               {s.refused.map((r) => (
                 <li key={`${r.kind}/${r.id}`}>
-                  {describeRecord(r.kind, r.data)}: {r.reason === 'too large' ? 'too large to save to the server' : "the server can't read it"}
+                  {describeRecord(r.kind, r.data)}: {refusedReason(r.reason)}
                 </li>
               ))}
             </ul>

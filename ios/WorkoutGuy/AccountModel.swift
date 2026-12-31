@@ -377,8 +377,8 @@ final class AccountModel {
             guard !(error is CancellationError) else { return }
             let failure = error as? AccountError
             spaceProblem = AccountProblem(title: failure == .offline ? Self.title(failure) : "Couldn’t switch",
-                                          message: failure == .unsentChanges && snapshot.pending == 0 && snapshot.refused > 0
-                                              ? Self.refusedBeforeSwitch(snapshot.refused) : Self.message(failure))
+                                          message: failure == .unsentChanges && snapshot.pending == 0 && snapshot.refusedInSpace > 0
+                                              ? Self.refusedBeforeSwitch(snapshot.refusedInSpace) : Self.message(failure))
             return
         }
         choosingSpace = false
@@ -397,8 +397,8 @@ final class AccountModel {
 
     static func refusedBeforeSwitch(_ count: Int) -> String {
         count == 1
-            ? "The server refused 1 change, so it’s only on this iPhone. Switching would lose it. Edit it so it can sync, then try again."
-            : "The server refused \(count) changes, so they’re only on this iPhone. Switching would lose them. Edit them so they can sync, then try again."
+            ? "The server refused 1 change, so it’s only on this iPhone. Switching would lose it. The Account tab says what it is. Edit or delete it, then try again."
+            : "The server refused \(count) changes, so they’re only on this iPhone. Switching would lose them. The Account tab lists them. Edit or delete them, then try again."
     }
 
     func signOut(discardUnsent: Bool = false) {
@@ -535,6 +535,7 @@ final class AccountModel {
     private func settleTraining(reload: Bool) async {
         guard let training, let service else { return }
         training.canEditPrograms = snapshot.context?.canEditPrograms ?? true
+        training.canWriteNotes = snapshot.context?.role != .trainer
         training.ownerJournalScope = snapshot.ownerJournalScope
         switch snapshot.phase {
         case .unavailable, .signedOut:

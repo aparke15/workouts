@@ -8,17 +8,16 @@ In the open rows further down, "on a phone" means the [real-phone checklist](iph
 
 ### Missing on iPhone
 
-| Missing | Web | iPhone today |
-| --- | --- | --- |
-| What a refused change was (#120) | [Sync](../../src/ui/screens/Sync.tsx) lists each refused change with the reason, and shows when it last synced | Only the number of refused changes |
-| Undo after **Swap for today** and **Discard workout** while signed in (#120) | Works | Works only signed out |
+Nothing from the audit is still missing.
 
 **Added since the audit:**
 
 - Shortcuts on the Workout tab (#121): the week strip, **Log weight** and **Start next program** for 14 days after a program ends. See [Workout navigation](../../ios/docs/navigation.md#shortcuts-on-the-workout-tab). Web coverage is in [body.spec.ts](../../e2e/body.spec.ts). On iPhone, it's in `WeekWorkoutsTests`, `JustEndedProgramTests`, `WorkoutWeekTests` and `ProgramLineupTests.testFinishedProgramOffersTheNextOneFromTheWorkoutTab`.
 - Client list extras (#122): sorting by who has been quiet longest, "doesn’t share check-ins", and opening a client from their card. See [Trainers and clients](../../ios/docs/trainer-client.md#in-the-app). Web coverage is in [clients.spec.ts](../../e2e/clients.spec.ts). On iPhone, it's in `CoachingRuleTests` and `CoachingTests`.
+- What a refused change was, when the account last synced, and Undo after **Swap for today** and **Discard workout** while signed in (#120). See [Accounts and sync](../../ios/docs/auth-sync.md). On iPhone, it's in `RefusedChangeTests` and `SignedInUndoTests`.
+- Backups, program files, sheets and CSV while signed in (#119). See [Signed-in files](../../ios/docs/phone-backups.md#signed-in-files-119). Restoring while signed in stays off until #109 and #111 are fixed.
 
-Day notes, the shared exercise library, files while signed in and the other account features are tracked on #119 to #122.
+Day notes, the shared exercise library and the other account features are tracked on #119 to #122.
 
 ### Differences from web
 
@@ -311,6 +310,9 @@ the saved result and closes the offer.
   restoring duplicate logs in order on a slow clock and a changed plan slot.
   [Interval tests](../../ios/WorkoutKit/Tests/WorkoutKitTests/IntervalSetTests.swift)
   also protect an accepted timer result while correcting another set.
+  [Signed-in Undo tests](../../ios/WorkoutKit/Tests/WorkoutKitTests/SignedInUndoTests.swift)
+  cover a swap and a discard before and after they were sent, a second device,
+  a client in a trainer's space, a superset and a change that arrived in between.
 - **UI** · [WorkoutCorrectionTests](../../ios/WorkoutGuyUITests/WorkoutCorrectionTests.swift)
   covers nine journeys, including a failed save and retry, correcting an
   interval from Progress after relaunch, keeping the search filter while

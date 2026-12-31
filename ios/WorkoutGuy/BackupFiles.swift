@@ -95,7 +95,7 @@ enum BackupFiles {
         case PhoneBackupError.unsupportedSource: "Nothing in this backup can be restored here."
         case PhoneBackupError.unsupportedDestination, StoreError.wrongSpace:
             "The programs on this iPhone changed. Close this and try again."
-        case ProgramPermissionError.trainerOnly: TrainingModel.trainerOnly
+        case let problem as ProgramPermissionError: TrainingModel.refusal(problem)
         case let problem as AccountError: AccountModel.message(problem)
         case PhoneBackupError.tooManyRows(let set):
             set == .space ? "This space exceeds 100,000 records." : "This account exceeds 20,000 records."
