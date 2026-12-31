@@ -8,6 +8,9 @@ their email address private. The code is in both apps and switched off.
 Nothing here has been tested against Apple, because the company's developer
 account doesn't exist yet. Follow [the setup](#setup) once it does.
 
+Signing in stays optional on iPhone. Apple is one more way to do it from the
+Account screen. The app keeps working without an account.
+
 ## How it works
 
 | | iPhone | Web |
@@ -22,7 +25,7 @@ account doesn't exist yet. Follow [the setup](#setup) once it does.
 entitlement. Debug and Release leave it out and hide the button, so they still
 install on a phone with such a team. `AppStore` is Release plus the
 entitlement and the button. The scheme's Archive action uses it. When you
-change a Release setting of the app, change `AppStore` too.
+change a Release setting of the app, such as the bundle ID, change `AppStore` too.
 [A test](../../scripts/ios-library/apple-build.test.ts) compares them.
 
 **Hidden addresses.** A person can give us a random
@@ -88,10 +91,9 @@ Do these in order. Keep the key, the secrets and the IDs of the Supabase
 project out of this repository.
 
 1. **App ID.** [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list)
-   → the app's identifier (`com.aparke15.WorkoutGuy`, unless the release uses a
-   new one) → turn on **Sign in with Apple** → "Enable as a primary App ID".
+   → the app's identifier, `dev.integratedsoftware.workoutguy` → turn on **Sign in with Apple** → "Enable as a primary App ID".
 2. **Services ID**, for web. Identifiers → + → Services IDs. Use a different
-   identifier, such as `com.aparke15.WorkoutGuy.web`. People see its description on
+   identifier, such as `dev.integratedsoftware.workoutguy.web`. People see its description on
    Apple's page, so call it "workout guy". Turn on Sign in with Apple →
    Configure: the primary App ID from step 1, domain `<project>.supabase.co`,
    return URL `https://<project>.supabase.co/auth/v1/callback`.
@@ -114,8 +116,10 @@ project out of this repository.
    secrets in a file that you delete afterwards:
 
    ```sh
-   # apple.env, outside the repository:
-   # APPLE_TEAM_ID=…  APPLE_KEY_ID=…  APPLE_APP_ID=<the App ID, not the Services ID>
+   # apple.env, outside the repository. APPLE_APP_ID is the App ID, not the Services ID:
+   # APPLE_TEAM_ID=…
+   # APPLE_KEY_ID=…
+   # APPLE_APP_ID=dev.integratedsoftware.workoutguy
    # APPLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n…\n-----END PRIVATE KEY-----"
    supabase secrets set --env-file <path>/apple.env --project-ref <project>
    supabase functions deploy apple-revoke --project-ref <project>
