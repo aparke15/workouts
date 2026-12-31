@@ -71,10 +71,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo mdutil -a -i off  # Spotlight would index everything the tests write.
+      - run: xcrun -sdk iphonesimulator clang -target arm64-apple-ios18.0-simulator -dynamiclib -o ios/probe/hook.dylib ios/probe/hook.c
       - run: ios/scripts/verify.sh --report "$NAME.json"
         env:
           NAME: ${{ matrix.name }}
           VERIFY_ARGS: ${{ inputs.tests }}
+      - if: always()
+        run: for f in ios/probe/trace-*; do echo "#### $f"; cat "$f"; done
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:

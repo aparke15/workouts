@@ -168,7 +168,7 @@ private struct TimerForm: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
-            .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
+            .toolbar { if ProcessInfo.processInfo.environment["PROBE_NOBAR"] == nil { ToolbarItem(placement: .keyboard) { DismissKeyboard() } } }
         }
     }
 }
