@@ -69,7 +69,7 @@ final class ThemeJourneyTests: XCTestCase {
         let old = field.value as? String ?? ""
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + value)
-        XCTAssertEqual(field.value as? String, value)
+        field.expectText(value)
     }
 
     private func check(_ prefix: String, line: UInt = #line) {

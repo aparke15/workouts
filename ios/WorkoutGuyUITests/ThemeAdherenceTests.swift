@@ -77,7 +77,7 @@ final class ThemeAdherenceTests: XCTestCase {
         let old = field.value as? String ?? ""
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + value)
-        XCTAssertEqual(field.value as? String, value)
+        field.expectText(value)
     }
 
     private func useCustom(base: String, ink: String, accent: String, line: UInt = #line) {

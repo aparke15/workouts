@@ -703,7 +703,7 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(app.textFields["signIn.code"].waitForNonExistence(timeout: 6))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4))
         email.typeText("7")
-        XCTAssertTrue((email.value as? String)?.contains("7") == true)
+        email.expectText("a@example.invalid7")
         tap("signIn.close")
         XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 6))
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))

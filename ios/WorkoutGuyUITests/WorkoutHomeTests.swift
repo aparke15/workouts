@@ -17,6 +17,16 @@ extension XCUIElement {
         } while Date.now < deadline
         return false
     }
+
+    /// Checks what this field holds, once the app has had time to take in the
+    /// last keys. On a slow Mac, typeText returns before that.
+    func expectText(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date.now.addingTimeInterval(5)
+        while value as? String != text, Date.now < deadline {
+            RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+        }
+        XCTAssertEqual(value as? String, text, file: file, line: line)
+    }
 }
 
 @MainActor

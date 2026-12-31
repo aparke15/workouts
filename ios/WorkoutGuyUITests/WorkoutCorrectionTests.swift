@@ -191,7 +191,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         // The lowest visible part, which the bar used to cover.
         weight.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
         weight.typeText("15")
-        XCTAssertEqual(weight.value as? String, "15")
+        weight.expectText("15")
     }
 
     /// Something else changed the program, so nothing is undone and the person is told.

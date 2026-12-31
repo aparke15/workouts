@@ -86,6 +86,7 @@ final class AccountDeletionTests: XCTestCase {
         XCTAssertTrue(any("delete.stays").exists)
         keep("delete-explanation")
         type("remove", into: "delete.typed")
+        app.textFields["delete.typed"].firstMatch.expectText("remove")
         XCTAssertFalse(app.buttons["delete.confirm"].isEnabled)
         tap("delete.close")
         tap("tab.workout")

@@ -147,7 +147,7 @@ final class ExerciseProgressUITests: XCTestCase {
         fixture.tap("Create program")
         fixture.tap("program.edit.strength")
         fixture.enter("edit.name", "Winter")
-        XCTAssertEqual(app.textFields["edit.name"].value as? String, "Winter")
+        app.textFields["edit.name"].expectText("Winter")
         fixture.tap("Done")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
         let historyButton = app.buttons["editor.history"]

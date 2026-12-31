@@ -39,7 +39,7 @@ final class ProgramEditingTests: XCTestCase {
         reveal(field)
         field.tap()
         field.typeText(text)
-        XCTAssertEqual(field.value as? String, text)
+        field.expectText(text)
     }
 
     private func see(_ title: String, line: UInt = #line) {
@@ -218,7 +218,7 @@ final class ProgramEditingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, old, line: line)
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + new)
-        XCTAssertEqual(field.value as? String, new, line: line)
+        field.expectText(new, line: line)
         tap("Done", line: line)
     }
 
@@ -317,7 +317,7 @@ final class ProgramEditingTests: XCTestCase {
         field.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
             .withOffset(CGVector(dx: -13, dy: 0)).tap()
         field.typeText(XCUIKeyboardKey.delete.rawValue + "104")
-        XCTAssertEqual(field.value as? String, "104")
+        field.expectText("104")
         tap("Next: edit program")
         tap("Create program")
         see("Week 1 of 104")
