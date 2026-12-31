@@ -30,11 +30,10 @@ struct BackupView: View {
         var needsChoice: Bool { preview.availableAccountRows > 0 && accountChoice == nil }
     }
 
-    private struct Notice: Identifiable {
+    private struct Notice {
         let title, message: String
         var retryRestore = false
         var resolution: GoalResolution?
-        var id: String { title }
     }
 
     private var title: String {
@@ -93,15 +92,16 @@ struct BackupView: View {
                     restoreButton(review)
                 }
             }
-            .alert(item: $notice) { notice in
+            .alert(notice?.title ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
+                   presenting: notice) { notice in
                 if notice.retryRestore, let review {
-                    return Alert(title: Text(notice.title), message: Text(notice.message),
-                                 primaryButton: .default(Text("Retry")) {
-                                     confirm(review, resolution: notice.resolution)
-                                 },
-                                 secondaryButton: .cancel())
+                    Button("Retry") { confirm(review, resolution: notice.resolution) }
+                    Button("Cancel", role: .cancel) {}
+                } else {
+                    Button("OK", role: .cancel) {}
                 }
-                return Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .default(Text("OK")))
+            } message: { notice in
+                Text(notice.message)
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json], allowsMultipleSelection: false) {
                 result in

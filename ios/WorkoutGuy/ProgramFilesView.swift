@@ -50,10 +50,9 @@ struct ProgramFilesView: View {
     @State private var operation: Task<Void, Never>?
     @State private var notice: Notice?
 
-    private struct Notice: Identifiable {
+    private struct Notice {
         let title, message: String
         var retry = false
-        var id: String { title }
     }
 
     var body: some View {
@@ -107,13 +106,18 @@ struct ProgramFilesView: View {
                         .padding().frame(maxWidth: .infinity).background(theme.base)
                 }
             }
-            .alert(item: $notice) { notice in
+            // Not alert(item:). It can ignore a tap on its button while the view
+            // behind is drawn again, as when an import starts a sync.
+            .alert(notice?.title ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
+                   presenting: notice) { notice in
                 if notice.retry, let review {
-                    return Alert(title: Text(notice.title), message: Text(notice.message),
-                                 primaryButton: .default(Text("Retry")) { confirm(review) },
-                                 secondaryButton: .cancel())
+                    Button("Retry") { confirm(review) }
+                    Button("Cancel", role: .cancel) {}
+                } else {
+                    Button("OK", role: .cancel) {}
                 }
-                return Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .default(Text("OK")))
+            } message: { notice in
+                Text(notice.message)
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json, ProgramSheet.type], allowsMultipleSelection: false) { result in
                 start("Couldn’t open program") {
