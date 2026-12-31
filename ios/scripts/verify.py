@@ -254,6 +254,9 @@ def simulator(name, device_type, runtime):
             if small_mac:
                 slim.turn_off(udid)
             if boot(udid):
+                # Otherwise iOS explains swipe typing on top of the first keyboard that a test opens.
+                simctl("spawn", udid, "defaults", "write", "com.apple.keyboard.preferences",
+                       "DidShowContinuousPathIntroduction", "-bool", "true")
                 if small_mac:
                     slim.turn_off_logs(udid)
                     slim.report(udid)

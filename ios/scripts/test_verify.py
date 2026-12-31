@@ -125,9 +125,9 @@ class VerificationTests(unittest.TestCase):
 
     def test_a_simulator_that_hangs_is_replaced_once(self):
         steps, _ = self.use_a_simulator()
-        self.assertEqual(steps, ["create A", "bootstatus A", "test on A", "delete A"])
+        self.assertEqual(steps, ["create A", "bootstatus A", "spawn A", "test on A", "delete A"])
         steps, log = self.use_a_simulator("bootstatus A")
-        self.assertEqual(steps, ["create A", "bootstatus A", "delete A", "create B", "bootstatus B", "test on B", "delete B"])
+        self.assertEqual(steps, ["create A", "bootstatus A", "delete A", "create B", "bootstatus B", "spawn B", "test on B", "delete B"])
         self.assertIn("Simulator A didn't finish starting in 10 minutes", log)
         steps, _ = self.use_a_simulator("bootstatus A", "bootstatus B")
         self.assertEqual(steps, ["create A", "bootstatus A", "delete A", "create B", "bootstatus B", "delete B",
@@ -143,8 +143,8 @@ class VerificationTests(unittest.TestCase):
         def fail():
             raise SystemExit("1 failed")
         steps, _ = self.use_a_simulator("delete A", tests=fail)
-        self.assertEqual(steps, ["create A", "bootstatus A", "test on A", "delete A", "1 failed"])
-        self.assertEqual(self.use_a_simulator("delete A")[0], ["create A", "bootstatus A", "test on A", "delete A"])
+        self.assertEqual(steps, ["create A", "bootstatus A", "spawn A", "test on A", "delete A", "1 failed"])
+        self.assertEqual(self.use_a_simulator("delete A")[0], ["create A", "bootstatus A", "spawn A", "test on A", "delete A"])
 
     def passes(self, *extra):
         with TemporaryDirectory() as folder, patch.object(verify, "run", return_value=0) as run, patch.object(
