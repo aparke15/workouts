@@ -87,7 +87,8 @@ Mac. The other UI tests were written for iOS 26 and some of their taps miss
 on iOS 18, where the app itself works. To add one to the list, run it there
 first with `-f ios=18 -f tests=…`. The usual reason for a miss is a text
 field in a form. On iOS 18 its frame is the whole row, so tap it with
-`focus()` or `focus(atEnd: true)`, not `tap()`.
+`focus()` or `focus(atEnd: true)`, not `tap()`. The back button has no
+identifier there, so use `backButton`.
 
 ### GitHub's Macs
 

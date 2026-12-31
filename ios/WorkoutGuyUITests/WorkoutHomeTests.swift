@@ -30,6 +30,13 @@ extension XCUIElement {
             .withOffset(CGVector(dx: atEnd ? -margin : 0, dy: 0)).tap()
     }
 
+    /// The back button in this navigation bar, or in the app's. Before iOS 26 it
+    /// has no identifier, only the title of the screen before.
+    var backButton: XCUIElement {
+        if #available(iOS 26, *) { return buttons["BackButton"].firstMatch }
+        return (elementType == .navigationBar ? self : navigationBars.firstMatch).buttons.firstMatch
+    }
+
     /// Checks what this field holds, once the app has had time to take in the
     /// last keys. On a slow Mac, typeText returns before that.
     func expectText(_ text: String, file: StaticString = #filePath, line: UInt = #line) {

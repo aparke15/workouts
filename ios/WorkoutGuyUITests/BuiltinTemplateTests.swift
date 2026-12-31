@@ -67,7 +67,7 @@ final class BuiltinTemplateTests: XCTestCase {
         let field = app.textFields["templates.weight.goblet squat"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Winter")).firstMatch.exists)
-        tap("BackButton")
+        app.backButton.tap()
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         XCTAssertEqual(name.value as? String, "Winter")
         XCTAssertTrue(next.wait(for: \.isHittable, toEqual: true, timeout: 5))
@@ -137,7 +137,7 @@ final class BuiltinTemplateTests: XCTestCase {
         tap("templates.pick.hotel-room")
         see("No equipment needed")
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'Superset'")).count, 3)
-        tap("BackButton")
+        app.backButton.tap()
         tap("templates.cancel")
         tap("templates.workouts")
         tap("templates.gear")
