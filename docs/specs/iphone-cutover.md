@@ -120,7 +120,8 @@ with no errors. Nothing asks to send notifications.
 
 #### 1.2 Make a program
 
-**Setup.** Carry on from 1.1.
+**Setup.** Carry on from 1.1. In Account choose **kg**. Until you do, new
+exercises start in lb with an increment of 5.
 
 1. Tap **New Program** → **From scratch**. Name it "Test A", set 4 weeks and
    tap **Next: edit program**.
@@ -133,9 +134,12 @@ with no errors. Nothing asks to send notifications.
 5. On the Workout tab open Day 1. Under Bench press tap **Superset with next**,
    then **Set manual goal**. For set 1 enter 62.5 and 10, leave **Apply to
    future weeks** off and tap **Save goal**.
+6. Under Barbell row tap **Edit**. Check that the form has the values from step
+   3, add the note "Elbows in" and tap **Save exercise**.
 
-**Expect.** Day 1 shows the two exercises as a superset. Bench press shows
-62.5 kg × 10, then 60 kg × 12 twice. Barbell row shows 50 kg × 12 three times.
+**Expect.** After step 6 it says "Barbell row changed." and offers Undo. Day 1
+shows the two exercises as a superset. Bench press shows 62.5 kg × 10, then
+60 kg × 12 twice. Barbell row shows 50 kg × 12 three times.
 
 - [ ] Passed. What happened:
 
