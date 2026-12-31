@@ -2,8 +2,12 @@
 import json
 import plistlib
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from subprocess import TimeoutExpired
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import slim
@@ -92,6 +96,55 @@ class VerificationTests(unittest.TestCase):
         fragile = {"assistantd", "biomed", "biomesyncd", "gamed", "routined", "sharingd"}
         self.assertFalse((files | fragile) & off)
 
+    def use_a_simulator(self, *stuck, tests=lambda: None):
+        """What happens, step by step, on a Mac where these simctl commands never end. Also the log."""
+        steps, new, log = [], iter("AB"), StringIO()
+
+        def answer(command, timeout=None, **_):
+            udid = next(new) if command[2] == "create" else command[3]
+            steps.append(f"{command[2]} {udid}")
+            if steps[-1] in stuck:
+                self.assertIsNotNone(timeout, f"{steps[-1]} would never end")
+                raise TimeoutExpired(command, timeout)
+            return udid
+
+        def run(command, **settings):
+            answer(command, **settings)
+            return SimpleNamespace(returncode=0)
+
+        with patch.object(verify.subprocess, "check_output", answer), patch.object(
+                verify.subprocess, "run", run), patch.dict(verify.os.environ, SIMULATOR_SLIM="0"), redirect_stdout(log):
+            try:
+                with verify.simulator("Test", "iPhone 17", "iOS 26") as udid:
+                    steps.append(f"test on {udid}")
+                    tests()
+            except SystemExit as end:
+                steps.append(end.code)
+        return steps, log.getvalue()
+
+    def test_a_simulator_that_hangs_is_replaced_once(self):
+        steps, _ = self.use_a_simulator()
+        self.assertEqual(steps, ["create A", "bootstatus A", "test on A", "delete A"])
+        steps, log = self.use_a_simulator("bootstatus A")
+        self.assertEqual(steps, ["create A", "bootstatus A", "delete A", "create B", "bootstatus B", "test on B", "delete B"])
+        self.assertIn("Simulator A didn't finish starting in 10 minutes", log)
+        steps, _ = self.use_a_simulator("bootstatus A", "bootstatus B")
+        self.assertEqual(steps, ["create A", "bootstatus A", "delete A", "create B", "bootstatus B", "delete B",
+                                 "Two new simulators didn't finish starting. Restart CoreSimulatorService"])
+
+    def test_a_stuck_simctl_ends_the_run(self):
+        steps, log = self.use_a_simulator("bootstatus A", "delete A", "create B")
+        self.assertEqual(steps, ["create A", "bootstatus A", "delete A", "create B",
+                                 "simctl create didn't answer in 5 minutes. Restart CoreSimulatorService"])
+        self.assertIn("Simulator A is still there", log)
+
+    def test_a_stuck_delete_keeps_the_result_of_the_tests(self):
+        def fail():
+            raise SystemExit("1 failed")
+        steps, _ = self.use_a_simulator("delete A", tests=fail)
+        self.assertEqual(steps, ["create A", "bootstatus A", "test on A", "delete A", "1 failed"])
+        self.assertEqual(self.use_a_simulator("delete A")[0], ["create A", "bootstatus A", "test on A", "delete A"])
+
     def passes(self, *extra):
         with TemporaryDirectory() as folder, patch.object(verify, "run", return_value=0) as run, patch.object(
                 verify, "host_tests", return_value={"host"}), patch.object(
@@ -99,8 +152,8 @@ class VerificationTests(unittest.TestCase):
                 verify, "discover", return_value={"WorkoutGuyUITests/A/b"}), patch.object(
                 verify, "selection", return_value={"WorkoutGuyUITests/A/b"}), patch.object(
                 verify, "check"), patch.object(
-                verify, "output", return_value='{"testNodes": []}'), patch.object(
-                verify.subprocess, "run"), patch.dict(verify.os.environ, SIMULATOR_SLIM="0"):
+                verify, "output", return_value='{"testNodes": []}'), patch.dict(
+                verify.os.environ, SIMULATOR_SLIM="0"):
             build = Path(folder)
             (build / "xcode/Build/Products").mkdir(parents=True)
             (build / "xcode/Build/Products/App.xctestrun").touch()
