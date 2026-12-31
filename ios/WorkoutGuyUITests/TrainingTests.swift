@@ -1952,7 +1952,8 @@ extension GymTrainingTests {
         enter("Starting weight", "100")
         tap("Done")
         // On an iPhone 16 this row is under the home indicator, where a tap doesn't open its menu.
-        if app.buttons["exercise.lastSet"].frame.maxY > app.frame.maxY - 34 { app.swipeUp(velocity: .slow) }
+        let lastSet = app.buttons["exercise.lastSet"]
+        if lastSet.settlesOnScreen(), lastSet.frame.maxY > app.frame.maxY - 34 { app.swipeUp(velocity: .slow) }
         tap("exercise.lastSet")
         tap("AMRAP")
         tap("Save exercise")
