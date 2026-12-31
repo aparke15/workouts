@@ -72,7 +72,7 @@ struct BackupExportButton: View {
     }
 
     static func message(_ space: String?) -> String {
-        "This backup would have only \(space.map { "“\($0)”" } ?? "your account records") and what’s on this iPhone. Connect and try again to save everything in your account."
+        "This backup would have only what’s on this iPhone: \(space.map { "“\($0)” and " } ?? "")your account records. Connect and try again to save everything in your account."
     }
 
     static func text(_ progress: AccountBackup.Progress?) -> String {

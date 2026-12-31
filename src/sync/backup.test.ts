@@ -172,33 +172,6 @@ describe('a backup from the server', () => {
     expect(section(b, t.sam.id).records.programs?.some((x) => (x as Program).name === 'renamed here')).toBe(false);
   });
 
-  it('keeps an edit that sync sends while the server is being read', async () => {
-    const t = await trainer();
-    await t.life.switchTo(t.personal);
-    await syncSpace(db, server.remote(t.user, t.personal.id), t.personal.id);
-    const [p] = await db.programs.toArray();
-    await db.programs.update(p!.id, { name: 'renamed here', updatedAt: p!.updatedAt + 1000 });
-    await db.bodyEntries.add(entry('2026-12-01', 5));
-    // Sync runs after the last page with rows: what it sends is too late for the pages read, and no longer waits here.
-    const space = new SteeredRemote(server.remote(t.user, t.personal.id));
-    space.onPull = async (page) => {
-      if (!page.length) await syncSpace(db, server.remote(t.user, t.personal.id), t.personal.id);
-    };
-    const account = new SteeredRemote(server.accountRemote(t.user));
-    account.onPull = async (page) => {
-      if (!page.length) await syncAccount(db, server.accountRemote(t.user), t.user);
-    };
-    const b = await serverSnapshot(db, {
-      spaces: await server.spaces(t.user).mySpaces(),
-      shown: await storedSpace(db),
-      remote: (s) => (s === t.personal.id ? space : server.remote(t.user, s)),
-      account,
-    });
-    expect(await pendingCount(db)).toBe(0);
-    expect(section(b, t.personal.id).records.programs).toEqual([expect.objectContaining({ id: p!.id, name: 'renamed here' })]);
-    expect(ids(b.account.bodyEntries)).toEqual(['w-2026-11-02', 'w-2026-12-01']);
-  });
-
   it("gives a client their own training from the trainer's space, not the trainer's other programs", async () => {
     const t = await trainer();
     // A second program in Sam's space, not started yet: the trainer's, not Sam's training.

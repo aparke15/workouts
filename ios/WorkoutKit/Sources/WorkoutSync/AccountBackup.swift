@@ -50,6 +50,8 @@ struct BackupPages {
     let spaces: () async throws -> [Membership]
     let page: (BackupPage) async throws -> Data
     let unsent: () async throws -> UnsentRecords
+    /// The shown space as this phone has it. A client's holds only their own training.
+    let phone: () async throws -> BackupRules.Section
     let progress: @Sendable (AccountBackup.Progress) -> Void
 
     /// Personal first, then clients' spaces, then trainers', by name.
@@ -65,8 +67,10 @@ struct BackupPages {
     func read(_ before: UnsentRecords, at: Int64) async throws -> AccountBackup {
         let rules = BackupRules()
         let list = Self.ordered(try await spaces())
-        // Removed from the shown space. The next sync closes it here first.
-        guard shown == ShownSpace.local.id || list.contains(where: { $0.id == shown }) else { throw SessionError.scopeChanged }
+        // Removed from the shown space already. The next sync takes it off this
+        // phone, so what's here goes in the file. Read it before anything else.
+        let removed = shown != ShownSpace.local.id && !list.contains { $0.id == shown }
+        let kept = removed ? try await phone() : nil
         var records = 0, bytes = 0
         var sections = [BackupRules.Section]()
 
@@ -114,6 +118,10 @@ struct BackupPages {
             if space.role == .client { rows = rules.clientTraining(rows) }
             try fits(rows, .space)
             sections.append(.init(info: AccountSpace(space).backupInfo, records: rows))
+        }
+        if let kept, rules.rowCount(kept.records) > 0 {
+            try fits(kept.records, .space)
+            sections.append(kept)
         }
         let account = overlay(try await pull(nil, list.count + 1), try await unsent(), \.account)
         try fits(account, .account)

@@ -1,4 +1,5 @@
 import Foundation
+import WorkoutDomain
 import WorkoutStore
 
 /// Everything a build needs to reach an identity provider and the record
@@ -676,12 +677,18 @@ public actor AccountService {
         guard let session = current(scope), let opened = context else { throw AccountError.scopeChanged }
         // Refuses a loading space or a workout in progress before any request.
         let unsent = try await perform(in: scope) { try $0.unsentRecords() }
+        let shown = opened.shownSpace
         var reason = AccountBackup.Reason.offline
         if online {
             do {
                 let reader = BackupPages(shown: scope.shown.id, spaces: { try await session.backupSpaces() },
                                          page: { try await session.backupPage($0) },
                                          unsent: { try await session.command { try $0.unsentRecords() } },
+                                         phone: {
+                                             guard let info = shown?.backupInfo else { throw SessionError.scopeChanged }
+                                             let file = try RecordValue(json: await session.command { try $0.phoneBackup(as: info, at: at) })
+                                             return .init(info: info, records: file["spaces"].elements?.first?["records"] ?? [:])
+                                         },
                                          progress: progress)
                 let made = try await reader.read(unsent, at: at)
                 guard current(scope) != nil else { throw AccountError.scopeChanged }
@@ -703,7 +710,6 @@ public actor AccountService {
                 }
             }
         }
-        let shown = opened.shownSpace
         let data = try await perform(in: scope) { try $0.phoneBackup(as: shown?.backupInfo, at: at) }
         return try AccountBackup(data, at: at, source: .phone(reason, space: shown?.title))
     }

@@ -203,10 +203,33 @@ final class SignedInFilesTests: XCTestCase {
         XCTAssertEqual(made.source, .phone(.unavailable, space: "My programs"), "a server problem isn't called offline")
     }
 
+    /// The next sync takes the space off the phone, so this may be the last chance to keep it.
+    func testBackupKeepsTheShownSpaceAfterItsTrainerRemovedTheClient() async throws {
+        let remote = server()
+        let (phone, scope) = try await signIn("both@example.invalid", remote)
+        try peer(remote, "space-pat", .programs, ["id": "other", "name": "Not mine", "weeks": 1, "isTemplate": false, "updatedAt": 10])
+        try await log("sent", "program-pat", phone, scope)
+        _ = await phone.account.sync(online: true)
+        try await log("unsent", "program-pat", phone, scope)
+        let here = try await phone.account.perform(in: scope) { try $0.record(.programs, id: "other") }
+        XCTAssertNotNil(here, "the trainer's other program is on this phone")
+        remote.removeMembership("both@example.invalid", space: "space-pat")
+
+        let made = try await phone.account.backup(in: scope, online: true, at: now)
+        XCTAssertEqual(made.source, .server)
+        let file = try RecordValue(json: made.data)
+        XCTAssertEqual(ids(file["spaces"]), ["space-both", "space-lee", "space-pat"], "the server's spaces, then this phone's")
+        let pat = try section(file, "space-pat")
+        XCTAssertEqual(pat["role"], "client")
+        XCTAssertEqual(ids(pat["records"]["setLogs"]).sorted(), ["sent", "unsent"])
+        XCTAssertEqual(ids(pat["records"]["programs"]), ["program-pat"], "only the client's own training")
+        XCTAssertEqual(ids(try section(file, "space-both")["records"]["programs"]), ["program-both"])
+    }
+
     // MARK: stopped halfway
 
     func testBackupStopsWhenTheSpaceOrAccountChangesHalfway() async throws {
-        for change in ["switch", "sign out", "removed", "cancel"] {
+        for change in ["switch", "sign out", "removed", "shown removed", "cancel"] {
             let remote = server()
             let (phone, scope) = try await signIn("both@example.invalid", remote)
             let hold = remote.holdNextBackupPage(), account = phone.account, at = now
@@ -217,6 +240,7 @@ final class SignedInFilesTests: XCTestCase {
             case "sign out": _ = try await account.signOut(discardUnsent: false, online: true)
             // Lee's space now reads as empty. The file must not pretend it is.
             case "removed": remote.removeMembership("both@example.invalid", space: "space-lee")
+            case "shown removed": remote.removeMembership("both@example.invalid", space: "space-pat")
             default: task.cancel()
             }
             hold.release.open()

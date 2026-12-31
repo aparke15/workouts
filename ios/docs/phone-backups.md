@@ -22,6 +22,9 @@ These follow web (`src/sync/backup.ts`, `src/domain/backup.ts`,
   the first request and again after each server read, so an edit that syncs
   meanwhile is in the file. In a trainer's space the file holds only the
   client's own training.
+- **Removed from the space on screen.** When the server no longer lists it as
+  the backup starts, its section comes from the phone, as on web. The next
+  sync takes the space off the phone.
 - **No connection.** The app says so, names the one space the phone has, and
   asks before saving that. The same happens when the server fails.
 - **Stopped halfway.** Switching spaces, signing out, losing a space or
