@@ -30,7 +30,7 @@ struct BackupNudge: View {
     /// first sync finishes. Don't flash the card in between.
     private func firstSync(_ facts: BackupFacts) -> Bool {
         guard facts.signedIn, facts.syncedAt == nil else { return false }
-        return account.snapshot.activity == .syncing || account.snapshot.activity == .loading
+        return account.snapshot.activity == .syncing || account.snapshot.spaceLocked
     }
 
     var body: some View {
