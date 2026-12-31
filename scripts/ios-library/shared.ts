@@ -118,10 +118,10 @@ export function sharedCases() {
   const metrics: Metric[] = ['weight_reps', 'reps_only', 'time'];
   const input = past();
   const histories = buildHistories(input);
-  const suggest = (typed: string, metric: Metric) => {
+  const suggest = (typed: string) => {
     const match = findInLibrary(typed, library);
     const exact = match && libraryKey(match.name) === libraryKey(typed);
-    return exact ? [] : searchLibrary(typed, library.filter((e) => e.metric === metric), 5);
+    return exact ? [] : searchLibrary(typed, library, 5);
   };
 
   const toggles: { main: boolean; muscle: Muscle }[] = [
@@ -155,12 +155,11 @@ export function sharedCases() {
     training: { programs: input.programs, exercises: input.exercises, logs: input.logs, date: NOW },
     muscles: muscleWeek(input, (n) => findInLibrary(n, library), weekStart(NOW)),
     // What the new-exercise form offers (ExerciseForm `done`, NameField `doneNow` and `suggestions`).
-    // The iPhone's form keeps library suggestions to the way the exercise is logged.
-    done: ['synthetic', 'Synthetic pull', 'press', 'back', 'squat', 'my own press', 'own  PRESS', 'steps', 'zzz', ' '].flatMap((typed) => metrics.map((metric) => {
+    done: ['synthetic', 'Synthetic pull', 'press', 'back', 'squat', 'my own press', 'own  PRESS', 'steps', 'zzz', 'plan', ' '].flatMap((typed) => metrics.map((metric) => {
       const known = historyFor(histories, typed, metric);
       const done = typed.trim() && !known ? searchHistories(histories.values(), typed, 3).filter((h) => libraryKey(h.name) !== libraryKey(typed)) : [];
       const keys = new Set(done.map((h) => libraryKey(h.name)));
-      return { typed, metric, known: known?.name ?? null, done: done.map((h) => [h.name, h.metric]), suggestions: names(suggest(typed, metric)).filter((n) => !keys.has(libraryKey(n))) };
+      return { typed, metric, known: known?.name ?? null, done: done.map((h) => [h.name, h.metric]), suggestions: names(suggest(typed)).filter((n) => !keys.has(libraryKey(n))) };
     })),
   };
 }

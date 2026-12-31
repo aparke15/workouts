@@ -141,7 +141,7 @@ final class SharedLibraryTests: XCTestCase {
             let done = DoneBefore.names(histories, typed: typed, metric: metric)
             XCTAssertEqual(DoneBefore.exact(histories, name: typed, metric: metric)?.name, c["known"].text, label)
             XCTAssertEqual(done.map { [$0.name, $0.metric] }, c["done"].elements?.map(names), label)
-            XCTAssertEqual(library.match(typed, metric: metric).without(done.map(\.name)).suggestions.map(\.name),
+            XCTAssertEqual(library.match(typed).without(done.map(\.name)).suggestions.map(\.name),
                            names(c["suggestions"]), label)
         }
     }
