@@ -2,14 +2,14 @@ import SwiftUI
 import UIKit.UIGestureRecognizerSubclass
 
 extension View {
-    /// On iOS 18, a scroll that starts on a button in a sheet's `ScrollView`
-    /// doesn't end the press. The button then acts as the finger lifts.
+    /// In a sheet, a scroll that starts on a button doesn't always end the
+    /// press. The button then acts as the finger lifts. iOS 26 and 27 do this in
+    /// a `ScrollView` once the finger has rested for a tenth of a second. iOS 18
+    /// does it there at once, and in a list after a third of a second.
     ///
     /// The app's root view has this once. It watches the whole window, so it
     /// covers every sheet, also a new one.
-    @ViewBuilder func scrollingEndsPresses() -> some View {
-        if #available(iOS 26, *) { self } else { background(WindowWatcher()) }
-    }
+    func scrollingEndsPresses() -> some View { background(WindowWatcher()) }
 }
 
 private struct WindowWatcher: UIViewRepresentable {
@@ -46,6 +46,8 @@ private final class ScrollingEndsPresses: UIGestureRecognizer {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         for recognizer in touches.flatMap({ $0.gestureRecognizers ?? [] }) {
             if let pan = recognizer as? UIPanGestureRecognizer {
+                // Those on the window only stretch a glass button under the finger.
+                if pan.view is UIWindow { continue }
                 pan.addTarget(self, action: #selector(moved(_:)))
                 pans.append(pan)
             } else if NSStringFromClass(type(of: recognizer)).contains("SwiftUI") {

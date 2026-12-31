@@ -58,10 +58,10 @@ extension XCUIElement {
 
 @MainActor
 extension XCUIElement {
-    /// Scrolls with a finger that starts on this element and lifts while it still moves.
-    func drag(by distance: CGFloat) {
+    /// Scrolls with a finger that rests on this element first, and lifts while it still moves.
+    func drag(by distance: CGFloat, after rest: TimeInterval = 0.05) {
         let middle = coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: distance)),
+        middle.press(forDuration: rest, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: distance)),
                      withVelocity: .default, thenHoldForDuration: 0)
     }
 }

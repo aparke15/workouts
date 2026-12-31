@@ -111,7 +111,7 @@ final class AccountDeletionTests: XCTestCase {
         never("Program A")
     }
 
-    /// On iOS 18, a scroll in a sheet also pressed the button it started on.
+    /// iOS alone would press the button that such a drag starts on (ScrollingEndsPresses.swift).
     func testScrollingFromTheDeleteButtonDeletesNothing() {
         launch()
         signIn()
@@ -121,11 +121,11 @@ final class AccountDeletionTests: XCTestCase {
         let confirm = app.buttons["delete.confirm"].firstMatch
         for _ in 0..<6 where !confirm.settlesOnScreen() { app.swipeUp() }
         XCTAssertTrue(confirm.isEnabled)
-        for distance: CGFloat in [-20, 25, -120, 120] {
+        for (distance, rest) in [(-20, 0.05), (25, 0.35), (-120, 0.35), (120, 0.05)] as [(CGFloat, TimeInterval)] {
             XCTAssertTrue(confirm.settlesOnScreen(), "The next scroll wouldn’t start on the button")
-            confirm.drag(by: distance)
+            confirm.drag(by: distance, after: rest)
             RunLoop.current.run(until: .now.addingTimeInterval(1))
-            XCTAssertTrue(confirm.exists && confirm.isEnabled, "Scrolling by \(distance) points deleted the account")
+            XCTAssertTrue(confirm.exists && confirm.isEnabled, "Scrolling by \(distance) points after \(rest) seconds deleted the account")
         }
         tap("delete.close")
         tap("tab.workout")

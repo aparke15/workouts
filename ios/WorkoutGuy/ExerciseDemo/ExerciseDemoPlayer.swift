@@ -108,7 +108,7 @@ private struct DemoControls: View {
                         .accessibilityIdentifier("demo.figure")
                         .angleProbe(playback.yaw)
                         .contentShape(Rectangle())
-                        // On iOS 18, scrollingEndsPresses() would end a DragGesture as soon as the finger drifts.
+                        // scrollingEndsPresses() would end a DragGesture as soon as the finger drifts.
                         .gesture(SidewaysDrag { _, distance in
                             if proxy.size.width > 0 { playback.drag(distance / proxy.size.width) }
                         })

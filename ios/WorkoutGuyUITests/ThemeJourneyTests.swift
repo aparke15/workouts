@@ -108,23 +108,23 @@ final class ThemeJourneyTests: XCTestCase {
         XCTAssertFalse(button("kg").isSelected)
     }
 
-    /// On iOS 18, a scroll in a sheet also pressed the button it started on.
+    /// iOS alone would press the button that such a drag starts on (ScrollingEndsPresses.swift).
     func testScrollingOrClosingTheSheetPressesNothing() {
         launch()
         openThemes(showing: "Midnight")
         let system = button("theme.option.system")
         XCTAssertTrue(system.settlesOnScreen())
-        system.drag(by: 500)
+        system.drag(by: 500, after: 0.35)
         XCTAssertTrue(button("theme.done").waitForNonExistence(timeout: 5), "The drag didn’t close the sheet")
         XCTAssertEqual(button("account.theme").value as? String, "Midnight")
 
         tap("account.theme")
         let plum = button("theme.option.plum"), navy = button("theme.option.navy")
-        for distance: CGFloat in [-20, 25, -120, 120] {
+        for (distance, rest) in [(-20, 0.05), (25, 0.35), (-120, 0.35), (120, 0.05)] as [(CGFloat, TimeInterval)] {
             XCTAssertTrue(plum.settlesOnScreen(), "The next scroll wouldn’t start on the button")
-            plum.drag(by: distance)
+            plum.drag(by: distance, after: rest)
             RunLoop.current.run(until: .now.addingTimeInterval(1))
-            XCTAssertFalse(plum.isSelected, "Scrolling by \(distance) points picked a theme")
+            XCTAssertFalse(plum.isSelected, "Scrolling by \(distance) points after \(rest) seconds picked a theme")
         }
 
         // A tap can last, and the finger can slip a little.
