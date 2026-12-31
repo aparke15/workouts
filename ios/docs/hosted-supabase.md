@@ -31,7 +31,7 @@ for this project. Pass the test target's configured scheme in
 unconfirmed. The checker never guesses it from the project or bundle name.
 
 ```sh
-export WorkoutSyncCallbackScheme=com.aparke15.workoutguy
+export WorkoutSyncCallbackScheme=dev.integratedsoftware.workoutguy
 pnpm ios:supabase:hosted --existing-read-only --with-management < "$TOKEN_FILE"
 ```
 
@@ -50,10 +50,14 @@ As of 2026-12-28 the public and Management API checks passed against
 production: services healthy, schema and RPC routes present, email and
 Google enabled, codes in both email templates, and the
 [verification page](https://github.com/aparke15/workouts/pull/254) served
-with the Turnstile script and frame allowed. The redirect list contains
-`com.aparke15.workoutguy://auth-callback`, the scheme the app declares in
-Debug and Release. The [sign-in checks](auth-sync.md#before-live-sync-is-turned-on)
-list what has been tried by hand and what is still open.
+with the Turnstile script and frame allowed.
+
+The redirect list contains `com.aparke15.workoutguy://auth-callback`, an
+address the app no longer uses. The app now declares
+`dev.integratedsoftware.workoutguy` in Debug and Release, so the callback
+check above fails until the new address is allowed. Follow the
+[steps before live sync](auth-sync.md#before-live-sync-is-turned-on),
+which also list what has been tried by hand and what is still open.
 
 Set `WorkoutSyncVerificationHost` to `workout-guy.pages.dev` when testing
 the release host. Keep the matching public site key in the build settings.

@@ -1,0 +1,110 @@
+{
+  "about": "How two versions of one set plan become one (docs/adr/0012). Every place that merges set plans runs these cases: push_records in supabase/schema.sql, the web app and the iPhone app. Both orders give the same result. Each version is `plan` with its own fields on top.",
+  "plan": { "id": "squat:w4:s1", "programId": "p", "exerciseId": "squat", "week": 4, "setNumber": 1, "goalReps": 5, "createdAt": 100 },
+  "cases": [
+    {
+      "name": "a goal set by hand survives goals worked out again later on another phone",
+      "versions": [
+        { "goalWeight": 45, "override": { "weight": 80, "reps": 5, "propagate": false }, "overrideAt": 2000, "updatedAt": 2000 },
+        { "goalWeight": 50, "updatedAt": 5000 }
+      ],
+      "merged": { "goalWeight": 50, "override": { "weight": 80, "reps": 5, "propagate": false }, "overrideAt": 2000, "updatedAt": 5001 }
+    },
+    {
+      "name": "the goal set last wins over an earlier one on a newer row",
+      "versions": [
+        { "goalWeight": 45, "override": { "weight": 80, "reps": 5, "propagate": true }, "overrideAt": 2000, "updatedAt": 2000 },
+        { "goalWeight": 50, "override": { "weight": 60, "reps": 5, "propagate": false }, "overrideAt": 1000, "updatedAt": 5000 }
+      ],
+      "merged": { "goalWeight": 50, "override": { "weight": 80, "reps": 5, "propagate": true }, "overrideAt": 2000, "updatedAt": 5001 }
+    },
+    {
+      "name": "a goal cleared by hand stays cleared",
+      "versions": [
+        { "goalWeight": 45, "overrideAt": 2000, "updatedAt": 2000 },
+        { "goalWeight": 50, "override": { "weight": 60, "reps": 5, "propagate": false }, "overrideAt": 1000, "updatedAt": 5000 }
+      ],
+      "merged": { "goalWeight": 50, "overrideAt": 2000, "updatedAt": 5001 }
+    },
+    {
+      "name": "a goal set after it was cleared stays",
+      "versions": [
+        { "goalWeight": 50, "overrideAt": 2000, "updatedAt": 5000 },
+        { "goalWeight": 45, "override": { "weight": 60, "reps": 5, "propagate": false }, "overrideAt": 3000, "updatedAt": 3000 }
+      ],
+      "merged": { "goalWeight": 50, "override": { "weight": 60, "reps": 5, "propagate": false }, "overrideAt": 3000, "updatedAt": 5001 }
+    },
+    {
+      "name": "nothing is combined when the newer row has the goal set last",
+      "versions": [
+        { "goalWeight": 50, "override": { "weight": 60, "reps": 5, "propagate": false }, "overrideAt": 1000, "updatedAt": 5000 },
+        { "goalWeight": 45, "override": { "weight": 80, "reps": 5, "propagate": false }, "overrideAt": 6000, "updatedAt": 6000 }
+      ],
+      "merged": { "goalWeight": 45, "override": { "weight": 80, "reps": 5, "propagate": false }, "overrideAt": 6000, "updatedAt": 6000 }
+    },
+    {
+      "name": "a goal from before goals had a time gives way to one with a time",
+      "versions": [
+        { "goalWeight": 45, "override": { "weight": 80, "reps": 5, "propagate": false }, "overrideAt": 2000, "updatedAt": 2000 },
+        { "goalWeight": 50, "override": { "weight": 60, "reps": 5, "propagate": false }, "updatedAt": 5000 }
+      ],
+      "merged": { "goalWeight": 50, "override": { "weight": 80, "reps": 5, "propagate": false }, "overrideAt": 2000, "updatedAt": 5001 }
+    },
+    {
+      "name": "with no times to compare, the newer row decides",
+      "versions": [
+        { "goalWeight": 45, "override": { "weight": 80, "reps": 5, "propagate": false }, "updatedAt": 2000 },
+        { "goalWeight": 50, "override": { "weight": 60, "reps": 5, "propagate": false }, "updatedAt": 5000 }
+      ],
+      "merged": { "goalWeight": 50, "override": { "weight": 60, "reps": 5, "propagate": false }, "updatedAt": 5000 }
+    },
+    {
+      "name": "the same goal set on both phones keeps the later time",
+      "versions": [
+        { "goalWeight": 45, "override": { "weight": 80, "reps": 5, "propagate": false }, "overrideAt": 2000, "updatedAt": 2000 },
+        { "goalWeight": 50, "override": { "propagate": false, "reps": 5, "weight": 80 }, "overrideAt": 1000, "updatedAt": 5000 }
+      ],
+      "merged": { "goalWeight": 50, "override": { "weight": 80, "reps": 5, "propagate": false }, "overrideAt": 2000, "updatedAt": 5001 }
+    },
+    {
+      "name": "an app from before goal times changed the goal and kept the time it found",
+      "versions": [
+        { "goalWeight": 45, "override": { "weight": 80, "reps": 5, "propagate": false }, "overrideAt": 2000, "updatedAt": 2000 },
+        { "goalWeight": 45, "override": { "weight": 90, "reps": 5, "propagate": false }, "overrideAt": 2000, "updatedAt": 3000 }
+      ],
+      "merged": { "goalWeight": 45, "override": { "weight": 90, "reps": 5, "propagate": false }, "overrideAt": 3000, "updatedAt": 3001 }
+    },
+    {
+      "name": "an app from before goal times cleared the goal and kept the time it found",
+      "versions": [
+        { "goalWeight": 45, "override": { "weight": 80, "reps": 5, "propagate": false }, "overrideAt": 2000, "updatedAt": 2000 },
+        { "goalWeight": 45, "overrideAt": 2000, "updatedAt": 3000 }
+      ],
+      "merged": { "goalWeight": 45, "overrideAt": 3000, "updatedAt": 3001 }
+    },
+    {
+      "name": "a removed set stays removed",
+      "versions": [
+        { "goalWeight": 45, "override": { "weight": 80, "reps": 5, "propagate": false }, "overrideAt": 2000, "updatedAt": 2000 },
+        { "goalWeight": 45, "updatedAt": 5000, "deletedAt": 5000 }
+      ],
+      "merged": { "goalWeight": 45, "updatedAt": 5000, "deletedAt": 5000 }
+    },
+    {
+      "name": "a set removed and planned again starts without the old goal",
+      "versions": [
+        { "goalWeight": 45, "override": { "weight": 80, "reps": 5, "propagate": false }, "overrideAt": 2000, "updatedAt": 2000 },
+        { "goalWeight": 50, "updatedAt": 5000, "createdAt": 4000 }
+      ],
+      "merged": { "goalWeight": 50, "updatedAt": 5000, "createdAt": 4000 }
+    },
+    {
+      "name": "a goal set on a set that each phone planned for itself is kept",
+      "versions": [
+        { "goalWeight": 45, "override": { "weight": 80, "reps": 5, "propagate": false }, "overrideAt": 2000, "updatedAt": 2000, "createdAt": 1000 },
+        { "goalWeight": 50, "updatedAt": 5000, "createdAt": 1500 }
+      ],
+      "merged": { "goalWeight": 50, "override": { "weight": 80, "reps": 5, "propagate": false }, "overrideAt": 2000, "updatedAt": 5001, "createdAt": 1500 }
+    }
+  ]
+}

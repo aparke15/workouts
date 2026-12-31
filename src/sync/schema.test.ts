@@ -1,11 +1,13 @@
 import 'fake-indexeddb/auto';
+import { readFileSync } from 'node:fs';
 import type { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
+import goalMerge from '../../fixtures/goal-merge.json' with { type: 'json' };
 import { ACCOUNT_KINDS, CLIENT_WRITABLE, RECORD_KINDS, TRAINER_UNWRITABLE } from '../domain/kinds';
 import { db } from '../db/db';
 import { startWorkoutTemplate } from '../db/oneOff';
 import { WORKOUT_TEMPLATES } from '../db/workoutTemplates';
-import { START_TIMEOUT_MS, schemaSql, startServer } from './testServer';
+import { START_TIMEOUT_MS, forgetGoalTimes, schemaSql, startServer } from './testServer';
 
 /*
  * Runs supabase/schema.sql against a real Postgres (PGlite) with a minimal stand-in for
@@ -640,6 +642,132 @@ describe('personal records', () => {
   it('goes with the account', async () => {
     await as(CLIENT, () => pg.query('select public.delete_account()'));
     expect((await pg.query('select * from public.account_records where user_id = $1', [CLIENT])).rows).toEqual([]);
+  });
+});
+
+/*
+ * A set plan holds two things that change on their own: the goals the app works out, and the goal
+ * someone set by hand (override, with the time it was set or cleared in overrideAt). See docs/adr/0012.
+ */
+describe('goals set by hand', () => {
+  const COACH = '00000000-0000-0000-0000-0000000000d1';
+  const LIFTER = '00000000-0000-0000-0000-0000000000d2';
+  type Plan = { id: string; updatedAt: number } & Record<string, unknown>;
+  let spaceId = '';
+  let n = 0;
+  /** A set plan of its own for each test. */
+  const slot = () => ({ ...goalMerge.plan, id: `squat:w4:s${++n}`, setNumber: n });
+  const pushPlans = (user: string, ...plans: Plan[]) =>
+    as(user, () => pushAll(spaceId, plans.map((p) => ({ kind: 'setPlans', id: p.id, data: p, updated_at: p.updatedAt }))));
+  const stored = async (id: string) =>
+    (await pg.query<{ data: Plan; updated_at: string; rev: string }>(`select data, updated_at, rev from public.records where space_id = $1 and kind = 'setPlans' and id = $2`, [spaceId, id])).rows[0]!;
+  const goal = (weight: number, at?: number) => ({ override: { weight, reps: 5, propagate: false }, ...(at === undefined ? {} : { overrideAt: at }) });
+
+  beforeAll(async () => {
+    await pg.exec(`insert into auth.users values ('${COACH}', 'goals@example.test'), ('${LIFTER}', 'lifter@example.test')`);
+    await as(COACH, () => pg.query(`select public.set_account_type('trainer')`));
+    const s = await as(COACH, () => pg.query<{ id: string; invite_code: string }>(`select * from public.create_space('goals')`));
+    spaceId = s.rows[0]!.id;
+    await join(LIFTER, s.rows[0]!.invite_code);
+  });
+
+  describe.each(goalMerge.cases.map((c) => [c.name, c] as const))('%s', (_name, { versions, merged }) => {
+    it.each([
+      ['in that order', [0, 1]],
+      ['the other way round', [1, 0]],
+    ] as const)('%s', async (_, order) => {
+      const plan = slot();
+      const want = { ...plan, ...merged } as Plan;
+      let back: Returned[] = [];
+      const sent = order.map((i) => ({ ...plan, ...versions[i] }) as Plan);
+      for (const p of sent) back = await pushPlans(COACH, p);
+      const row = await stored(plan.id);
+      expect(row.data).toEqual(want);
+      expect(Number(row.updated_at)).toBe(want.updatedAt);
+      // The phone that pushed last is told what was stored, unless that's what it sent.
+      if (JSON.stringify(sent[1]) === JSON.stringify({ ...plan, ...merged })) expect(back).toEqual([]);
+      else expect(back).toEqual([expect.objectContaining({ id: plan.id, data: want, refused: null })]);
+
+      // Sent again, as after a lost reply: nothing changes, so nothing goes out to other phones.
+      for (const p of sent) await pushPlans(COACH, p);
+      expect(await stored(plan.id)).toEqual(row);
+    });
+  });
+
+  it('merges a phone that logged offline with a goal its trainer set meanwhile, whoever syncs first', async () => {
+    const plan = slot();
+    await pushPlans(COACH, { ...plan, goalWeight: 45, updatedAt: 1000 });
+    await pushPlans(COACH, { ...plan, goalWeight: 45, ...goal(80, 2000), updatedAt: 2000 });
+    const [back] = await pushPlans(LIFTER, { ...plan, goalWeight: 50, updatedAt: 3000 });
+    expect(back!.data).toMatchObject({ goalWeight: 50, ...goal(80, 2000), updatedAt: 3001 });
+    // What the phone takes from that is the stored row, so it has nothing left to send.
+    expect(await pushPlans(LIFTER, back!.data as Plan)).toEqual([]);
+    // The lifter may set goals too, and the later choice wins whoever made it.
+    expect(await pushPlans(LIFTER, { ...(back!.data as Plan), ...goal(85, 4000), updatedAt: 4000 })).toEqual([]);
+    expect((await stored(plan.id)).data).toMatchObject({ goalWeight: 50, ...goal(85, 4000) });
+  });
+
+  it("a goal changed in an app from before goal times can't be undone by a phone that hasn't seen it", async () => {
+    const plan = slot();
+    await pushPlans(COACH, { ...plan, goalWeight: 45, ...goal(80, 2000), updatedAt: 2000 });
+    // The old app sets 90 and keeps the 2000 it downloaded. The other phone still has 80, and works its goals out again.
+    await pushPlans(LIFTER, { ...plan, goalWeight: 45, ...goal(90, 2000), updatedAt: 3000 });
+    const [back] = await pushPlans(COACH, { ...plan, goalWeight: 50, ...goal(80, 2000), updatedAt: 5000 });
+    expect(back!.data).toMatchObject({ goalWeight: 50, ...goal(90, 3000) });
+  });
+
+  it('gives a goal dated ahead the server time, and still takes one set after it', async () => {
+    const plan = slot();
+    const before = nowMs();
+    const ahead = before + 7_200_000;
+    const [back] = await pushPlans(COACH, { ...plan, ...goal(80, ahead), updatedAt: before });
+    const at = back!.data as unknown as { overrideAt: number };
+    expect(at.overrideAt).toBeGreaterThanOrEqual(before);
+    expect(at.overrideAt).toBeLessThanOrEqual(nowMs());
+    const later = nowMs() + 1000;
+    expect(await pushPlans(COACH, { ...plan, ...goal(85, later), updatedAt: later })).toEqual([]);
+    expect((await stored(plan.id)).data).toMatchObject(goal(85, later));
+  });
+
+  it('counts a goal as later than the one it replaced, even with both clocks ahead', async () => {
+    const plan = slot();
+    const halfHourAhead = nowMs() + 1_800_000;
+    await pushPlans(COACH, { ...plan, ...goal(80, halfHourAhead), updatedAt: halfHourAhead });
+    // This phone is two hours ahead. It has the 80, and its user picks 85 instead.
+    const twoHoursAhead = nowMs() + 7_200_000;
+    const [back] = await pushPlans(LIFTER, { ...plan, ...goal(85, twoHoursAhead), updatedAt: twoHoursAhead });
+    expect(back!.data).toMatchObject(goal(85, halfHourAhead + 1));
+    // The first phone still has 80 and hasn't seen the 85.
+    const [first] = await pushPlans(COACH, { ...plan, goalWeight: 50, ...goal(80, halfHourAhead), updatedAt: halfHourAhead + 5000 });
+    expect(first!.data).toMatchObject({ goalWeight: 50, ...goal(85, halfHourAhead + 1) });
+  });
+
+  it("treats a time that isn't a number as none", async () => {
+    const plan = slot();
+    await pushPlans(COACH, { ...plan, ...goal(80, 2000), updatedAt: 2000 });
+    const [back] = await pushPlans(COACH, { ...plan, goalWeight: 50, ...goal(60), overrideAt: 'soon', updatedAt: 5000 });
+    expect(back).toMatchObject({ refused: null, data: { goalWeight: 50, ...goal(80, 2000) } });
+  });
+
+  it('has a check for the SQL editor that says whether the database does this, and stores nothing', async () => {
+    const check = readFileSync(new URL('../../supabase/checks/goal-times.sql', import.meta.url), 'utf8');
+    const counts = async () => (await pg.query('select (select count(*) from public.spaces) as spaces, (select count(*) from public.space_members) as members, (select count(*) from public.records) as records')).rows;
+    const before = await counts();
+    await pg.exec(check);
+    await forgetGoalTimes(pg);
+    try {
+      await expect(pg.exec(check)).rejects.toThrow(/does not keep goals set by hand yet/);
+    } finally {
+      await pg.exec(schemaSql());
+    }
+    await pg.exec(check);
+    expect(await counts()).toEqual(before);
+  });
+
+  it('leaves every other kind of record to its own time', async () => {
+    const at = (updatedAt: number, overrideAt: number) => ({ kind: 'setLogs', id: 'log', data: { id: 'log', updatedAt, overrideAt, createdAt: 1 }, updated_at: updatedAt });
+    await as(COACH, () => pushAll(spaceId, [at(2000, 9000)]));
+    expect(await as(COACH, () => pushAll(spaceId, [at(3000, 1)]))).toEqual([]);
   });
 });
 

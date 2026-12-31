@@ -1459,7 +1459,9 @@ final class AccountServiceTests: XCTestCase {
         remote.dropConnection(afterSpacePulls: 1)
         let interrupted = try await account.request(.switchSpace("space-a"), from: placeholder, online: true)
         XCTAssertEqual(interrupted.phase, .ready)
-        XCTAssertEqual(interrupted.activity, .loading)
+        XCTAssertEqual(interrupted.activity, .offline, "say that the load stopped")
+        XCTAssertTrue(interrupted.spaceLocked)
+        XCTAssertNil(interrupted.ownerJournalScope)
         XCTAssertNil(interrupted.trainingScope, "arrivals stay hidden until the load settles")
         let hidden = try XCTUnwrap(interrupted.context?.scope)
         await fails(.loading) {
