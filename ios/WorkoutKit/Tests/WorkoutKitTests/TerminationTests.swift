@@ -3,6 +3,13 @@ import Foundation
 import XCTest
 @testable import WorkoutStore
 
+/// `kill` can return before the process dies. Without the wait, the child
+/// sometimes went on to commit first.
+private func killThisProcess() -> Never {
+    kill(getpid(), SIGKILL)
+    while true { sleep(1) }
+}
+
 extension WorkoutStoreTests {
     func testKillBeforeCommit() async throws {
         try await checkTermination(afterCommit: false)
@@ -18,7 +25,7 @@ extension WorkoutStoreTests {
         let session = Data(repeating: 2, count: 1 << 20)
         if let path = ProcessInfo.processInfo.environment[environmentKey] {
             let store = try WorkoutStore(url: URL(fileURLWithPath: path)) { _ in
-                if afterCommit { kill(getpid(), SIGKILL) }
+                if afterCommit { killThisProcess() }
             }
             try await store.withWriter { db in
                 try db.execute("PRAGMA cache_size = 1")
@@ -30,7 +37,7 @@ extension WorkoutStoreTests {
                 try command.put(.accountSettings, payload: #"{"id":"a","updatedAt":2}"#)
                 try command.saveUndo(Data([1]))
                 try command.setActiveSession(session)
-                if !afterCommit { kill(getpid(), SIGKILL) }
+                if !afterCommit { killThisProcess() }
             }
             return XCTFail("Child survived SIGKILL")
         }
