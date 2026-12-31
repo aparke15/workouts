@@ -67,6 +67,9 @@ final class IsolatedSupabaseTests: XCTestCase {
         private(set) var logPushes = 0
         private(set) var signOutReplyDropped = false
         private(set) var deletions = 0
+        /// From the lost deletion reply until the phone reconnects.
+        private var down = false
+        func reconnect() { down = false }
 
         init(base: URL) { self.base = base }
 
@@ -74,6 +77,7 @@ final class IsolatedSupabaseTests: XCTestCase {
             guard let url = request.url, url.scheme == base.scheme, url.host == base.host, url.port == base.port,
                   url.path.hasPrefix("/auth/v1/") || url.path.hasPrefix("/rest/v1/")
             else { throw URLError(.badURL) }
+            if down { throw URLError(.notConnectedToInternet) }
             var call = request
             var losePage = false
             if request.httpMethod == "GET", url.path == "/rest/v1/records" {
@@ -107,6 +111,7 @@ final class IsolatedSupabaseTests: XCTestCase {
                 }
                 if url.path == "/rest/v1/rpc/delete_account" {
                     deletions += 1
+                    down = true
                     throw URLError(.networkConnectionLost)
                 }
             }
@@ -285,6 +290,7 @@ final class IsolatedSupabaseTests: XCTestCase {
         let next = try reopen()
         let offline = await next.start(online: false)
         XCTAssertEqual(offline.phase, .deleting(.waiting))
+        await http.reconnect()
         let gone = await next.sync(online: true)
         XCTAssertEqual(gone.phase, .signedOut)
         XCTAssertTrue(gone.accountDeleted)
