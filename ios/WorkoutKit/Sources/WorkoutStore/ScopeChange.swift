@@ -293,6 +293,7 @@ extension WorkoutStore {
             "DELETE FROM loading WHERE owner <> 'anonymous'",
             "DELETE FROM cursors WHERE owner <> 'anonymous'",
             "DELETE FROM records WHERE owner <> 'anonymous'",
+            "UPDATE backup_times SET synced_owner = NULL, synced_at = NULL",
         ] { try database.execute(sql) }
     }
 }
