@@ -11,9 +11,9 @@ on:
         description: "Only these, written as for verify.sh: --filter 'REGEX' or -only-testing:Target/Class/test. Empty runs all."
         type: string
       ios:
-        description: iOS version
+        description: iOS version. 18, the oldest one the app supports, runs a selection. So does "both", next to 27 and 26.
         type: choice
-        options: [both, '27', '26']
+        options: [both, '27', '26', '18']
         default: both
 
 # Starting a full run again on a branch replaces the one before. Runs of a few tests don't replace anything.
@@ -53,7 +53,7 @@ jobs:
           set -euo pipefail
           python3 ios/scripts/ci.py plan | tee -a "$GITHUB_OUTPUT"
 
-  # A few tests: build and run them on one machine per iOS version.
+  # A few tests: build and run them on one machine per iOS version. A full run does this for iOS 18.
   focused:
     name: focused, iOS ${{ matrix.ios }}
     needs: plan
@@ -74,7 +74,7 @@ jobs:
       - run: ios/scripts/verify.sh --report "$NAME.json"
         env:
           NAME: ${{ matrix.name }}
-          VERIFY_ARGS: ${{ inputs.tests }}
+          VERIFY_ARGS: ${{ matrix.tests }}
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
