@@ -32,7 +32,7 @@ The interactive [muscle map](../../ios/docs/muscle-map.md), [offline demos](../.
 - Record reference PNGs only on Gaius. Pin device, OS build, scale, locale, time zone and clock. Use deterministic fixtures and disable animations. Exercise empty, typical and long content in dark and light appearances at default and large Dynamic Type. Light appearance checks are independent of theme selection.
 - For each design PR, provide a reviewable gallery pairing web Playwright captures at 390 by 844 with simulator captures of the same states. Include before, after and difference images for changed references. Fail comparisons on unapproved changes. Keep candidate images separate until independent visual review approves the references.
 - Run `XCUIApplication.performAccessibilityAudit()` on the main journeys. Review alignment, spacing, hierarchy, hit areas, truncation, contrast, Dynamic Type and consistency with web. Verify cursor placement and selection on a phone. Simulator evidence alone cannot establish touch behavior on hardware.
-- Use focused selectors during iteration. Schedule one full two-pass verification per final merge candidate on Gaius. Keep the desktop-only path for changes with no native or fixture impact.
+- Use focused selectors during iteration. Run the whole suite once [on GitHub](../../ios/docs/verification.md#verify-on-github) for each final merge candidate. Keep the desktop-only path for changes with no native or fixture impact.
 
 ## Work order
 

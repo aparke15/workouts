@@ -93,12 +93,16 @@ runtime under iOS 26.3.
 ios/scripts/verify.sh
 ```
 
-Run once before merging. The default runs every test once, about 45 minutes
-on Gaius. It builds into empty scratch directories, runs SwiftPM with four
-workers, and creates and deletes a fresh simulator. Add `--passes 2` to
-repeat everything on a second fresh simulator from the same build. Use it
-for changes to shared test helpers, the runner or the Xcode version, and
-before a release. Look for one flaky test by repeating that test alone.
+The full run before a merge belongs on GitHub. Gaius does one run at a time,
+so use it for quick rebuilds while editing Swift, the visual tests, and iOS
+26.3 or 27.3.
+
+The default runs every test once, about 45 minutes on Gaius. It builds into
+empty scratch directories, runs SwiftPM with four workers, and creates and
+deletes a fresh simulator. Add `--passes 2` to repeat everything on a second
+fresh simulator from the same build. Use it for changes to shared test
+helpers, the runner or the Xcode version, and before a release. Look for one
+flaky test by repeating that test alone.
 The UI target distributes classes across up to three workers. Training
 journeys share helpers and have four classes so long tests can overlap.
 
