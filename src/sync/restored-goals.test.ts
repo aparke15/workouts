@@ -78,7 +78,7 @@ async function run(scenario: Case, { undoRestore = false, times = 'both' as Time
   if (scenario === 'reswap') replacement = await quickSwap(ex, 1, 'incline press', 25);
   if (manual && scenario !== 'no prior override') await choose(60);
   await syncSpace(db, real, space, { settle });
-  const file = await phoneSnapshot(db, personal);
+  const file = await phoneSnapshot(db);
   const older = await plan();
   time += 1000;
   if (scenario === 'reuse') {
@@ -100,7 +100,7 @@ async function run(scenario: Case, { undoRestore = false, times = 'both' as Time
   if (times === 'file') fileGoal.overrideAt = newer.overrideAt! + 500;
   if (times === 'none') await server.pg.query(`update public.records set data = data - 'overrideAt' where space_id = $1`, [space]);
   const side = scenario.endsWith(' local') ? 'local' : scenario.endsWith(' incoming') ? 'incoming' : undefined;
-  const second = scenario.startsWith('trained siblings file ') || scenario === 'second restore' || scenario === 'second stale' || scenario === 'trained siblings file' || scenario === 'trained siblings stale' ? await phoneSnapshot(db, personal) : undefined;
+  const second = scenario.startsWith('trained siblings file ') || scenario === 'second restore' || scenario === 'second stale' || scenario === 'trained siblings file' || scenario === 'trained siblings stale' ? await phoneSnapshot(db) : undefined;
   if (times === 'none') for (const p of (second?.spaces[0]!.records.setPlans ?? []) as SetPlan[]) delete p.overrideAt;
   const head = await revision(space);
   if (manual) {

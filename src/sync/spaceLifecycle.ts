@@ -111,7 +111,7 @@ interface SpaceRow {
 }
 
 /** Whose account records are here. A phone from before ACCOUNT_OWNER tells by whose were last pulled. */
-async function accountOwner(d: LiftDB, user: ID): Promise<ID | undefined> {
+export async function accountOwner(d: LiftDB, user: ID): Promise<ID | undefined> {
   const owner = await getSetting(ACCOUNT_OWNER, d);
   if (owner) return owner;
   const pulled = (await d.settings.where('key').startsWith(ACCOUNT_CURSOR).primaryKeys()).map((k) => k.slice(ACCOUNT_CURSOR.length));

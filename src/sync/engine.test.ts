@@ -478,6 +478,43 @@ describe('a page of mixed kinds', () => {
     expect(await refused()).toEqual(['d2', 'p2']);
   });
 
+  it("an older page written late doesn't undo what another tab pulled meanwhile", async () => {
+    // Two tabs with nothing to keep them apart: no Web Locks, or one opened before the app took one.
+    const { a, b } = await seeded();
+    const tab = new LiftDB(b.name);
+    // One tab reads p1's second version, is slow to write it, and then loses its connection.
+    await rename(a, ['p1'], 'v2', 20);
+    await syncOnce(a, remote, SPACE);
+    let write!: () => void;
+    const held = new Promise<void>((r) => (write = r));
+    const slow = new SteeredRemote(remote);
+    slow.onPull = async () => {
+      if (slow.pulled.length > 1) throw new Error('offline');
+      await held;
+    };
+    const late = syncOnce(b, slow, SPACE);
+    await vi.waitFor(() => expect(slow.pulled).toHaveLength(1));
+    // The other reads its third, and is asking for its next page when that write happens.
+    await rename(a, ['p1'], 'v3', 30);
+    await syncOnce(a, remote, SPACE);
+    const ahead = new SteeredRemote(remote);
+    let page = 0;
+    ahead.onPull = async () => {
+      if (++page === 1) {
+        await rename(a, ['d1'], 'v2', 30);
+        await syncOnce(a, remote, SPACE);
+      } else if (page === 2) {
+        write();
+        await expect(late).rejects.toThrow('offline');
+      }
+    };
+    await syncOnce(tab, ahead, SPACE);
+    // Another sync brings only what's past the cursor.
+    await syncOnce(tab, remote, SPACE);
+    expect(await names(b)).toMatchObject({ p1: 'v3', d1: 'v2' });
+    tab.close();
+  });
+
   it('saves a page and its cursor together, or neither', async () => {
     const { a, b } = await seeded();
     // Programs, days and replies in that order, so the failure is with one kind already written.

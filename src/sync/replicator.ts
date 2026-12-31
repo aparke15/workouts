@@ -326,10 +326,20 @@ export async function mergeAll<K extends SyncKind>(d: LiftDB, set: RecordSet<K>,
 async function pull<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Remote<K>, out: Replicated<K>, staged = false): Promise<void> {
   let saved = await getSetting(set.cursorKey, d);
   const c = startCursor(saved, set.kinds);
-  const save = async () => {
-    saved = JSON.stringify(c);
-    await d.settings.put({ key: set.cursorKey, value: saved });
-  };
+  /**
+   * Saves the cursor along with what `write` stores. Returns false, writing nothing, if another
+   * tab's pull has moved it since: this one's rows may then be older than what's here, and what
+   * replaced them is behind that tab's cursor, so it wouldn't come again.
+   */
+  const save = (write?: () => Promise<void>) =>
+    d.syncWrite(async () => {
+      await set.checkDestination?.();
+      if ((await getSetting(set.cursorKey, d)) !== saved) return false;
+      await write?.();
+      saved = JSON.stringify(c);
+      await d.settings.put({ key: set.cursorKey, value: saved });
+      return true;
+    });
   await set.checkDestination?.();
   let next = remote.pull(c.rev, PULL_BATCH, set.kinds);
   for (;;) {
@@ -338,18 +348,14 @@ async function pull<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Re
     if (!rows.length) {
       // Done. A catch-up may not reach its `until` (that row has since changed again): it's over too.
       delete c.catchUp;
-      if (JSON.stringify(c) !== saved) await d.syncWrite(async () => {
-        await set.checkDestination?.();
-        await save();
-      });
+      if (JSON.stringify(c) !== saved) await save();
       return;
     }
     // The next page is asked for while this one is written. If it fails, it's thrown when it's
     // awaited; if this write fails first, it's dropped unheard.
     next = remote.pull(rows.reduce((m, r) => Math.max(m, r.rev), c.rev), PULL_BATCH, set.kinds);
     next.catch(() => undefined);
-    await d.syncWrite(async () => {
-      await set.checkDestination?.();
+    const inOrder = await save(async () => {
       const refused = c.catchUp ? new Set((await readRefused(d, set.refusedKey)).map((r) => `${r.kind}:${r.id}`)) : undefined;
       const page: RemoteRow<K>[] = [];
       for (const row of rows) {
@@ -364,8 +370,9 @@ async function pull<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Re
         out.pulled += page.length;
       } else await mergeAll(d, set, page, out);
       if (c.catchUp && c.rev >= c.catchUp.until) delete c.catchUp;
-      await save();
     });
+    // From where the other tab got to.
+    if (!inOrder) return pull(d, set, remote, out, staged);
     // Keep going until an empty page: the server may cap pages below PULL_BATCH.
   }
 }
