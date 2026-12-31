@@ -55,7 +55,6 @@ struct BackupExportButton: View {
                 }
             }
         }
-        // Not alert(item:). Inside a screen that has one too, it never shows.
         .alert(notice?.title ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
                presenting: notice) { _ in
             Button("OK", role: .cancel) {}
