@@ -42,7 +42,6 @@ for (const [width, height] of [[393, 852], [375, 667], [320, 568]] as const) {
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
     }
-    if (process.env['SHOTS']) await page.screenshot({ path: `${process.env['SHOTS']}/web-${width}.png` });
     await log.click();
     await expect(page.getByRole('region', { name: 'set 3 logger' })).toBeVisible();
   });
