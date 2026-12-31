@@ -142,14 +142,14 @@ final class WorkoutCorrectionTests: XCTestCase {
         enter("swap.weight", "15")
         tap("Done")
         tap("Save swap")
-        see("Set 1 · 15 kg × 12")
+        see("Set 1 · 15 lb × 12")
         XCTAssertTrue(app.buttons["correction.undo"].waitForExistence(timeout: 5))
         app.buttons["correction.undo"].tap()
         let alert = app.alerts["Couldn’t save change"]
         XCTAssertTrue(alert.waitForExistence(timeout: 8))
         XCTAssertTrue(alert.staticTexts.element(matching: NSPredicate(format: "label BEGINSWITH %@", "Couldn’t undo.")).exists)
         alert.buttons["OK"].tap()
-        see("Set 1 · 15 kg × 12")
+        see("Set 1 · 15 lb × 12")
         XCTAssertFalse(app.buttons["correction.undo"].exists)
     }
 
