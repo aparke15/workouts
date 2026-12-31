@@ -6,13 +6,15 @@
 -- trainer's space as its client. Clients log sets and workouts (adding sets or exercises as they go)
 -- but can't change the program itself. Every synced record
 -- (program, day, exercise, set plan, set log) is one row in `records`, holding the record as
--- JSON. Conflicts are last-write-wins per record on the client's `updatedAt`.
+-- JSON. Conflicts are last-write-wins per record on the client's `updatedAt`, except that a set
+-- plan's goal set by hand has a time of its own and is merged by it (docs/adr/0012).
 --
 -- Clients only read `records` directly. All writes go through `push_records`, which:
 --   * checks membership and what the member's role may write,
 --   * checks each record's shape, size and timestamp (nothing dated in the future),
 --   * keeps a row only if it is newer than what's stored (ties broken by content, so every
 --     device settles on the same winner),
+--   * keeps the goal someone set last, whichever version of the set plan is newer,
 --   * stamps each accepted row with a server revision `rev`. Pushes to one space are
 --     serialized, so revisions become visible in order and "everything with rev > n" never
 --     skips a row. Clients pull by rev, not by their own clocks.
@@ -951,9 +953,17 @@ begin
 end;
 $$;
 
+-- When someone last set or cleared a set plan's goal by hand (`overrideAt`), or 0 if nobody has
+-- since goals got a time of their own.
+create or replace function public.goal_time(p_plan jsonb) returns numeric
+language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(p_plan->'overrideAt') = 'number' then (p_plan->>'overrideAt')::numeric else 0 end;
+$$;
+
 -- p_rows: [{ "kind": "...", "id": "...", "data": {...}, "updated_at": 123 }, ...]
 -- Returns the stored version of every pushed record that lost (an older or tied write, a
--- client's edit narrowed to what it may change, or one dated ahead and given the server's time),
+-- client's edit narrowed to what it may change, a set plan merged with a goal set elsewhere, or
+-- one dated ahead and given the server's time),
 -- so the device takes the stored version. Also returns every record it refused (malformed, or
 -- over 100 KB) as sent, with `refused` saying why; the rest of the push still lands.
 -- Limits: 500 rows a push, 100,000 records a space, and no timestamps more than an hour ahead
@@ -1029,6 +1039,11 @@ begin
   update pg_temp.incoming i
     set updated_at = v_now, data = jsonb_set(i.data, '{updatedAt}', to_jsonb(v_now))
     where i.refused is null and i.updated_at > v_now + 3600000;
+  -- So does a goal set by hand, but it never gets a time before the stored goal it replaces.
+  update pg_temp.incoming i
+    set data = jsonb_set(i.data, '{overrideAt}', to_jsonb(greatest(v_now, 1 + coalesce(
+      (select public.goal_time(r.data) from public.records r where r.space_id = p_space and r.kind = i.kind and r.id = i.id), 0))))
+    where i.refused is null and i.kind = 'setPlans' and public.goal_time(i.data) > v_now + 3600000;
   if (select count(*) from public.records r where r.space_id = p_space)
      + (select count(*) from pg_temp.incoming i where i.refused is null and not exists (select 1 from public.records r where r.space_id = p_space and r.kind = i.kind and r.id = i.id)) > 100000 then
     raise exception 'this space is full' using errcode = '54000';
@@ -1078,6 +1093,39 @@ begin
         and r.created_by is distinct from auth.uid();
   end if;
 
+  -- A set plan holds the goals the app works out and the goal someone set by hand (`override`).
+  -- Working goals out again makes the whole row newer without anyone choosing a goal. So a merged
+  -- row takes its goal from whoever chose last and the rest from the newer row, and it's dated
+  -- after both, so it replaces them on every phone. Same time but another goal: an app from before
+  -- goal times changed it and kept the time it found, so the newer row's goal gets that row's time.
+  -- A removed set isn't merged, and a goal chosen before its set was planned again stays behind.
+  -- The cases are in fixtures/goal-merge.json, for every place that merges set plans.
+  update pg_temp.incoming i
+    set updated_at = m.updated_at,
+      data = (m.base - 'override' - 'overrideAt')
+        || case when jsonb_typeof(m.goal) = 'object' then jsonb_build_object('override', m.goal) else '{}'::jsonb end
+        || jsonb_build_object('overrideAt', m.goal_at, 'updatedAt', m.updated_at)
+    from (
+      select p.id, greatest(p.updated_at, r.updated_at) + 1 as updated_at,
+        case when c.newer then p.data else r.data end as base,
+        case when c.sent_at > c.stored_at or (c.sent_at = c.stored_at and c.newer) then p.data else r.data end->'override' as goal,
+        case when c.sent_at = c.stored_at then greatest(p.updated_at, r.updated_at, c.sent_at + 1) else greatest(c.sent_at, c.stored_at) end as goal_at
+      from pg_temp.incoming p
+      join public.records r on r.space_id = p_space and r.kind = 'setPlans' and r.id = p.id
+      cross join lateral (
+        select (p.updated_at, md5(p.data::text)) > (r.updated_at, md5(r.data::text)) as newer,
+          public.goal_time(p.data) as sent_at, public.goal_time(r.data) as stored_at
+      ) c
+      where p.kind = 'setPlans' and p.refused is null
+        and p.data->>'deletedAt' is null and r.data->>'deletedAt' is null
+        and (p.data->'createdAt' is not distinct from r.data->'createdAt'
+          or to_jsonb(greatest(c.sent_at, c.stored_at)) > case when c.newer then p.data else r.data end->'createdAt')
+        and case when c.sent_at = c.stored_at
+          then c.sent_at > 0 and nullif(p.data->'override', 'null'::jsonb) is distinct from nullif(r.data->'override', 'null'::jsonb)
+          else (c.sent_at > c.stored_at) <> c.newer end
+    ) m
+    where i.kind = 'setPlans' and i.id = m.id;
+
   insert into public.records as cur (space_id, kind, id, data, updated_at, rev, pushed_by, created_by)
     select p_space, i.kind, i.id, i.data, i.updated_at, nextval('public.records_rev'), auth.uid(), auth.uid()
     from pg_temp.incoming i
@@ -1118,6 +1166,7 @@ begin
   end loop;
   -- Helpers, not called by the app.
   revoke execute on function public.now_ms() from public, anon, authenticated;
+  revoke execute on function public.goal_time(jsonb) from public, anon, authenticated;
   revoke execute on function public.fresh_invite_code() from public, anon, authenticated;
   revoke execute on function public.library_key(text) from public, anon, authenticated;
   revoke execute on function public.library_clean_howto(jsonb) from public, anon, authenticated;
