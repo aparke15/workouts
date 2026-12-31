@@ -31,15 +31,11 @@ env:
   SIMULATOR_WORKERS: 1
 
 jobs:
-  # Checks the inputs and picks the jobs (ios/scripts/ci.py). Every job on a Mac waits in the queue of
-  # one of the account's five Macs, whichever branch it is from.
+  # Checks the inputs and picks the jobs (ios/scripts/ci.py).
   plan:
     name: plan
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
     outputs:
       focused: ${{ steps.plan.outputs.focused }}
       swift: ${{ steps.plan.outputs.swift }}
@@ -53,7 +49,6 @@ jobs:
         env:
           TESTS: ${{ inputs.tests }}
           IOS: ${{ inputs.ios || 'both' }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python3 ios/scripts/ci.py plan | tee -a "$GITHUB_OUTPUT"
@@ -67,9 +62,6 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.focused) }}
-    concurrency:
-      group: ios-tests-mac-${{ matrix.mac }}
-      queue: max
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:
@@ -105,9 +97,6 @@ jobs:
     strategy:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.swift) }}
-    concurrency:
-      group: ios-tests-mac-${{ matrix.mac }}
-      queue: max
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
@@ -130,9 +119,6 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.builds) }}
-    concurrency:
-      group: ios-tests-mac-${{ matrix.mac }}
-      queue: max
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:
@@ -157,6 +143,8 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.parts) }}
+    # GitHub runs five Macs at once for the whole account. The parts of all full runs, of any branch, take
+    # turns on three of them. All other jobs take the next free Mac.
     concurrency:
       group: ios-tests-mac-${{ matrix.mac }}
       queue: max

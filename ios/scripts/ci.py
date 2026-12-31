@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 import re
 import shlex
-import subprocess
 import sys
 
 import verify
@@ -13,51 +12,26 @@ import verify
 # shuts down partway through a run (https://github.com/actions/runner-images/issues/15374).
 MACHINES = {"27": {"runner": "xcode-27", "xcode": "/Applications/Xcode_27.3.app"},
             "26": {"runner": "macos-26", "xcode": "/Applications/Xcode_26.6.app"}}
+# GitHub runs at most five Macs at once for the whole account. The parts of all full runs share three of them (the
+# concurrency groups of the part jobs), so a few tests don't have to wait until a full run is over.
 PARTS = 3
-# GitHub runs at most five Macs at once for one account. Each has a concurrency group as its queue, and every job goes
-# into one of them. So jobs start in the order they came, and full runs can leave some Macs to short jobs.
-MACS = 5
-# About how long the jobs take.
-MINUTES = {"part": 50, "focused": 15, "build": 5, "swift": 5}
 # SwiftPM's results only say which tests failed.
 NO_MESSAGE = "The message is in the log of the job that ran it."
 
 
-def waiting():
-    """The minutes of work in each Mac's queue. An error counts as none, which can only cost some time."""
-    minutes = {}
-    for mac in range(1, MACS + 1):
-        group = subprocess.run(["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/concurrency_groups/"
-                                f"ios-tests-mac-{mac}"], capture_output=True, text=True)
-        jobs = json.loads(group.stdout)["group_members"] if group.returncode == 0 else []
-        minutes[mac] = sum(time for job in jobs for kind, time in MINUTES.items() if kind in job["job_name"])
-    return minutes
-
-
-def plan(tests, ios, queues, number=0):
+def plan(tests, ios):
     """The jobs of one run. A focused run builds and tests on one machine for each iOS version."""
-    def on_a_mac(kind, job):
-        # The Mac that is free first, but no parts on the last two: a few tests shouldn't have to wait for a
-        # full run, even while GitHub looks for a machine for another job. Runs that start at the same time
-        # begin with different Macs.
-        macs = [mac for mac in queues if kind != "part" or mac <= PARTS]
-        mac = min(macs, key=lambda mac: (queues[mac], (mac - 1 - number) % MACS))
-        queues[mac] += MINUTES[kind]
-        return {**job, "mac": mac}
-
     args, only = verify.parse(shlex.split(tests))
     if args.build or args.products or args.part or args.report or args.passes > 1:
         sys.exit("Only --filter and -only-testing: work here")
     legs = [{"ios": version, **MACHINES[version]} for version in (MACHINES if ios == "both" else [ios])]
     if args.filter or only:
         # Swift tests run on the Mac itself, so without a simulator test one job is enough.
-        focused = [on_a_mac("focused", {**leg, "name": f"focused-ios{leg['ios']}"})
-                   for leg in (legs if only else legs[:1])]
+        focused = [{**leg, "name": f"focused-ios{leg['ios']}"} for leg in (legs if only else legs[:1])]
         return {"focused": focused, "swift": [], "builds": [], "parts": [], "reports": [job["name"] for job in focused]}
-    builds = [on_a_mac("build", leg) for leg in legs]
-    parts = [on_a_mac("part", {**leg, "part": f"{part}/{PARTS}", "name": f"ios{leg['ios']}-{part}of{PARTS}"})
+    parts = [{**leg, "mac": part, "part": f"{part}/{PARTS}", "name": f"ios{leg['ios']}-{part}of{PARTS}"}
              for leg in legs for part in range(1, PARTS + 1)]
-    return {"focused": [], "swift": [on_a_mac("swift", legs[0])], "builds": builds, "parts": parts,
+    return {"focused": [], "swift": legs[:1], "builds": legs, "parts": parts,
             "reports": ["swift", *(part["name"] for part in parts)]}
 
 
@@ -139,8 +113,7 @@ def report(folder, names):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["plan"]:
-        for key, value in plan(os.environ["TESTS"], os.environ["IOS"], waiting(),
-                               int(os.environ["GITHUB_RUN_NUMBER"])).items():
+        for key, value in plan(os.environ["TESTS"], os.environ["IOS"]).items():
             print(f"{key}={json.dumps(value)}")
     else:
         text, passed, errors = report(Path(sys.argv[2]), json.loads(os.environ["REPORTS"]))

@@ -30,23 +30,18 @@ screenshots, for two weeks: `gh run download RUN_ID -p 'xcresult-*'`.
 When GitHub drops a job, or a test fails that your change can't affect,
 repeat only those jobs within three days: `gh run rerun RUN_ID --failed`.
 The report then joins the new results with the ones that passed before.
-A repeat runs the workflow of the same commit. If that commit doesn't have
-the queues below yet, merge `main` into the branch and start a new run.
+A repeat runs the workflow of the same commit. For a newer workflow, merge
+`main` into the branch and start a new run.
 
 A dropped job is one that GitHub found no machine for in 15 minutes. It is
 shown as cancelled, has no log, and `report` lists it as a job without
 results. Others start 10 to 30 minutes late. On December 31, 2026 one or the
 other happened to 4 of 14 iOS 27 jobs and to none of 8 iOS 26 jobs.
 
-The account gets five Macs at once, shared by all runs of all branches. Each
-Mac has a queue where jobs can wait for hours, and `plan` puts every job into
-the one that will be free first. The parts of a full run only use Macs 1 to 3,
-so two Macs are always left for shorter jobs. This shows the queues:
-
-```sh
-for mac in 1 2 3 4 5; do gh api "repos/{owner}/{repo}/actions/concurrency_groups/ios-tests-mac-$mac" \
-  --jq '.group_name, (.group_members[] | "  \(.status) \(.job_name) \(.run_html_url)")' 2>/dev/null; done
-```
+The account gets five Macs at once, shared by all runs of all branches. The
+parts of full runs take turns on three of them, so two are always left for
+shorter jobs. Those take the next free Mac. A job that only waits for a free
+one isn't dropped. The longest wait so far was 47 minutes.
 
 Run a few tests while working, everything on one iOS version before a
 merge, and leave both versions to the release branch.
