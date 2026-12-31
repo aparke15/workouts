@@ -100,6 +100,11 @@ package struct SyncLifecycle: Sendable {
         _ = try await memberships(writer, pass)
     }
 
+    /// What the account belongs to right now, for a decision about all of it.
+    func readMemberships() async throws -> [Membership] {
+        try await store.withSyncRun(binding) { writer, pass in try await memberships(writer, pass) }
+    }
+
     private static func role(in space: ShownSpace, _ list: [Membership]) -> SpaceRole? {
         list.first { $0.id.utf8.elementsEqual(space.id.utf8) }?.role
     }
@@ -185,7 +190,8 @@ package struct SyncLifecycle: Sendable {
     }
 
     /// Explicitly confirmed, destructive actions. The sender must support
-    /// replay by the same operation ID after a lost acknowledgement.
+    /// replay by the same operation ID after a lost acknowledgement. A
+    /// managed session reports a deleted account as SessionError.deleted.
     package func depart(_ action: Departure) async throws -> ShownSpace {
         try await store.withSyncRun(binding, transition: true) { writer, pass in
             let decision: PendingDeparture
@@ -211,6 +217,9 @@ package struct SyncLifecycle: Sendable {
         let receive = try writer.dispatchDeparture(decision, pass) { try adapter.start(.depart(decision)) }
         guard case .decision(let result, let accepted) = try await receive(), decision == result
         else { throw ReplicationError.invalidResponse }
+        if accepted, decision.action == .deleteAccount, try writer.acceptDeletion(decision, pass) {
+            throw SessionError.deleted
+        }
         let shown = try writer.changeScope(.resolve(decision, accepted: accepted), pass)
         guard accepted else { throw LifecycleError.denied }
         return shown

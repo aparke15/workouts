@@ -159,7 +159,7 @@ final class RefusedChangeTests: XCTestCase {
             "noteReplies": .array([["id": "e:w1:reply", "programId": "p", "exerciseId": "e", "week": 1,
                                     "text": "Go lighter", "createdAt": 1, "updatedAt": 1]]),
         ]
-        let parsed = try ProgramImport.parse(file)
+        let parsed = try ProgramImport.parse(file), picked = try ProgramFile(file.jsonData())
         for (space, kept) in [("space-own", 1), ("space-coach", 0)] {
             let (_, _, account) = try phone(server())
             var scope = try await signIn(account, "coach@example.invalid")
@@ -167,6 +167,10 @@ final class RefusedChangeTests: XCTestCase {
                 let moved = try await account.request(.switchSpace(space), from: scope, online: true)
                 scope = try XCTUnwrap(moved.trainingScope)
             }
+            // The review says so before anything is imported.
+            let review = try await account.perform(in: scope) { try $0.previewProgramImport(picked) }
+            XCTAssertEqual(review.notesLeftOut, 1 - kept, space)
+            XCTAssertEqual(picked.count - review.count, 2 - 2 * kept, space)
             let edit = write()
             let result = try await account.perform(in: scope) { tx in
                 let left = tx.programFile(parsed).left

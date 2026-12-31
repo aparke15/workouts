@@ -114,6 +114,7 @@ struct WorkoutGuyApp: App {
                 // A sheet about one account or space must not outlive it.
                 .onChange(of: model.scopeRevision) { showBackups = false }
                 .modifier(AccountSpaces())
+                .modifier(AccountDeletion())
                 .modifier(AccountCoaching())
                 .onChange(of: account.switches) {
                     // Stay put if the person has moved on (web Spaces.act).

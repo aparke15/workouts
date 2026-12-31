@@ -12,6 +12,8 @@ package enum SessionError: Error, Equatable {
     /// The server knows this session but does not allow the request, for
     /// example a client pushing a new program. The session stays valid.
     case denied
+    /// The server deleted the account. Only local cleanup is left.
+    case deleted
 }
 
 package struct SessionCredentials: Codable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
@@ -51,6 +53,9 @@ package protocol SessionTransport: Sendable {
     /// Read one page for a backup, from any space the account is in. The same
     /// rows and normalized reply as a sync pull, and never a write.
     func backupPage(_ page: BackupPage, for binding: SyncBinding, access: String) async throws -> Data
+    /// Whether the account no longer exists. Needs no session, because a
+    /// deleted account can't authenticate. An adapter that can't tell throws.
+    func accountDeleted(_ account: String) async throws -> Bool
 }
 
 /// A nil space reads the account's own records.
@@ -63,6 +68,8 @@ package struct BackupPage: Sendable, Equatable {
 }
 
 extension SessionTransport {
+    package func accountDeleted(_ account: String) async throws -> Bool { throw SessionError.unavailable }
+
     package func account(_ request: AccountRequest, for binding: SyncBinding, access: String) async throws -> AccountReply {
         throw SessionError.unavailable
     }

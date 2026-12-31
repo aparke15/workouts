@@ -32,6 +32,9 @@ struct AccountSyncCard: View {
                 case .signingOut:
                     Text("Finishing sign-out when you’re connected.").foregroundStyle(theme.dim)
                         .accessibilityIdentifier("account.signingOutNote")
+                case .deleting:
+                    Text("Deleting your account when you’re connected.").foregroundStyle(theme.dim)
+                        .accessibilityIdentifier("account.deletingNote")
                 case .unavailable:
                     EmptyView()
                 }
