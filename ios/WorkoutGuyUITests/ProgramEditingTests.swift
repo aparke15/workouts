@@ -204,7 +204,7 @@ final class ProgramEditingTests: XCTestCase {
         type("Day name", "Pull")
         tap("Save day")
         if inDraft { tap("Pull") }
-        tap(inDraft ? "Add exercise" : "Add exercise to Pull")
+        tap("Add exercise to Pull")
         type("Exercise name", "Row")
         type("Starting weight", "20")
         tap("Done")
@@ -302,7 +302,10 @@ final class ProgramEditingTests: XCTestCase {
         replace("Starting weight", "20", with: "25")
         tap("Save exercise")
         see("Set 4 · 25 lb × 12")
-        XCTAssertTrue(app.buttons["Create program"].exists)
+        // Still a draft. The button is above the days, so it may have scrolled away.
+        let create = app.buttons["Create program"]
+        for _ in 0..<4 where !create.exists { app.swipeDown(velocity: .slow) }
+        XCTAssertTrue(create.exists)
     }
 
     func testProgramWeekGridLargeTextAndLongPlan() {
