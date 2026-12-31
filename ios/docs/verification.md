@@ -119,6 +119,13 @@ Runs that were killed lose their place. It then checks for 15 GB of free
 disk. `VERIFY_NO_QUEUE=1` skips both. Other `xcodebuild` commands, including
 the visual tests, don't queue.
 
+Now and then a new simulator hangs in its first boot. After 10 minutes the
+script deletes it and tries once more with a new one. If that one hangs too,
+or `simctl` stops answering, the run fails and leaves the queue. Then restart
+the simulator service with
+`killall -9 com.apple.CoreSimulator.CoreSimulatorService`. That stops every
+simulator on the Mac, so check first that nobody else is using one.
+
 Focused review runs once. Supply either selector or combine them to run
 both platforms. Repeat selectors to include more tests. Each Swift filter must match
 a discovered Module.Class/method name. Use regex syntax supported by

@@ -52,15 +52,27 @@ PURE_METHODS.update({
 })
 
 
-def run(label, *cmd, check=True):
+# Seconds. Of 26 first boots on GitHub's small Macs the slowest took 121, and the slowest other simctl command 49.
+BOOT_LIMIT, SIMCTL_LIMIT = 600, 180
+
+
+def run(label, *cmd, check=True, timeout=None):
     start = time.monotonic()
-    code = subprocess.run(cmd, check=check).returncode
+    code = subprocess.run(cmd, check=check, timeout=timeout).returncode
     print(f"{label} wall {time.monotonic() - start:.2f}s")
     return code
 
 
-def output(*cmd):
-    return subprocess.check_output(cmd, text=True).strip()
+def output(*cmd, timeout=None):
+    return subprocess.check_output(cmd, text=True, timeout=timeout).strip()
+
+
+def simctl(*command):
+    """What simctl answers. When its service is stuck, it never does."""
+    try:
+        return output("xcrun", "simctl", *command, timeout=SIMCTL_LIMIT)
+    except subprocess.TimeoutExpired:
+        sys.exit(f"simctl {command[0]} didn't answer in {SIMCTL_LIMIT // 60} minutes. Restart CoreSimulatorService")
 
 
 def problems(expected, cases):
@@ -87,7 +99,7 @@ def check(label, expected, cases, code=0):
 
 
 def template():
-    devices = json.loads(output("xcrun", "simctl", "list", "devices", "available", "-j"))["devices"]
+    devices = json.loads(simctl("list", "devices", "available", "-j"))["devices"]
     override, major = os.getenv("SIMULATOR_UDID"), os.getenv("SIMULATOR_IOS")
     rows = [(runtime, d) for runtime, found in devices.items() for d in found]
     if override:
@@ -212,21 +224,43 @@ def build_tests(destination, folder, *settings):
     return folder / "Build/Products"
 
 
+def boot(udid):
+    """Whether a new simulator finished starting. Now and then one hangs while it migrates its data."""
+    try:
+        run("Boot", "xcrun", "simctl", "bootstatus", udid, "-b", timeout=BOOT_LIMIT)
+        return True
+    except subprocess.TimeoutExpired:
+        print(f"Simulator {udid} didn't finish starting in {BOOT_LIMIT // 60} minutes")
+        return False
+
+
+def delete(udid):
+    """A simulator that can't be deleted doesn't change how the run went."""
+    try:
+        output("xcrun", "simctl", "delete", udid, timeout=SIMCTL_LIMIT)
+    except subprocess.SubprocessError as error:
+        print(f"Simulator {udid} is still there: {error}")
+
+
 @contextmanager
 def simulator(name, device_type, runtime):
-    udid = output("xcrun", "simctl", "create", name, device_type, runtime)
-    try:
-        print("Disposable simulator:", udid)
-        small_mac = os.getenv("SIMULATOR_SLIM") == "1"
-        if small_mac:
-            slim.turn_off(udid)
-        run("Boot", "xcrun", "simctl", "bootstatus", udid, "-b")
-        if small_mac:
-            slim.turn_off_logs(udid)
-            slim.report(udid)
-        yield udid
-    finally:
-        subprocess.run(["xcrun", "simctl", "delete", udid], check=True)
+    """A new simulator for one use. If it hangs in its first boot, a second one gets a try."""
+    small_mac = os.getenv("SIMULATOR_SLIM") == "1"
+    for _ in range(2):
+        udid = simctl("create", name, device_type, runtime)
+        try:
+            print("Disposable simulator:", udid)
+            if small_mac:
+                slim.turn_off(udid)
+            if boot(udid):
+                if small_mac:
+                    slim.turn_off_logs(udid)
+                    slim.report(udid)
+                yield udid
+                return
+        finally:
+            delete(udid)
+    sys.exit("Two new simulators didn't finish starting. Restart CoreSimulatorService")
 
 
 def verify(build, results, filters, only, passes=1, products=None, part=None, report=None):
