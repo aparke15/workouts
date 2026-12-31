@@ -59,7 +59,7 @@ struct WorkoutGuyApp: App {
                             }
                         }
                         .padding()
-                        if browsing, tab == .workout { AccountSpaceChip() }
+                        if browsing, tab == .workout { AccountSpaceChip().padding([.horizontal, .bottom]) }
                     }
                     AccountOfflineNotice()
                     if account.gatesTraining(model) {

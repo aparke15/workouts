@@ -293,6 +293,30 @@ final class OfflineAccountTests: XCTestCase {
         XCTAssertEqual(opened.refusals, refused.refusals)
     }
 
+    func testOfflineAccountStaysClosedWhileALeaveOrDeleteIsUnanswered() async throws {
+        try await signedIn("a@example.invalid")
+        for action in ["leave", "deleteSpace", "deleteAccount", "forget", "removed"] {
+            let request = Departure(rawValue: action) == nil ? "" : UUID().uuidString
+            try await store().withWriter {
+                try $0.execute("""
+                    INSERT INTO lifecycle_pending SELECT 1, owner, space, generation, ?, ? FROM shown_space
+                    """, [.text(action), .text(request)])
+            }
+            if action == "deleteAccount" {
+                let waiting = await (try launch()).start(online: false)
+                XCTAssertEqual(waiting.phase, .deleting(.waiting))
+                XCTAssertNil(waiting.context)
+            } else {
+                try await closed(.offline, action)
+            }
+            try await store().withWriter {
+                XCTAssertEqual(try $0.integer("SELECT count(*) FROM lifecycle_pending"), 1, action)
+                try $0.execute("DELETE FROM lifecycle_pending")
+            }
+        }
+        _ = try await offlineLaunch()
+    }
+
     func testOfflineAccountUpgradeKeepsTheSessionAndUnsentRows() async throws {
         try await signedIn("a@example.invalid")
         let (account, scope) = try await offlineLaunch()

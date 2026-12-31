@@ -40,6 +40,16 @@ final class SupabaseContractTests: XCTestCase {
         func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) { throw error }
     }
 
+    /// Never answers. Ends only when the request itself is cancelled.
+    private final class Silent: HTTPExchange {
+        let arrived = SyntheticGate()
+        func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            arrived.open()
+            do { try await Task.sleep(for: .seconds(60)) } catch { throw URLError(.cancelled) }
+            throw URLError(.timedOut)
+        }
+    }
+
     private func transport(_ http: any HTTPExchange, now: Int64 = 1_000_000) -> SupabaseSessionTransport {
         SupabaseSessionTransport(base: Self.base, key: Self.key, http: http, now: { now })
     }
@@ -58,6 +68,20 @@ final class SupabaseContractTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? SessionError, expected, "\(error)", file: file, line: line)
         }
+    }
+
+    /// Switching away from a space that is still loading must not wait for it.
+    func testContractACancelledDownloadStopsItsRequest() async throws {
+        let http = Silent()
+        let space = ShownSpace(owner: .account("synthetic-a"), id: "space-a")
+        let prepared = try await transport(http).prepare(SyncBinding(space), access: "synthetic-access")
+        let pull = try json(["table": "records", "after": 0, "limit": 10, "kinds": ["programs"]])
+        let started = ContinuousClock.now
+        let round = Task { try await prepared.start(.records(.space, pull))() }
+        await http.arrived.wait()
+        round.cancel()
+        do { _ = try await round.value; XCTFail("cancelled") } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
+        XCTAssertLessThan(started.duration(to: .now), .seconds(30))
     }
 
     // MARK: replay

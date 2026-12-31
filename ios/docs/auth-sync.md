@@ -138,8 +138,10 @@ server contract supports exact replay of the original operation (S4).
   keeps `trainingScope` and `ownerJournalScope` unavailable. `activity`
   separately says how the last attempt ended. When one stops partway, the
   screen says that loading stopped and whether it was the connection or the
-  server, and offers Try again and Sign out. While the app is open and online it tries again after 15 seconds,
-  as web does (`LOADING_RETRY_MS`). That attempt and Try again both show
+  server, and offers Try again and Sign out. Both screens show the space
+  switcher, as web's `SpaceLoading` does. Switching away cuts off the
+  running download instead of waiting for it. While the app is open and
+  online it tries again after 15 seconds, as web does (`LOADING_RETRY_MS`). That attempt and Try again both show
   progress and resume at the saved cursor. A later error in an already
   loaded space leaves training open. Programs brought over from this phone
   stay usable while the other programs are staged.
@@ -160,6 +162,9 @@ server contract supports exact replay of the original operation (S4).
   including unsent ones, at the next sync. The app names the lost space, says
   that unsynced changes went with it, and opens the next one in onboarding
   order at once.
+  Known limit: the message is not saved. If the app is killed after the
+  rows are removed and before it shows, the next launch opens the next
+  space without saying why.
 - **Sync triggers** match web `runner.ts`: launch, foreground, reconnect
   (NWPathMonitor), every five minutes while active, and two seconds after
   any committed edit, including set corrections, skips, timers, units and
@@ -533,6 +538,8 @@ for the remaining cases, including refused writes and conflicting goals.
 | `-syntheticServerOnline` | Ends `-syntheticServerOffline` for the folder |
 | `-syntheticServerStalled` | The first session renewal is never answered |
 | `-syntheticRemoved` | The trainer removes `client@example.invalid` from their space |
+| `-syntheticClientLoadStalls` | Downloads of the client's space (`space-coach`) are never answered |
+| `-syntheticClientLoadFails` | Downloads of the client's space fail with a server error |
 | `-syntheticRevoke` | Revokes every session at launch |
 | `-syntheticPeerRename` | Renames Program A to Winter training on the synthetic server at launch. The first foreground sync must bring the new name to the phone. |
 | `-syntheticLibrary` | Two approved exercises in the synthetic shared library, one with a how-to |

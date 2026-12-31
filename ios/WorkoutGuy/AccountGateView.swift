@@ -32,6 +32,7 @@ struct AccountGateView: View {
         let snapshot = account.snapshot
         switch snapshot.phase {
         case .ready where snapshot.spaceLocked:
+            AccountSpaceChip()
             if let stopped = account.loadingStopped {
                 status("Loading stopped", systemImage: stopped == .offline ? "wifi.slash" : "exclamationmark.icloud",
                        message: stopped == .offline
@@ -113,7 +114,7 @@ struct AccountGateView: View {
                    message: "Your workouts open once this iPhone confirms who’s signed in.", id: "gate.checking", progress: true)
         case .offline:
             status("Connect to open your workouts", systemImage: "wifi.slash",
-                   message: "Your workouts haven’t finished loading on this iPhone. After that they open without a connection. Unsent changes stay on this iPhone.",
+                   message: "This iPhone needs to check with your account first. After that your workouts open without a connection. Unsent changes stay on this iPhone.",
                    id: "gate.offline")
             retry
         case .signInAgain:
