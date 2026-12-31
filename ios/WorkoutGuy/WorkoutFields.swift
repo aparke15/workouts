@@ -88,6 +88,26 @@ struct WorkoutField: View {
     }
 }
 
+extension View {
+    /// Starts editing on a tap anywhere in this view, which has one text field:
+    /// on its label or beside its text too. SwiftUI only reacts on the line of
+    /// text, half as high as the 44 points a finger needs. `reach` goes past
+    /// the view. The default covers a row of a form up to its edges.
+    func editsOnTap(reach: CGFloat = 22) -> some View { modifier(EditOnTap(reach: reach)) }
+}
+
+private struct EditOnTap: ViewModifier {
+    let reach: CGFloat
+    @FocusState private var editing: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($editing)
+            .contentShape(Rectangle().inset(by: -reach))
+            .onTapGesture { editing = true }
+    }
+}
+
 /// A set row edits only its own draft. Validation, rounding and the value
 /// used when the draft is blank belong to the caller.
 struct WorkoutSetRow: View {

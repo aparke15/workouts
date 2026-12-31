@@ -195,6 +195,7 @@ struct AccountView: View {
             .onSubmit { useOwnEmoji(trimmed) }
             .accessibilityLabel("Your own emoji")
             .accessibilityIdentifier("settings.mark.custom")
+            .editsOnTap(reach: 0)
         Button("Use it") { useOwnEmoji(trimmed) }
             .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small, expand: false, readableWhenDisabled: true))
             .disabled(!CalendarMark.isEmoji(trimmed))

@@ -106,6 +106,8 @@ struct IntervalDraft {
 struct IntervalEditor: View {
     @Binding var draft: IntervalDraft
     @State private var adding = false
+    /// The lines of a block share one row, 12 points apart.
+    private static let halfway: CGFloat = 6
 
     var body: some View {
         ForEach($draft.blocks) { $block in
@@ -126,6 +128,7 @@ struct IntervalEditor: View {
                         .accessibilityHint("Optional block name")
                         .accessibilityLabel("\(title) name")
                         .accessibilityIdentifier("\(title) name")
+                        .editsOnTap(reach: Self.halfway)
                     let field = block.kind == .tabata ? "Work" : block.kind == .emom ? "Every" : "Time"
                     duration(field, title: title, text: $block.duration)
                     if block.kind == .tabata { duration("Rest", title: title, text: $block.rest) }
@@ -134,7 +137,7 @@ struct IntervalEditor: View {
                             TextField("1–100", text: $block.rounds).keyboardType(.numberPad)
                                 .multilineTextAlignment(.trailing).accessibilityLabel("\(title) rounds")
                                 .accessibilityIdentifier("\(title) rounds")
-                        }
+                        }.editsOnTap(reach: Self.halfway)
                     }
                     if block.value == nil {
                         Text("Use 1–3600 seconds, 0–3600 for rest, 1–100 rounds and up to 60 characters for the name.")
@@ -169,6 +172,6 @@ struct IntervalEditor: View {
                 .accessibilityHint("Seconds or minutes and seconds")
                 .accessibilityLabel(title.isEmpty ? label : "\(title) \(label.lowercased())")
                 .accessibilityIdentifier(title.isEmpty ? label : "\(title) \(label.lowercased())")
-        }
+        }.editsOnTap(reach: title.isEmpty ? 22 : Self.halfway)
     }
 }
