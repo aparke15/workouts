@@ -142,6 +142,9 @@ jobs:
           name: blob-report-${{ matrix.shard }}
           path: blob-report/
           retention-days: 1
+          # The report is already a ZIP. When it was compressed again, download-artifact couldn't unpack
+          # about one in 140, however often the e2e job was repeated (actions/download-artifact#510).
+          compression-level: 0
 
   # The 3D demo sweep (tagged @3d in e2e/howto.spec.ts) opens every built-in exercise and is most of
   # the suite's time. It's CPU-bound, so two at once on one runner each take ~1.6x as long: when the
@@ -175,6 +178,7 @@ jobs:
           name: blob-report-${{ matrix.id }}
           path: blob-report/
           retention-days: 1
+          compression-level: 0  # As for the shards.
 
   # Two tabs sharing one IndexedDB: sync, switching and Undo stay in their own space. Its own job so
   # it runs alongside the shards instead of after them.
