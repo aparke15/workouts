@@ -267,6 +267,16 @@ shows. A fully swapped exercise or an earlier week’s replacement cannot
 intercept the tap. A repeated one-off copies the visible group with a
 fresh superset ID.
 
+A day's notes appear under the workout's title, two lines until tapped.
+A one-off from a template shows the template's guidance there.
+
+**Log set** is on screen whenever a workout opens. At accessibility text
+sizes it's pinned to the bottom, above the keyboard, and **Skip set** stays
+in the list. At other sizes it stays beside **Skip set** unless the row
+ends below the screen, as on a small phone or in landscape. It's then
+pinned for the rest of the workout. See
+[set controls](controls.md#keeping-log-set-on-screen).
+
 Use **Workout options** (ellipsis) to add an exercise just for today,
 write a workout note for the next exercise or choose **Discard workout**.
 **Keep workout** cancels. Confirming removes sets and notes created on
