@@ -153,7 +153,7 @@ private struct StartingWeights: View {
 
     var body: some View {
         ThemedSection("Next program") {
-            TextField("Program name", text: $name).submitLabel(.done)
+            TextField("Program name", text: $name).submitLabel(.done).editsOnTap()
             if name.trimmed.utf16.count > Limits.name { Text("Use at most \(Limits.name) characters.") }
             Text("This creates a draft with fresh goals. Previous goal overrides and logs stay in the original program.")
         }
@@ -218,6 +218,6 @@ private struct StartingWeights: View {
             if !input.wrappedValue.trimmed.isEmpty && input.wrappedValue.weight == nil {
                 Text("Enter a weight from 0 to \(Limits.value) or clear the field.")
             }
-        }
+        }.editsOnTap()
     }
 }

@@ -1319,6 +1319,7 @@ extension TimerTrainingTests {
         XCTAssertEqual(app.textFields["interval.actualRounds"].value as? String, "3")
         tap("Increase extra reps")
         tap("Increase extra reps")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "A button beside the field started editing")
         tap("Workout options")
         tap("Workout note")
         enter("Workout note", "Last round")

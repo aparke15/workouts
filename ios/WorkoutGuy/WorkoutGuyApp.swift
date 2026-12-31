@@ -35,34 +35,8 @@ struct WorkoutGuyApp: App {
                     let browsing = model.snapshot?.lineup != nil && model.snapshot?.session == nil
                         && model.timerLibrary == nil && model.snapshot?.draft == nil
                     if model.snapshot?.session == nil || model.snapshot?.session?.interval?.run != nil {
-                        HStack {
-                            if browsing && tab != .workout {
-                                Text(tab.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                                    .accessibilityIdentifier("heading.\(tab.rawValue)")
-                            } else {
-                                Image(systemName: "dumbbell.fill").foregroundStyle(.themeHit).accessibilityHidden(true)
-                                Text("workout guy")
-                                    .font(.headline).accessibilityAddTraits(.isHeader)
-                                    .accessibilityIdentifier("home.title")
-                                    .accessibilityValue(checkingLaunch ? "Network guard active" : "")
-                            }
-                            Spacer()
-                            if model.saving { ProgressView() }
-                            if account.snapshot.phase == .ready, model.store?.isLocal == false {
-                                Button { tab = .account } label: {
-                                    // Inside the label, or only the text takes taps.
-                                    SyncStatusRow().frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityHint("Opens Account")
-                                .accessibilityIdentifier("account.openSync")
-                            }
-                            if browsing, tab == .workout, let lineup = model.snapshot?.lineup {
-                                WorkoutTools(lineup: lineup, showBackups: $showBackups)
-                            }
-                        }
-                        .padding()
-                        if browsing, tab == .workout { AccountSpaceChip() }
+                        WorkoutHeader(tab: $tab, showBackups: $showBackups, browsing: browsing,
+                                      checkingLaunch: checkingLaunch)
                     }
                     if account.gatesTraining(model) {
                         AccountGateView()
@@ -123,6 +97,7 @@ struct WorkoutGuyApp: App {
                     // Stay put if the person has moved on (web Spaces.act).
                     if tab == .account { tab = .workout }
                 }
+                .exerciseGuides()
                 .sheet(isPresented: $showBackups) { BackupView() }
                 // The first import can replace NewProgramView. Keep its
                 // confirmation and export list attached to the stable parent.
@@ -131,6 +106,7 @@ struct WorkoutGuyApp: App {
                     NavigationStack {
                         ProgramEditor(program: editor.programID ?? model.snapshot?.program?.program.id ?? SlotID.oneOffs, editor: editor)
                     }
+                    .exerciseGuides()
                     .interactiveDismissDisabled(model.saving)
                     .modifier(SaveFailureAlert(inEditor: true))
                 }
