@@ -204,7 +204,7 @@ final class ProgramEditingTests: XCTestCase {
         type("Day name", "Pull")
         tap("Save day")
         if inDraft { tap("Pull") }
-        tap(inDraft ? "Add exercise" : "Add exercise to Pull")
+        tap("Add exercise to Pull")
         type("Exercise name", "Row")
         type("Starting weight", "20")
         tap("Done")
@@ -221,6 +221,9 @@ final class ProgramEditingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, new, line: line)
         tap("Done", line: line)
     }
+
+    /// Taps the stepper's +, by position: iOS 26 doesn't call it "Increment".
+    private func addSet() { app.steppers["exercise.sets"].buttons.element(boundBy: 1).tap() }
 
     func testEditExerciseFillsTheFormRetriesUndoesAndKeepsTheChange() {
         launch(["-failFirstCorrectionEdit"])
@@ -242,7 +245,7 @@ final class ProgramEditingTests: XCTestCase {
 
         tap("Edit Row")
         replace("Starting weight", "20", with: "40")
-        app.steppers["exercise.sets"].buttons["Increment"].tap()
+        addSet()
         tap("Save exercise")
         see("Set 1 · 40 lb × 12")
         see("Set 4 · 40 lb × 12")
@@ -264,18 +267,24 @@ final class ProgramEditingTests: XCTestCase {
             let day = choose("edit.day.", "Edit pull")
             tap(day.exists ? day.identifier : choose("edit.day.", "Edit Pull").identifier)
         }
+        func editRow() {
+            // By identifier: the Workout tab behind this sheet has an "Edit Row" too.
+            let edit = choose("edit.change.", "Edit Row")
+            reveal(edit)
+            edit.tap()
+        }
         func change(from old: String, to new: String) {
-            tap("Edit Row")
+            editRow()
             replace("Starting weight", old, with: new)
             tap("exercise.stage")
         }
         openPull()
         change(from: "20", to: "30")
         // Cancel in the form keeps what was staged before it.
-        tap("Edit Row")
+        editRow()
         replace("Starting weight", "30", with: "99")
         tap("Cancel")
-        tap("Edit Row")
+        editRow()
         XCTAssertEqual(app.textFields["Starting weight"].value as? String, "30")
         tap("Cancel")
         tap("edit.day.done")
@@ -289,11 +298,14 @@ final class ProgramEditingTests: XCTestCase {
         launch()
         createPull(inDraft: true)
         tap("Edit Row")
-        app.steppers["exercise.sets"].buttons["Increment"].tap()
+        addSet()
         replace("Starting weight", "20", with: "25")
         tap("Save exercise")
         see("Set 4 · 25 lb × 12")
-        XCTAssertTrue(app.buttons["Create program"].exists)
+        // Still a draft. The button is above the days, so it may have scrolled away.
+        let create = app.buttons["Create program"]
+        for _ in 0..<4 where !create.exists { app.swipeDown(velocity: .slow) }
+        XCTAssertTrue(create.exists)
     }
 
     func testProgramWeekGridLargeTextAndLongPlan() {

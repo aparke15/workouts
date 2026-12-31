@@ -132,21 +132,21 @@ export function RestTimerBar() {
           <div className="h-full bg-hit" style={{ width: `${pct}%` }} />
         </div>
         <div className="flex items-center gap-2 px-3 py-2 short:flex-wrap short:gap-x-0 short:py-1">
-          <div className="min-w-0 flex-1 short:basis-auto">
+          <div className="min-w-0 flex-1 short:basis-auto narrow:basis-full">
             <div className="short:truncate text-xs font-semibold uppercase tracking-wide opacity-70">{done ? 'rest over' : paused ? `rest paused · ${rest.label}` : `rest · ${rest.label}`}</div>
             <div className="text-3xl font-bold tabular-nums">{done ? 'go' : clock(left)}</div>
           </div>
           {!done && !paused && (
             <>
-              <button type="button" onClick={() => adjustRest(-15)} className="h-12 rounded-xl px-3 font-bold active:bg-pressed short:px-1.5">
+              <button type="button" onClick={() => adjustRest(-15)} className="h-12 rounded-xl px-3 font-bold active:bg-pressed short:px-1.5 narrow:flex-1 narrow:px-0 narrow:text-[min(1em,7vw)]">
                 −15
               </button>
-              <button type="button" onClick={() => adjustRest(15)} className="h-12 rounded-xl px-3 font-bold active:bg-pressed short:px-1.5">
+              <button type="button" onClick={() => adjustRest(15)} className="h-12 rounded-xl px-3 font-bold active:bg-pressed short:px-1.5 narrow:flex-1 narrow:px-0 narrow:text-[min(1em,7vw)]">
                 +15
               </button>
             </>
           )}
-          <button type="button" aria-label={done ? "dismiss rest timer" : "skip rest"} onClick={stopRest} className="h-12 rounded-xl px-3 font-bold active:bg-pressed short:px-1.5">
+          <button type="button" aria-label={done ? "dismiss rest timer" : "skip rest"} onClick={stopRest} className="h-12 rounded-xl px-3 font-bold active:bg-pressed short:px-1.5 narrow:flex-1 narrow:px-0 narrow:text-[min(1em,7vw)]">
             {done ? 'ok' : 'skip'}
           </button>
         </div>

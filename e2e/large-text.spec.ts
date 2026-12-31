@@ -16,6 +16,18 @@ for (const [width, height] of [[393, 852], [375, 667], [320, 568]] as const) {
     const log = page.getByRole('button', { name: '✓ set complete' });
     const rest = page.getByRole('timer', { name: 'rest timer' });
 
+    // Nothing is wider than the screen. If it were, the browser would lay out the whole page wider.
+    const fits = () => expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+    await fits();
+    for (const tab of ['workout', 'progress', 'calendar', 'account']) {
+      const box = (await page.getByRole('navigation').getByRole('button', { name: tab }).boundingBox())!;
+      expect(box.x + box.width, tab).toBeLessThanOrEqual(width + 0.5);
+    }
+    // The number between − and + can be read.
+    const weight = page.getByLabel('weight', { exact: true });
+    expect(await weight.evaluate((input: HTMLInputElement) => input.clientWidth - input.scrollWidth)).toBeGreaterThanOrEqual(0);
+    expect((await weight.boundingBox())!.width).toBeGreaterThan(100);
+
     /** Somewhere on the page's scroll, every part of the button is on screen with nothing over it. */
     const clears = async () => {
       // Toasts pass on their own.
@@ -35,6 +47,7 @@ for (const [width, height] of [[393, 852], [375, 667], [320, 568]] as const) {
     expect(await clears()).toBe(true);
     await log.click();
     await expect(rest).toBeVisible();
+    await fits();
     expect(await clears()).toBe(true);
     // The rest timer's own buttons stay on screen too.
     for (const button of await rest.getByRole('button').all()) {
