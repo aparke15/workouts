@@ -474,8 +474,6 @@ extension TrainingTests {
     private func openSwap() {
         tap("workout.swap")
         enter("Replacement name", "Pulldown")
-        // Suggestions push the weight field under the keyboard. iOS 26.3 taps it there.
-        tap("Done")
         enter("swap.weight", "15")
         tap("Done")
         tap("Save swap")

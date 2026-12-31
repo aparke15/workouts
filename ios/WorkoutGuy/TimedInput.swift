@@ -9,7 +9,6 @@ struct TimedInput: View {
     let goal: Double?
     let perSide: Bool
     let countdown: Int
-    @State private var player: AVAudioPlayer?
     @FocusState private var focused: Bool
     @Environment(\.scenePhase) private var phase
 
@@ -112,10 +111,7 @@ struct TimedInput: View {
             case .goal: message = "Goal reached"
             }
             AccessibilityNotification.Announcement(message).post()
-            // Mix with music and respect silent mode. Sound is optional.
-            try? AVAudioSession.sharedInstance().setCategory(.ambient)
-            player = try? AVAudioPlayer(data: Self.tone(cue))
-            player?.play()
+            TimerTone.play(Self.tone(cue))
         }
     }
 
@@ -128,6 +124,21 @@ struct TimedInput: View {
 }
 
 enum TimerTone {
+    // The audio session can block while the system answers, so it stays off
+    // the main thread. One queue keeps the cues in order.
+    private static let queue = DispatchQueue(label: "TimerTone", qos: .userInitiated)
+    /// Keeps the current tone alive while it plays. Used only on `queue`.
+    nonisolated(unsafe) private static var player: AVAudioPlayer?
+
+    static func play(_ tone: Data) {
+        queue.async {
+            // Mix with music and respect silent mode. Sound is optional.
+            try? AVAudioSession.sharedInstance().setCategory(.ambient)
+            player = try? AVAudioPlayer(data: tone)
+            player?.play()
+        }
+    }
+
     static func data(_ frequency: Double, duration: Double, repeats: Int = 1) -> Data {
         let rate = 16000
         let frames = Int((duration + Double(repeats - 1) * 0.3) * Double(rate))
