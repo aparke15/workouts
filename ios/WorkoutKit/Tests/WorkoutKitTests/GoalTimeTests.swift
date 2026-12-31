@@ -11,7 +11,7 @@ private typealias JSON = RecordValue
 /// One space's records, stored the way push_records in supabase/schema.sql
 /// does it. `merges` is false for a database from before goals had a time,
 /// which keeps the newer row whole.
-private actor GoalServer: SyncTransport {
+private actor GoalTimeServer: SyncTransport {
     let merges: Bool
     private var rows = [RecordValue: RecordValue]()
     private var head: Int64 = 0
@@ -91,7 +91,7 @@ private extension StoreCommand {
 
 /// Phones that share a program: five weeks with three sets of one exercise.
 private struct GoalPhones {
-    let server: GoalServer
+    let server: GoalTimeServer
     var names: [String]
     var stores = [String: WorkoutStore]()
     /// How far off each phone's clock is.
@@ -103,7 +103,7 @@ private struct GoalPhones {
         ["weight": .numeric(weight), "reps": 5, "propagate": .bool(future)]
     }
 
-    init(_ server: GoalServer, _ names: [String]) {
+    init(_ server: GoalTimeServer, _ names: [String]) {
         self.server = server
         self.names = names
     }
@@ -185,7 +185,7 @@ private struct GoalPhones {
 
 extension WorkoutStoreTests {
     private func goalPhones(merges: Bool, _ names: [String] = ["gym", "home"]) async throws -> GoalPhones {
-        var phones = GoalPhones(GoalServer(merges: merges), names)
+        var phones = GoalPhones(GoalTimeServer(merges: merges), names)
         for name in names {
             phones.stores[name] = try WorkoutStore(url: temporaryStoreURL(), initialSpace: home)
             try await phones.sync(name)
