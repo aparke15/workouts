@@ -103,6 +103,7 @@ struct CoachingEntryView: View {
             }
             .padding()
         }
+        .disabled(model.departing != nil)
         .refreshable { await model.refresh() }
         .accessibilityIdentifier("coaching.content")
     }
@@ -156,7 +157,6 @@ struct AccountTypeChooser: View {
 struct TrainerSpaceActions: View {
     let space: CoachingSpace
     @Environment(CoachingModel.self) private var model
-    @State private var confirming = false
 
     var body: some View {
         WorkoutCard {
@@ -166,34 +166,61 @@ struct TrainerSpaceActions: View {
                 Button("Send now", systemImage: "arrow.up.circle") { Task { await model.syncNow() } }
                     .buttonStyle(WorkoutButtonStyle(variant: .secondary))
                     .accessibilityIdentifier("coaching.sync")
-                if model.offersDepartures {
-                    Button("Delete \(space.name)’s space", systemImage: "trash", role: .destructive) {
-                        Task {
-                            await model.review(.deleteSpace)
-                            confirming = model.departure != nil
-                        }
-                    }
-                    .buttonStyle(WorkoutButtonStyle(variant: .danger))
-                    .accessibilityIdentifier("coaching.delete")
-                } else {
-                    DepartureNote(text: "To delete this space, use workout guy on the web.")
+                DepartureControl(action: .deleteSpace, space: space)
+                ReportProblemLink()
+            }
+        }
+    }
+}
+
+/// Leaves the shown trainer or deletes the shown client's space, or says why
+/// this iPhone can't yet (ios/docs/trainer-client.md).
+struct DepartureControl: View {
+    let action: CoachingDeparture
+    let space: CoachingSpace
+    @Environment(CoachingModel.self) private var model
+    @Environment(\.workoutTheme) private var theme
+    @State private var confirming = false
+
+    private var leaving: Bool { action == .leave }
+
+    var body: some View {
+        Group {
+            switch model.state?.departures {
+            case _ where model.departing == action:
+                HStack(spacing: 8) {
+                    ProgressView().accessibilityHidden(true)
+                    Text(leaving ? "Leaving…" : "Deleting…")
                 }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("coaching.departing")
+            case .available?:
+                Button(leaving ? "Leave \(space.counterpart)" : "Delete \(space.name)’s space",
+                       systemImage: leaving ? "rectangle.portrait.and.arrow.right" : "trash", role: .destructive) {
+                    Task {
+                        await model.review(action)
+                        confirming = model.departure != nil
+                    }
+                }
+                .buttonStyle(WorkoutButtonStyle(variant: .danger))
+                .disabled(model.busy)
+                .accessibilityIdentifier(leaving ? "coaching.leave" : "coaching.delete")
+            case .web?:
+                note(leaving ? "To leave this trainer, use workout guy on the web."
+                     : "To delete this space, use workout guy on the web.", id: "coaching.departures.web")
+            case .needsConnection?, nil:
+                note(leaving ? "Leaving this trainer needs a connection." : "Deleting this space needs a connection.",
+                     id: "coaching.departures.offline")
             }
         }
         .departureConfirmation(isPresented: $confirming)
     }
-}
 
-/// Shown where leaving and deleting would be, while a signed-in session
-/// can't do them safely (ios/docs/trainer-client.md).
-struct DepartureNote: View {
-    let text: String
-    @Environment(\.workoutTheme) private var theme
-
-    var body: some View {
+    private func note(_ text: String, id: String) -> some View {
         Text(text).font(.footnote).foregroundStyle(theme.dim)
             .fixedSize(horizontal: false, vertical: true)
-            .accessibilityIdentifier("coaching.departures.web")
+            .accessibilityIdentifier(id)
     }
 }
 
@@ -220,7 +247,7 @@ struct NoticeBanner: View {
 }
 
 extension View {
-    /// The reviewed departure's exact message, then a second step for unsent edits.
+    /// The reviewed departure's exact message.
     func departureConfirmation(isPresented: Binding<Bool>) -> some View {
         modifier(DepartureConfirmation(isPresented: isPresented))
     }
@@ -235,18 +262,13 @@ private struct DepartureConfirmation: ViewModifier {
         content.confirmationDialog(review?.action == .leave ? "Leave?" : "Delete for both of you?",
                                    isPresented: $isPresented, titleVisibility: .visible, presenting: review) { review in
             Button(review.action == .leave ? "Leave" : "Delete", role: .destructive) {
-                Task { await model.depart(dropUnsent: false) }
+                Task { await model.depart() }
             }
             .accessibilityIdentifier("coaching.depart.confirm")
-            if review.unsent > 0 {
-                Button("Discard unsent and \(review.action == .leave ? "leave" : "delete")", role: .destructive) {
-                    Task { await model.depart(dropUnsent: true) }
-                }
-                .accessibilityIdentifier("coaching.depart.discard")
-            }
             Button("Cancel", role: .cancel) { model.cancelDeparture() }
         } message: { review in
-            Text(review.unsent > 0 ? review.message + "\n\n" + CoachingCopy.unsent(review.unsent) : review.message)
+            Text(review.action == .leave && review.refused > 0
+                 ? review.message + "\n\n" + CoachingCopy.refusedBeforeLeaving(review.refused) : review.message)
         }
     }
 }

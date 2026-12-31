@@ -15,6 +15,7 @@ import { phoneSnapshot } from './backup';
 import { withFirstPage, type Remote } from './replicator';
 import { sendKept, settingScope, spaceLifecycle, storedSpace, type SpaceLifecycle } from './spaceLifecycle';
 import { AccountChanged, spaceList } from './spaceList';
+import type { Departure, SpaceServer } from './spaceServer';
 import { LAST_SYNCED, type SpaceInfo } from './status';
 import { TestServer, pageStored } from './testRemote';
 import { START_TIMEOUT_MS } from './testServer';
@@ -447,6 +448,90 @@ describe("changes that hadn't synced when another account signs in", () => {
     expect(await db.setLogs.count()).toBe(1);
     expect(await getSetting(SHOWN_SPACE)).toBe('{');
     await expect(phone(other).refresh()).rejects.toThrow("can't identify the space");
+  });
+});
+
+describe('leaving and deleting, asked again after a lost answer', () => {
+  /** `user`'s server, noting what it's asked; `lose` drops the answer to that many departures, and `old` is one without depart_space. */
+  function wire(user: ID, { lose = 0, old = false } = {}) {
+    const real = server.spaces(user);
+    const asked: Departure[] = [];
+    const legacy: string[] = [];
+    const seam: SpaceServer = {
+      ...real,
+      mySpaces: async () => (await real.mySpaces()).map((s) => (old ? { ...s, membership: undefined } : s)),
+      async departSpace(d) {
+        asked.push(d);
+        const accepted = await real.departSpace(d);
+        if (lose-- > 0) throw new TypeError('Failed to fetch');
+        return accepted;
+      },
+      leaveSpace: async (id) => (legacy.push(`leave ${id}`), real.leaveSpace(id)),
+      deleteSpace: async (id) => (legacy.push(`delete ${id}`), real.deleteSpace(id)),
+    };
+    return { life: spaceLifecycle(db, seam), asked, legacy };
+  }
+
+  it('a leave tried again is the same request, and the phone then drops the space', async () => {
+    const { space, trainer, inviteCode } = await server.newSpace();
+    const client = await server.newClient(inviteCode);
+    const { life, asked, legacy } = wire(client, { lose: 1 });
+    await life.refresh();
+    await expect(life.leave()).rejects.toThrow(/Failed to fetch/);
+    expect((await life.shown())?.id).toBe(space);
+    const code = (await server.spaces(trainer).mySpaces())[0]!.inviteCode;
+    // Closed and opened again meanwhile: the request is on the phone, not in memory.
+    const reopened = wire(client);
+    await reopened.life.leave();
+    expect(reopened.asked).toEqual(asked);
+    expect(legacy).toEqual([]);
+    expect(await life.shown()).toBeUndefined();
+    expect((await server.spaces(trainer).mySpaces())[0]).toMatchObject({ inviteCode: code, members: 1 });
+    expect(await settingKeys()).not.toContain('sync.departure');
+  });
+
+  it("a leave confirmed for a stay that ended never ends the next one", async () => {
+    const { space, trainer, inviteCode } = await server.newSpace();
+    const client = await server.newClient(inviteCode);
+    const { life, asked } = wire(client);
+    await life.refresh();
+    // Removed, and back with a new code, on another device.
+    const { inviteCode: fresh } = await server.spaces(trainer).removeClient(space);
+    await server.spaces(client).joinSpace(fresh!);
+    await expect(life.leave()).rejects.toThrow(/nothing was done/);
+    expect(await server.spaces(client).mySpaces()).toHaveLength(1);
+    expect(await settingKeys()).not.toContain('sync.departure');
+    await life.refresh();
+    await life.leave();
+    expect(new Set(asked.map((a) => a.operation)).size).toBe(2);
+    expect(await server.spaces(client).mySpaces()).toEqual([]);
+  });
+
+  it('a deleted space goes for both, and a client whose set never synced loses it with the space', async () => {
+    const { space, trainer, inviteCode } = await server.newSpace();
+    const client = await server.newClient(inviteCode);
+    const t = wire(trainer, { lose: 1 });
+    await t.life.refresh();
+    await expect(t.life.deleteShown()).rejects.toThrow(/Failed to fetch/);
+    await t.life.deleteShown();
+    expect(t.asked).toEqual([t.asked[0], t.asked[0]]);
+    expect(await t.life.shown()).toBeUndefined();
+    expect(await server.spaces(client).mySpaces()).toEqual([]);
+    await expect(server.remote(client, space).push([])).rejects.toThrow(/not a member/);
+  });
+
+  it('a server without depart_space is asked the way it knows', async () => {
+    const { space, trainer, inviteCode } = await server.newSpace();
+    const client = await server.newClient(inviteCode);
+    const c = wire(client, { old: true });
+    await c.life.refresh();
+    await c.life.leave();
+    const t = wire(trainer, { old: true });
+    await t.life.refresh();
+    await t.life.deleteShown();
+    expect([...c.asked, ...t.asked]).toEqual([]);
+    expect([...c.legacy, ...t.legacy]).toEqual([`leave ${space}`, `delete ${space}`]);
+    expect(await server.spaces(trainer).mySpaces()).toEqual([]);
   });
 });
 

@@ -49,7 +49,7 @@ extension SyntheticAccountServer {
         switch operation {
         case .spaces:
             let state = current
-            return .array((state.memberships[account] ?? []).map { Self.row($0, state) })
+            return .array((state.memberships[account] ?? []).map { row($0, state) })
         case .createClient:
             guard current.accountTypes[account] == AccountType.trainer.rawValue else { throw SessionError.denied }
             let id = "space-made-\(Self.next(&current))"
@@ -65,12 +65,7 @@ extension SyntheticAccountServer {
             return renewed(space, &current)
         case .removeClient:
             try Self.requireTrainer(account, space, current)
-            current.memberships = current.memberships.mapValues { list in
-                list.filter { $0.id != space || $0.role != "client" }
-            }
-            current.shares = current.shares?.filter { !$0.hasSuffix("|" + space) }
-            current.places?[space]?.members = 1
-            return renewed(space, &current)
+            return detach(space, &current)
         case .bodyShares, .checkInShares:
             let what = operation == .bodyShares ? "weight" : "check_ins", state = current
             let mine = (state.memberships[account] ?? []).filter { $0.role == "client" }.map(\.id)
@@ -176,7 +171,44 @@ extension SyntheticAccountServer {
         let serial = String(Self.next(&current))
         current.places?[space]?.code = "made" + String(repeating: "0", count: max(0, 12 - serial.count)) + serial
         current.places?[space]?.expires = now() + 14 * CoachingCalendar.dayMs
-        return .array([Self.row(Member(id: space, role: "trainer"), current)])
+        let trainer = current.memberships.values.joined().first { $0.id == space && $0.role == "trainer" }
+        return .array([row(trainer ?? Member(id: space, role: "trainer"), current)])
+    }
+
+    /// The client is out, by either person's choice. A new code replaces the
+    /// one they joined with, so it can't let them back in.
+    @discardableResult
+    private func detach(_ space: String, _ current: inout State) -> RecordValue {
+        current.memberships = current.memberships.mapValues { list in
+            list.filter { $0.id != space || $0.role != "client" }
+        }
+        current.shares = current.shares?.filter { !$0.hasSuffix("|" + space) }
+        current.places?[space]?.members = 1
+        return renewed(space, &current)
+    }
+
+    /// depart_space: a repeated operation gets its first answer, and so does
+    /// another phone ending the same stay. Nothing ends a later stay.
+    func depart(_ departure: PendingDeparture, account: String, space: String, _ current: inout State) throws -> Bool {
+        guard options.departures, let stay = departure.membership, departure.action != .deleteAccount
+        else { throw SessionError.unavailable }
+        let action = departure.action.rawValue, key = account + "|" + departure.request.uuidString
+        let asked = Departed(account: account, action: action, space: space, stay: stay)
+        if let saved = current.departed?[key] { return saved == asked }
+        if current.departed?.values.contains(asked) == true { return true }
+        guard let mine = current.memberships[account]?.first(where: { $0.id == space }), mine.stay == stay,
+              mine.role == (departure.action == .leave ? "client" : "trainer") else { return false }
+        if departure.action == .leave {
+            detach(space, &current)
+        } else {
+            current.memberships = current.memberships.mapValues { list in list.filter { $0.id != space } }
+            current.shares = current.shares?.filter { !$0.hasSuffix("|" + space) }
+            current.places?[space] = nil
+            current.rows.removeAll { $0.set == "space" && $0.space == space }
+            current.deletedSpaces = (current.deletedSpaces ?? []) + [space]
+        }
+        current.departed = (current.departed ?? [:]).merging([key: asked]) { old, _ in old }
+        return true
     }
 
     private func join(_ code: String, _ account: String, _ current: inout State) -> RecordValue {
@@ -189,17 +221,17 @@ extension SyntheticAccountServer {
             current.wrongCodes = counts
             return .array([])
         }
-        if let mine = current.memberships[account]?.first(where: { $0.id == id }) { return .array([Self.row(mine, current)]) }
+        if let mine = current.memberships[account]?.first(where: { $0.id == id }) { return .array([row(mine, current)]) }
         if let expires = place.expires, expires < now() { return CoachingRefusal.expired.reply }
         guard place.members < 2 else { return CoachingRefusal.used.reply }
         let member = Member(id: id, role: "client")
         current.memberships[account, default: []].append(member)
         current.places?[id]?.members = 2
-        return .array([Self.row(member, current)])
+        return .array([row(member, current)])
     }
 
     /// One my_spaces row. Only the trainer of a client's space gets its code.
-    private static func row(_ member: Member, _ state: State) -> RecordValue {
+    private func row(_ member: Member, _ state: State) -> RecordValue {
         let place = state.places?[member.id]
         var fields: RecordValue.Fields = [
             "id": .string(member.id), "name": .string(place?.name ?? "my programs"), "invite_code": .null,
@@ -207,6 +239,7 @@ extension SyntheticAccountServer {
             "role": .string(member.role == "client" ? "client" : "trainer"),
             "members": .integer(Int64(place?.members ?? 1)),
         ]
+        if options.departures, let stay = member.stay { fields["membership"] = .string(stay.uuidString.lowercased()) }
         if let place { fields["trainer_email"] = .string(place.trainer) }
         if member.role == "trainer", let code = place?.code {
             fields["invite_code"] = .string(code)

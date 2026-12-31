@@ -3,7 +3,7 @@ import { ACCOUNT_KINDS, RECORD_KINDS, type AccountKind, type RecordKind } from '
 import type { HowTo } from '../domain/howto';
 import type { BaseRecord, ID } from '../domain/types';
 import type { Remote, RemoteRow } from './replicator';
-import { asAccountType, toSpace, type SpaceRow, type SpaceServer } from './spaceServer';
+import { asAccountType, toSpace, type Departure, type SpaceRow, type SpaceServer } from './spaceServer';
 import type { AccountType, SpaceInfo } from './status';
 import type { TrainerServer } from './trainerView';
 
@@ -216,6 +216,15 @@ async function voidCall(fn: 'leave_space' | 'delete_space' | 'delete_account', a
   fail(error);
 }
 
+/** Leaves a trainer or deletes a client space; false if the server refused. */
+export async function departSpace(d: Departure): Promise<boolean> {
+  const { data, error } = await must().rpc('depart_space', { p_operation: d.operation, p_action: d.action, p_space: d.space, p_membership: d.membership });
+  fail(error);
+  const row = ((data ?? []) as { operation: string; accepted: boolean }[])[0];
+  if (row?.operation !== d.operation) throw new SyncError('unexpected answer from the server');
+  return row.accepted;
+}
+
 /** Client: leaves the trainer. */
 export const leaveSpace = (space: ID) => voidCall('leave_space', { p_space: space });
 /** Trainer: deletes a client space and everything in it. */
@@ -231,7 +240,7 @@ export async function mySpaces(): Promise<SpaceInfo[]> {
 }
 
 /** The space lifecycle's seam (spaceServer.ts), on Supabase. */
-export const supabaseSpaces: SpaceServer = { mySpaces, createSpace, joinSpace, newInviteCode, removeClient, leaveSpace, deleteSpace, myAccountType, setAccountType };
+export const supabaseSpaces: SpaceServer = { mySpaces, createSpace, joinSpace, newInviteCode, removeClient, departSpace, leaveSpace, deleteSpace, myAccountType, setAccountType };
 
 // ---------- records ----------
 

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import os
 import WorkoutStore
 
 private struct StoredSession: Codable {
@@ -38,6 +39,11 @@ package actor SessionCoordinator {
     /// Renewed credentials the vault has not accepted yet. The server has
     /// retired the ones still stored, so only these can continue the session.
     private var unsaved: SessionCredentials?
+    /// The last answer to a departure, whoever asked: a person, a relaunch or a sign-in.
+    private let decision = OSAllocatedUnfairLock<(departure: PendingDeparture, accepted: Bool)?>(initialState: nil)
+    /// A sign-in that first had to finish a departure. The scope changed, so
+    /// only another coordinator can complete it. See `continueSignIn`.
+    private var interrupted: SessionCredentials?
     /// Access tokens renewed for the open grant.
     package private(set) var renewals = 0
     /// The role read when the open grant was validated. Nil without a space.
@@ -295,6 +301,9 @@ package actor SessionCoordinator {
                 try? await store.suspendAccount(lease, binding)
             }
             if let attemptID, attempt?.id != attemptID { throw SessionError.staleAttempt }
+            if attemptID != nil, let answer = decision.withLock({ $0 }), answer.departure.action != .deleteAccount {
+                interrupted = credentials
+            }
             throw error
         }
         unsaved = nil
@@ -405,7 +414,34 @@ package actor SessionCoordinator {
     }
 
     private func lifecycle(_ active: AuthorizedTransport) -> SyncLifecycle {
-        SyncLifecycle(store: store, binding: active.binding, transport: active)
+        SyncLifecycle(store: store, binding: active.binding, transport: active, decided: { [decision] departure, accepted in
+            decision.withLock { $0 = (departure, accepted) }
+        })
+    }
+
+    /// The answer to a departure since this was last asked.
+    package func takeDecision() -> (departure: PendingDeparture, accepted: Bool)? {
+        decision.withLock { value in
+            defer { value = nil }
+            return value
+        }
+    }
+
+    /// Hands over a sign-in that stopped once its departure was answered.
+    package func takeInterrupted() -> SessionCredentials? {
+        defer { interrupted = nil }
+        return interrupted
+    }
+
+    /// Finish that sign-in on a fresh coordinator. The code or callback was
+    /// used up, but the session it bought is still good.
+    package func continueSignIn(_ credentials: SessionCredentials) async throws {
+        try begin()
+        defer { busy = false }
+        let id = UUID()
+        attempt = (id, .exchanging)
+        defer { attempt = nil }
+        try await install(credentials, id: UUID(), attemptID: id)
     }
 
     package func command<T: Sendable>(_ body: @Sendable (borrowing StoreCommand) throws -> T) async throws -> T {
@@ -492,6 +528,17 @@ package actor SessionCoordinator {
     package func switchTo(_ id: String) async throws -> ShownSpace {
         let session = try await authorized()
         do { return try await lifecycle(session).switchTo(id) }
+        catch {
+            if error as? SessionError == .unauthorized { try await deny(session.binding) }
+            throw error
+        }
+    }
+
+    /// A confirmed leave or delete of the shown space. The changed scope must
+    /// open a fresh coordinator, as after a switch.
+    package func depart(_ action: Departure, membership: UUID) async throws -> ShownSpace {
+        let session = try await authorized()
+        do { return try await lifecycle(session).depart(action, membership: membership) }
         catch {
             if error as? SessionError == .unauthorized { try await deny(session.binding) }
             throw error

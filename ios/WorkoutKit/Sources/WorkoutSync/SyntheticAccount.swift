@@ -26,6 +26,9 @@ public final class SyntheticAccountServer: Sendable {
         /// Refuse account settings pushes, to show refused edits.
         public var refuseSettings = false
         public var sessionLifetime: Int64 = 3_600_000
+        /// False models a server without depart_space, as production is until
+        /// its schema is updated.
+        public var departures = true
         public init() {}
     }
 
@@ -37,6 +40,31 @@ public final class SyntheticAccountServer: Sendable {
 
     struct Member: Codable, Sendable, Equatable {
         var id: String, role: String
+        /// This stay. Optional so files written before it existed still load.
+        var stay: UUID?
+
+        init(id: String, role: String) {
+            self.id = id
+            self.role = role
+            stay = UUID()
+        }
+    }
+
+    /// A departure the server carried out, kept to answer it again.
+    struct Departed: Codable, Sendable, Hashable {
+        var account: String, action: String, space: String, stay: UUID
+    }
+
+    /// What goes wrong with the next leave or delete.
+    public enum Disruption: String, Codable, Sendable {
+        /// The request never arrives, and the connection is gone.
+        case request
+        /// The server does it, but its reply is lost.
+        case reply
+        /// The server does it, then the connection is gone.
+        case connection
+        /// The other person changes the space first.
+        case refusal
     }
 
     /// What my_spaces says about a space beyond this account's role.
@@ -68,6 +96,10 @@ public final class SyntheticAccountServer: Sendable {
         var wrongCodes: [String: Int]?
         /// The shared exercise library (SyntheticLibrary).
         var library: [SharedExercise]?
+        var departed: [String: Departed]?
+        /// Deleted spaces.
+        var deletedSpaces: [String]?
+        var disruption: Disruption?
         var events: [String] = []
         /// Deleted accounts, their unexpired tokens and a planned fault.
         var deleted: [String]?
@@ -145,6 +177,15 @@ public final class SyntheticAccountServer: Sendable {
         }
     }
 
+    public func disruptNextDeparture(_ how: Disruption) { mutate { $0.disruption = how } }
+
+    /// Apply the next leave or delete, then keep its reply until `release` opens.
+    func holdNextDeparture() -> SyntheticHold {
+        let hold = SyntheticHold()
+        holds.withLock { $0["depart"] = hold }
+        return hold
+    }
+
     /// Apply the next space pull, then keep its reply until `release` opens.
     func holdNextPull() -> SyntheticHold {
         let hold = SyntheticHold()
@@ -166,6 +207,12 @@ public final class SyntheticAccountServer: Sendable {
         let hold = SyntheticHold()
         holds.withLock { $0["resume"] = hold }
         return hold
+    }
+
+    /// How many leaves and deletes the server carried out.
+    var departedCount: Int { state.withLock { $0.departed?.count ?? 0 } }
+    func memberIDs(_ email: String) -> [String] {
+        state.withLock { ($0.memberships[Self.account(email: email) ?? ""] ?? []).map(\.id) }
     }
 
     /// The records the server holds for one space, whoever sent them.
@@ -249,6 +296,7 @@ public final class SyntheticAccountServer: Sendable {
         state.seeded.append(account)
         func space(_ id: String, _ role: String, _ program: (String, String)?, _ place: Place? = nil,
                    extra: [(RecordKind, RecordValue)] = []) {
+            if state.deletedSpaces?.contains(id) == true { return }
             // Removed by the trainer before this client ever signed in.
             if role == "client", let known = state.places?[id], known.members < 2 { return }
             state.memberships[account, default: []].append(Member(id: id, role: role))
@@ -468,7 +516,7 @@ extension SyntheticAccountServer: SessionTransport {
                     let place = current.places?[$0.id]
                     return Membership($0.id, $0.role == "personal" ? .personal : $0.role == "trainer" ? .trainer : .client,
                                       name: place?.name ?? "my programs", trainerEmail: place?.trainer,
-                                      members: place?.members ?? 1)
+                                      members: place?.members ?? 1, membership: self.options.departures ? $0.stay : nil)
                 })
             }
         case .records(let set, let data):
@@ -510,8 +558,7 @@ extension SyntheticAccountServer: SessionTransport {
                 await hold.release.wait()
             }
             return .records(try RecordValue.array(rows).jsonData())
-        case .depart(let decision):
-            guard decision.action == .deleteAccount else { throw SessionError.unavailable }
+        case .depart(let decision) where decision.action == .deleteAccount:
             let fault = try mutate("deleteAccount") { current -> DeletionFault? in
                 try requireOnline(current)
                 let account = try owner(access, binding, current)
@@ -528,6 +575,31 @@ extension SyntheticAccountServer: SessionTransport {
             case .loseRequest, .loseReply: throw SessionError.offline
             case nil: return .decision(decision, accepted: true)
             }
+        case .depart(let departure):
+            // Decide under the lock, but fail outside `mutate`, which keeps
+            // what the server did even when its reply is lost.
+            let result = try mutate("depart") { current -> (accepted: Bool, lost: Bool) in
+                try requireOnline(current)
+                let account = try owner(access, binding, current)
+                let disruption = current.disruption
+                current.disruption = nil
+                switch disruption {
+                case .request?:
+                    current.online = false
+                    return (false, true)
+                case .refusal?: return (false, false)
+                case .reply?, .connection?, nil: break
+                }
+                let accepted = try depart(departure, account: account, space: binding.space.id, &current)
+                if disruption == .connection { current.online = false }
+                return (accepted, disruption != nil)
+            }
+            if let hold = holds.withLock({ $0.removeValue(forKey: "depart") }) {
+                hold.arrived.open()
+                await hold.release.wait()
+            }
+            if result.lost { throw SessionError.offline }
+            return .decision(departure, accepted: result.accepted)
         }
     }
 
@@ -542,6 +614,7 @@ extension SyntheticAccountServer: SessionTransport {
             }
             current.rows.removeAll { $0.space == member.id }
             current.places?[member.id] = nil
+            current.deletedSpaces = (current.deletedSpaces ?? []) + [member.id]
             for id in current.memberships.keys { current.memberships[id]?.removeAll { $0.id == member.id } }
         }
         current.rows.removeAll { $0.set == "account" && $0.owner == account }
@@ -553,6 +626,7 @@ extension SyntheticAccountServer: SessionTransport {
         current.retired = retired
         current.access = current.access.filter { $0.value != account }
         current.deleted = (current.deleted ?? []) + [account]
+        current.departed = current.departed?.filter { $0.value.account != account }
     }
 
     /// Another device deletes the account.
@@ -589,11 +663,12 @@ extension SyntheticAccountServer: SessionTransport {
                 return .accountType(current.accountTypes[account].flatMap(AccountType.init(rawValue:)))
             case .createPersonalSpace:
                 if let personal = current.memberships[account]?.first(where: { $0.role == "personal" }) {
-                    return .space(Membership(personal.id, .personal))
+                    return .space(Membership(personal.id, .personal, membership: options.departures ? personal.stay : nil))
                 }
                 let id = "space-" + account + "-mine"
-                current.memberships[account, default: []].append(Member(id: id, role: "personal"))
-                return .space(Membership(id, .personal))
+                let made = Member(id: id, role: "personal")
+                current.memberships[account, default: []].append(made)
+                return .space(Membership(id, .personal, membership: options.departures ? made.stay : nil))
             }
         }
     }

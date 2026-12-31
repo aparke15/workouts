@@ -361,7 +361,8 @@ PostgREST: `my_spaces`, `push_records`, `push_account_records`,
 `records` and `account_records`. Account deletion adds `delete_account`
 and `account_deleted`. A space call always takes its space from
 the pinned binding, never from the payload. Revisions must be exact
-integer tokens. Leaving or deleting a space throws `unavailable`. Coaching adds the calls
+integer tokens. Leaving and deleting use `depart_space`, for the pinned
+space and the reviewed membership only. Coaching adds the calls
 listed in [trainer-client.md](trainer-client.md#through-the-signed-in-session).
 Those name a client's or trainer's space in the payload, and the server
 decides whether the account may use it.
@@ -369,6 +370,8 @@ decides whether the account may use it.
 ### Before live sync is turned on
 
 First, run the current `supabase/schema.sql` on the production database.
+Without `depart_space`, the iPhone sends people to the web to leave a
+trainer or delete a client's space.
 Without `account_deleted`, a deletion that loses its reply can only finish
 by sending it again or signing in again.
 
@@ -378,11 +381,7 @@ Features still to build:
    programs from a blocked review (#223). A goal regenerated outside a
    first load can still replace one set by hand on another device
    (#109, #111).
-2. **Leaving and deleting a space** (#122). A signed-in person can't leave
-   a trainer or delete a client's space on iPhone until the server contract
-   in [trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)
-   exists and supports exact replay after a lost reply.
-3. **Sign in with Apple**, next to Google.
+2. **Sign in with Apple**, next to Google.
 
 Checks still to do on an isolated hosted project unless noted:
 
@@ -395,6 +394,10 @@ Checks still to do on an isolated hosted project unless noted:
 4. The protected Keychain on a signed physical iPhone. The
    [S5 Keychain results](account-recovery.md#storage-and-verification-limits)
    cover simulators only.
+5. Leaving a trainer and deleting a client's space with a lost reply. The
+   service needs the current `supabase/schema.sql`: until it has
+   `depart_space`, the iPhone sends people to the web for both
+   ([trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)).
 
 Settings to change, in this order:
 

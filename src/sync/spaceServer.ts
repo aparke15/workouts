@@ -7,6 +7,17 @@ import type { AccountType, SpaceInfo, SpaceRole } from './status';
  * (supabase.ts) and, for tests, the real schema in PGlite (testRemote.ts). Each is bound to
  * the signed-in account.
  */
+
+/** Leaving a trainer or deleting a client space, as asked once (depart_space in schema.sql). */
+export interface Departure {
+  /** Chosen here. Sent again after a lost answer, it gets the first answer and does nothing more. */
+  operation: ID;
+  action: 'leave' | 'deleteSpace';
+  space: ID;
+  /** The stay it was confirmed for (SpaceInfo.membership): never acts on a later one. */
+  membership: string;
+}
+
 export interface SpaceServer {
   /** Spaces this account belongs to, with its role in each. */
   mySpaces(): Promise<SpaceInfo[]>;
@@ -17,9 +28,11 @@ export interface SpaceServer {
   newInviteCode(space: ID): Promise<SpaceInfo>;
   /** Trainer: removes the client; the program stays, with a new invite code. */
   removeClient(space: ID): Promise<SpaceInfo>;
-  /** Client: leaves the trainer. */
+  /** Leaves or deletes a space; false if the server refused. For spaces with a `membership`. */
+  departSpace(d: Departure): Promise<boolean>;
+  /** Client: leaves the trainer, on a server without depart_space. */
   leaveSpace(space: ID): Promise<void>;
-  /** Trainer: deletes a client space and everything in it. */
+  /** Trainer: deletes a client space and everything in it, on a server without depart_space. */
   deleteSpace(space: ID): Promise<void>;
   myAccountType(): Promise<AccountType | null>;
   /** Chosen once; returns what's stored (the first choice wins). */
@@ -36,6 +49,7 @@ export interface SpaceRow {
   trainer_email: string | null;
   role: SpaceRole;
   members: number;
+  membership?: string;
 }
 
 export const toSpace = (r: SpaceRow): SpaceInfo => ({
@@ -47,6 +61,7 @@ export const toSpace = (r: SpaceRow): SpaceInfo => ({
   personal: r.personal,
   trainerEmail: r.trainer_email ?? undefined,
   members: Number(r.members),
+  membership: r.membership,
 });
 
 export const asAccountType = (v: unknown): AccountType | null => (v === 'trainer' || v === 'individual' ? v : null);

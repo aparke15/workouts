@@ -19,6 +19,7 @@ async function remove(id: string) {
 let leaving: Promise<void> | undefined;
 const server: SpaceServer = {
   deleteSpace: remove,
+  async departSpace() { throw Error('unexpected departure'); },
   async leaveSpace(id) { await leaving; await remove(id); },
   async mySpaces() { return [A, B].filter(s => !removed.includes(s.id)); },
   async createSpace() { throw Error('unexpected create'); },

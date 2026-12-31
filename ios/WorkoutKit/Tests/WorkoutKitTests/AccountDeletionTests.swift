@@ -113,6 +113,7 @@ final class AccountDeletionTests: XCTestCase {
         let scope = try XCTUnwrap(ready.trainingScope)
         _ = try await phone.account.perform(in: scope) {
             try $0.put(.accountSettings, payload: #"{"id":"settings","unit":"kg","updatedAt":2000}"#)
+            try $0.queueSuggestion(XCTUnwrap(LibrarySuggestion(name: "Synthetic twist", metric: "reps_only")))
         }
         return (phone, scope)
     }
@@ -146,6 +147,7 @@ final class AccountDeletionTests: XCTestCase {
                 "SELECT count(*) FROM sync_swapped_plans WHERE owner <> 'anonymous'",
                 "SELECT count(*) FROM restored_goals WHERE owner <> 'anonymous'",
                 "SELECT count(*) FROM restored_programs WHERE owner <> 'anonymous'",
+                "SELECT count(*) FROM shared_library",
             ]
             for sql in left { XCTAssertEqual(try db.integer(sql), 0, "\(sql)", line: line) }
             XCTAssertEqual(try db.integer("SELECT count(*) FROM account_session"), 0, line: line)
@@ -220,6 +222,8 @@ final class AccountDeletionTests: XCTestCase {
         XCTAssertEqual(open.phase, .ready)
         XCTAssertFalse(open.accountDeleted)
         XCTAssertEqual(open.pending, 1, "the unsent edit is still here")
+        let waiting = try await phone.account.perform(in: XCTUnwrap(open.trainingScope)) { try $0.waitingSuggestions() }
+        XCTAssertEqual(waiting.count, 1, "and so is the suggestion")
         let again = try await phone.account.deleteAccount(from: XCTUnwrap(open.trainingScope), online: true)
         try await checkClear(phone, again)
     }

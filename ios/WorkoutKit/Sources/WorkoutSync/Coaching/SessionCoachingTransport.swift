@@ -6,8 +6,8 @@ import WorkoutStore
 /// An adapter maps each one to a call the web client already makes
 /// (src/sync/supabase.ts) and refuses every other name.
 ///
-/// Leaving, deleting and the account type are not here: the first two are
-/// unavailable, and the type goes through AccountService.
+/// Leaving, deleting and the account type are not here: they go through
+/// AccountService.
 enum CoachingOperation: String, CaseIterable, Sendable {
     case spaces = "coaching.spaces"
     case createClient = "coaching.createClient"
@@ -81,7 +81,8 @@ struct SessionCoachingTransport: CoachingTransport {
             expires = time
         }
         return CoachingSpace(id: id, name: name, inviteCode: row["invite_code"].text, inviteExpiresAt: expires, role: role,
-                             personal: row["personal"] == true, trainerEmail: row["trainer_email"].text, members: members)
+                             personal: row["personal"] == true, trainerEmail: row["trainer_email"].text, members: members,
+                             membership: try SupabaseSessionTransport.membership(row))
     }
 
     /// A timestamptz as PostgREST writes it, with any number of fraction digits.

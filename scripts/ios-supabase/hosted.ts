@@ -10,7 +10,7 @@ const openApiPath = '/database/openapi?schema=public';
 const procedures = [
   'my_account_type', 'set_account_type', 'my_spaces', 'create_space', 'join_space', 'new_invite_code',
   'remove_client', 'push_records', 'push_account_records', 'my_body_shares', 'my_check_in_shares',
-  'set_body_share', 'set_check_in_share', 'shared_body_entries', 'shared_check_ins',
+  'set_body_share', 'set_check_in_share', 'shared_body_entries', 'shared_check_ins', 'depart_space',
 ];
 
 // A function can exist in PostgreSQL before the HTTP schema cache sees it.

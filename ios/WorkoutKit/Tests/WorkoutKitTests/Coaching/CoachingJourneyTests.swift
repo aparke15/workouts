@@ -246,12 +246,15 @@ final class CoachingJourneyTests: XCTestCase {
         let (_, sam) = try await start(.client, server)
         let review = try await sam.review(.leave)
         XCTAssertEqual(review.message, CoachingCopy.leave(review.space))
-        XCTAssertEqual(review.unsent, 0)
+        XCTAssertEqual(review.refused, 0)
         await expect(.needsConfirmation) { try await sam.depart(review, confirmed: false) }
 
-        // An unsent check-in blocks the departure until it is synced.
+        // With no connection nothing is left, and the check-in still waits.
         _ = try await sam.saveCheckIn(CheckInValues(energy: 2), week: "2026-12-13")
-        await expect(.unsentChanges(1)) { try await sam.depart(review, confirmed: true) }
+        server.setOnline(false)
+        await expect(.offline) { try await sam.depart(review, confirmed: true) }
+        server.setOnline(true)
+        XCTAssertEqual(server.client(of: "space-sam"), "client-sam")
 
         // A review from before invalidation cannot act after it.
         await sam.invalidate()
@@ -562,8 +565,6 @@ final class CoachingJourneyTests: XCTestCase {
         XCTAssertTrue(saved)
         do { try await sam.syncNow(); XCTFail("offline") } catch {}
         XCTAssertNotEqual(server.accountRows("client-sam", .checkIns).last?["text"], "Offline note")
-        let review = try await sam.review(.leave)
-        XCTAssertEqual(review.unsent, 1)
         server.setOnline(true)
         try await sam.syncNow()
         XCTAssertEqual(server.accountRows("client-sam", .checkIns).last?["text"], "Offline note")

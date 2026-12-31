@@ -273,6 +273,26 @@ final class OfflineAccountTests: XCTestCase {
         XCTAssertNil(waiting.context)
     }
 
+    /// What the server refused stays listed, to fix or discard, without it.
+    func testOfflineAccountStillShowsRefusedChanges() async throws {
+        var options = SyntheticAccountServer.Options()
+        options.refuseSettings = true
+        remote = SyntheticAccountServer(options: options, now: { [clock] in clock.withLock { $0 } })
+        try await signedIn("a@example.invalid")
+        let (account, scope) = try await offlineLaunch()
+        try await account.perform(in: scope) {
+            _ = try $0.put(.accountSettings, payload: #"{"id":"settings","unit":"kg","updatedAt":2000}"#)
+        }
+        remote.setOnline(true)
+        let refused = await account.sync(online: true)
+        XCTAssertEqual(refused.refusals.count, 1)
+
+        let (offline, _) = try await offlineLaunch()
+        let opened = await offline.snapshot()
+        XCTAssertEqual(opened.refused, 1)
+        XCTAssertEqual(opened.refusals, refused.refusals)
+    }
+
     func testOfflineAccountUpgradeKeepsTheSessionAndUnsentRows() async throws {
         try await signedIn("a@example.invalid")
         let (account, scope) = try await offlineLaunch()

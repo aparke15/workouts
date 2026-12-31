@@ -68,6 +68,11 @@ final class SupabaseContractTests: XCTestCase {
         let exchanges = try XCTUnwrap(document["exchanges"] as? [[String: Any]])
         XCTAssertGreaterThan(exchanges.count, 15)
 
+        var departures = 0
+        func stay(_ row: [String: Any]?, _ step: String) throws -> UUID {
+            try XCTUnwrap((row?["membership"] as? String).flatMap(UUID.init), step)
+        }
+
         for exchange in exchanges {
             let step = try XCTUnwrap(exchange["step"] as? String)
             let user = try XCTUnwrap(exchange["user"] as? String)
@@ -132,7 +137,8 @@ final class SupabaseContractTests: XCTestCase {
                 case (.accountType(let type), let expected):
                     XCTAssertEqual(type?.rawValue, expected as? String, step)
                 case (.space(let membership), let rows as [[String: Any]]):
-                    XCTAssertEqual(membership, Membership(try XCTUnwrap(rows.first?["id"] as? String), .personal), step)
+                    XCTAssertEqual(membership, Membership(try XCTUnwrap(rows.first?["id"] as? String), .personal,
+                                                          membership: try stay(rows.first, step)), step)
                 default: XCTFail("unexpected reply for \(step)")
                 }
             case "rest/v1/rpc/my_spaces":
@@ -144,10 +150,21 @@ final class SupabaseContractTests: XCTestCase {
                         : row["role"] as? String == "client" ? .client : .trainer
                     return Membership(id, role, name: try XCTUnwrap(row["name"] as? String),
                                       trainerEmail: row["trainer_email"] as? String,
-                                      members: try XCTUnwrap(row["members"] as? Int))
+                                      members: try XCTUnwrap(row["members"] as? Int), membership: try stay(row, step))
                 }
                 guard case .membership(let got) = reply else { return XCTFail(step) }
                 XCTAssertEqual(got, expected, step)
+            case "rest/v1/rpc/depart_space":
+                func id(_ key: String) throws -> UUID { try XCTUnwrap(UUID(uuidString: body?[key].text ?? ""), step) }
+                let departure = PendingDeparture(action: try XCTUnwrap(Departure(rawValue: body?["p_action"].text ?? ""), step),
+                                                 request: try id("p_operation"), membership: try id("p_membership"))
+                guard case .decision(let answered, let accepted) = try await adapter.lifecycle(.depart(departure), space: shown,
+                                                                                               access: access)
+                else { return XCTFail(step) }
+                XCTAssertEqual(answered, departure, step)
+                let rows = try XCTUnwrap(exchange["response"] as? [[String: Any]])
+                XCTAssertEqual(accepted, rows.first?["accepted"] as? Bool, step)
+                departures += 1
             default:
                 let logical = try json(XCTUnwrap(exchange["logical"], step))
                 let set: RecordSet = path.contains("account") ? .account : .space
@@ -163,6 +180,39 @@ final class SupabaseContractTests: XCTestCase {
             XCTAssertEqual(script.remaining, 0, step)
             XCTAssertEqual(script.requests.count, 1, step)
         }
+        XCTAssertEqual(departures, 6)
+    }
+
+    /// An answer counts only if it names the operation that was sent.
+    func testContractDepartureNeedsItsOwnAnswerAndTheMembership() async throws {
+        let script = Script()
+        let adapter = transport(script)
+        let space = ShownSpace(owner: .account("synthetic-a"), id: "space-a")
+        let departure = PendingDeparture(action: .leave, request: UUID(), membership: UUID())
+        let own = departure.request.uuidString.lowercased()
+        for reply in ["[]", "null", "[{\"operation\":\"\(UUID().uuidString)\",\"accepted\":true}]", "[{\"operation\":\"\(own)\"}]",
+                      "[{\"operation\":\"\(own)\",\"accepted\":\"true\"}]"] {
+            script.expect(200, Data(reply.utf8))
+            await fails(.unavailable) { try await adapter.lifecycle(.depart(departure), space: space, access: "t") }
+        }
+        let sent = script.requests.count
+        let unnamed = PendingDeparture(action: .leave, request: UUID())
+        await fails(.unavailable) { try await adapter.lifecycle(.depart(unnamed), space: space, access: "t") }
+        XCTAssertEqual(script.requests.count, sent)
+
+        // Deleting the account never goes through a space's departure.
+        script.expect(204, Data())
+        let account = PendingDeparture(action: .deleteAccount, request: UUID())
+        guard case .decision(account, accepted: true) = try await adapter.lifecycle(.depart(account), space: space, access: "t")
+        else { return XCTFail("the account's own answer") }
+        XCTAssertEqual(script.requests.last?.url?.lastPathComponent, "delete_account")
+
+        // Today's production answers my_spaces without the column.
+        let row = #"[{"id":"s","name":"n","personal":false,"role":"client","members":2,"trainer_email":null}]"#
+        let old = try SupabaseSessionTransport.memberships(RecordValue(json: Data(row.utf8)))
+        XCTAssertEqual(old.map(\.membership), [nil])
+        let bad = row.replacingOccurrences(of: "\"members\":2", with: "\"members\":2,\"membership\":\"x\"")
+        XCTAssertThrowsError(try SupabaseSessionTransport.memberships(RecordValue(json: Data(bad.utf8))))
     }
 
     /// The typed transport over the adapter, with the recorded replies.

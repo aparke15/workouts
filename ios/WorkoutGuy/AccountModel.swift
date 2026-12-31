@@ -58,6 +58,9 @@ final class AccountModel {
     private(set) var verificationPage: SignInVerification?
     private(set) var configured = false
     @ObservationIgnored private var coach: CoachingCoordinator?
+    /// The coaching screen is leaving or deleting, and says how it went.
+    @ObservationIgnored private var coachingDeparts = false
+    @ObservationIgnored private var announced: UUID?
     #if DEBUG
     @ObservationIgnored private(set) var synthetic: SyntheticAccountServer?
     @ObservationIgnored private var staleGoalReview = false
@@ -121,6 +124,7 @@ final class AccountModel {
             options.google = !arguments.contains("-syntheticNoGoogle")
             if arguments.contains("-syntheticShortSession") { options.sessionLifetime = 8_000 }
             options.refuseSettings = arguments.contains("-syntheticRefuseSettings")
+            options.departures = !arguments.contains("-syntheticOldServer")
             let server = SyntheticAccountServer(options: options, file: directory.appending(path: "server.json"),
                                                 now: { TrainingModel.now })
             if arguments.contains("-syntheticServerOffline") { server.setOnline(false) }
@@ -131,6 +135,10 @@ final class AccountModel {
                 server.removeMembership("client@example.invalid", space: "space-coach")
             }
             if arguments.contains("-syntheticLibrary") { server.seedLibrary() }
+            if let at = arguments.firstIndex(of: "-syntheticDeparture"), arguments.indices.contains(at + 1),
+               let how = SyntheticAccountServer.Disruption(rawValue: arguments[at + 1]) {
+                server.disruptNextDeparture(how)
+            }
             if arguments.contains("-syntheticLoadFails") { server.refuseSpacePulls(.max) }
             if arguments.contains("-syntheticLoadFailsOnce") { server.refuseSpacePulls(1) }
             if arguments.contains("-syntheticRevoke") { server.revokeSessions() }
@@ -608,6 +616,7 @@ final class AccountModel {
                                             message: "The server refused, so nothing was deleted. You can try again from Account.")
         }
         snapshot = next
+        announce()
         scheduleLoadingRetry()
         await settleTraining(reload: synced)
         if synced, next.lastSyncedAt != nil { refreshLibrary() }
@@ -627,10 +636,43 @@ final class AccountModel {
         }
     }
 
+    /// A leave or delete can be answered long after it was asked for: at a
+    /// launch, a sign-in or a sync. Say so once, wherever the person is.
+    private func announce() {
+        // A deleted account is refused everything. Its own screen says why.
+        guard !coachingDeparts, snapshot.phase != .locked(.deleted),
+              let departure = snapshot.departure, departure.answer != .waiting,
+              departure.id != announced else { return }
+        announced = departure.id
+        spaceProblem = Self.outcome(departure)
+    }
+
+    /// The coaching screen reports its own departures, unless it closed
+    /// because no space is left to show.
+    func departing(_ on: Bool) {
+        coachingDeparts = on
+        guard !on, let departure = snapshot.departure, departure.answer != .waiting else { return }
+        if snapshot.trainingScope == nil { announce() } else { announced = departure.id }
+    }
+
+    static func outcome(_ departure: SpaceDeparture) -> AccountProblem {
+        switch (departure.answer, departure.action) {
+        case (.accepted, .leave):
+            AccountProblem(title: "You left your trainer", message: "Their program is off this iPhone. They keep it, with the sets you logged.")
+        case (.accepted, .deleteSpace):
+            AccountProblem(title: "Space deleted", message: "Its programs and logged sets were deleted for both of you.")
+        default:
+            AccountProblem(title: "Nothing was changed", message: "That space changed before this iPhone could finish. Check it and try again.")
+        }
+    }
+
     /// Only a removal changes the space of a signed-in account by itself.
     /// The connection can drop right after one, so remember the space until
     /// the account opens again.
     private func lostSpace(_ next: AccountSnapshot) -> AccountSpace? {
+        // Nor is a space this person left or deleted: `announce` and the
+        // coaching screen say how that ended.
+        if next.departure != snapshot.departure, next.departure?.answer == .accepted { lastShown = nil }
         switch next.phase {
         case .locked:
             // A switch the person asked for, cut off halfway, is not a loss.

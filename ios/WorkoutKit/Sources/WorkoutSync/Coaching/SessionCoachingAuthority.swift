@@ -25,10 +25,6 @@ public typealias CoachingQueue = @Sendable (_ user: Bool, _ step: @escaping Coac
 /// The app passes its own queue, so a coaching switch or sync never overlaps
 /// another one and the training screens leave the old space first.
 public actor SessionCoachingAuthority: CoachingAuthority {
-    /// Leaving and deleting need a server contract for exact replay
-    /// (ios/docs/trainer-client.md).
-    public nonisolated let allowsDepartures = false
-
     private let service: AccountService
     private let queue: CoachingQueue
     private var current: (token: CoachingGrantToken, scope: ScopeToken)?
@@ -80,8 +76,23 @@ public actor SessionCoachingAuthority: CoachingAuthority {
         }
     }
 
-    public func depart(_ action: CoachingDeparture, from grant: CoachingGrant) async throws {
-        throw CoachingError.departuresUnavailable
+    public func depart(_ action: CoachingDeparture, membership: UUID, from grant: CoachingGrant) async throws {
+        let scope = try resolve(grant)
+        let after: AccountSnapshot
+        do {
+            after = try await queue(true) { service, online in
+                try await service.depart(action, membership: membership, from: scope, online: online)
+            }
+        } catch AccountError.unsentChanges {
+            let left = try? await service.perform(in: scope) { try $0.coachingUnsentCount() }
+            throw CoachingError.unsentChanges(max(1, left ?? 1))
+        }
+        switch after.departure?.answer {
+        case .accepted?: return
+        case .refused?: throw CoachingError.departureRefused
+        case .waiting?: throw CoachingError.departureUnconfirmed
+        case nil: throw CoachingError.locked
+        }
     }
 
     /// A sync reports trouble in its snapshot instead of throwing.

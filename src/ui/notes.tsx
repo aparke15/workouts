@@ -5,6 +5,7 @@ import type { Exercise, ExerciseNote, NoteReply } from '../domain/types';
 import { useSyncStatus } from '../sync/status';
 import { inputCls } from './components/ui';
 import { run } from './hooks';
+import { ReportProblem } from './Report';
 import { withUndo } from './toast';
 
 /*
@@ -37,7 +38,12 @@ export function useCoaching(): boolean {
 
 /** The trainer's reply, shown to the client under their note. */
 function CoachLine({ text }: { text: string }) {
-  return <p className="whitespace-pre-wrap text-sm text-dim">coach: {text}</p>;
+  return (
+    <>
+      <p className="whitespace-pre-wrap text-sm text-dim">coach: {text}</p>
+      <ReportProblem />
+    </>
+  );
 }
 
 /**
@@ -117,6 +123,7 @@ function Reply({ ex, week, note, reply }: { ex: Pick<Exercise, 'id'>; week: numb
           onBlur={(e) => save(e.target.value)}
         />
       </label>
+      <ReportProblem />
     </section>
   );
 }
