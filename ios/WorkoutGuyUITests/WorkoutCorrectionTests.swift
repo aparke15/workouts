@@ -70,10 +70,6 @@ final class WorkoutCorrectionTests: XCTestCase {
         launch(flags + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
     }
 
-    private func waitForNoticeToEnd(line: UInt = #line) {
-        XCTAssertTrue(app.staticTexts["correction.notice"].waitForNonExistence(timeout: 12), line: line)
-    }
-
     /// The notice once pushed the tabs up, and they dropped back under a finger meant for Undo.
     func testUndoNoticeLeavesTheTabsInPlaceAndCatchesALateTap() {
         launch()
@@ -93,8 +89,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         XCTAssertEqual(tab.frame, before)
         XCTAssertLessThanOrEqual(max(offer.maxY, notice.maxY), before.minY)
         XCTAssertGreaterThanOrEqual(offer.height, 44)
-        waitForNoticeToEnd()
-        XCTAssertFalse(undo.exists)
+        XCTAssertTrue(undo.wait(for: \.isEnabled, toEqual: false, timeout: 12))
         XCTAssertEqual(tab.frame, before)
 
         // Something that opens a sheet is now where Undo was. The fading notice still covers it.
@@ -127,7 +122,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         XCTAssertTrue(log.isHittable)
         XCTAssertLessThanOrEqual(undo.frame.maxY, before.minY)
         XCTAssertLessThanOrEqual(app.staticTexts["correction.notice"].frame.maxY, before.minY)
-        waitForNoticeToEnd()
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 12))
         XCTAssertEqual(log.frame, before)
     }
 

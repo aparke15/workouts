@@ -681,7 +681,6 @@ private struct CorrectionNotice: View {
         .background(theme.raised, in: shape)
         .overlay(shape.strokeBorder(theme.line))
         .opacity(ended ? 0 : 1)
-        .accessibilityHidden(ended)
         .background {
             // Takes the taps that miss Undo. Nothing under the notice should get them.
             Color.clear.contentShape(shape).onTapGesture {}.accessibilityHidden(true)
@@ -692,7 +691,7 @@ private struct CorrectionNotice: View {
             withAnimation(.easeIn(duration: Self.fade)) { ended = true }
             var stay = Self.fade
             #if DEBUG
-            if TrainingDebug.holdsEndedNotice { stay = 30 }
+            if TrainingDebug.holdsEndedNotice { stay = 60 }
             #endif
             try? await Task.sleep(for: .seconds(stay))
             guard !Task.isCancelled, model.corrections.notice == text else { return }
