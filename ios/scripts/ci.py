@@ -23,13 +23,12 @@ def plan(tests, ios):
     legs = [{"ios": version, **MACHINES[version]} for version in (MACHINES if ios == "both" else [ios])]
     if args.filter or only:
         # Swift tests run on the Mac itself, so without a simulator test one job is enough.
-        jobs = {"focused": [{**leg, "name": f"focused-ios{leg['ios']}"} for leg in (legs if only else legs[:1])]}
-    else:
-        jobs = {"builds": legs, "parts": [
-            {**leg, "part": f"{part}/{PARTS}", "name": f"ios{leg['ios']}-{part}of{PARTS}"}
-            for part in range(1, PARTS + 1) for leg in legs]}
-    names = [job["name"] for job in jobs.get("focused") or [{"name": "swift"}, *jobs["parts"]]]
-    return {"focused": [], "builds": [], "parts": [], **jobs, "reports": names}
+        focused = [{**leg, "name": f"focused-ios{leg['ios']}"} for leg in (legs if only else legs[:1])]
+        return {"focused": focused, "swift": [], "builds": [], "parts": [], "reports": [job["name"] for job in focused]}
+    parts = [{**leg, "part": f"{part}/{PARTS}", "name": f"ios{leg['ios']}-{part}of{PARTS}"}
+             for part in range(1, PARTS + 1) for leg in legs]
+    return {"focused": [], "swift": legs[:1], "builds": legs, "parts": parts,
+            "reports": ["swift", *(part["name"] for part in parts)]}
 
 
 def join(reports):

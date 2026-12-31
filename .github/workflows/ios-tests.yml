@@ -16,9 +16,9 @@ on:
         options: [both, '27', '26']
         default: both
 
-# Starting the same run again on a branch replaces the one before.
+# Starting a full run again on a branch replaces the one before. Runs of a few tests don't replace anything.
 concurrency:
-  group: ios-tests-${{ github.ref }}-${{ github.event_name }}-${{ inputs.ios }}-${{ inputs.tests }}
+  group: ios-tests-${{ inputs.tests && github.run_id || format('{0}-{1}', github.ref, inputs.ios) }}
   cancel-in-progress: true
 
 permissions:
@@ -35,6 +35,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       focused: ${{ steps.plan.outputs.focused }}
+      swift: ${{ steps.plan.outputs.swift }}
       builds: ${{ steps.plan.outputs.builds }}
       parts: ${{ steps.plan.outputs.parts }}
       reports: ${{ steps.plan.outputs.reports }}
@@ -51,7 +52,7 @@ jobs:
 
   # A few tests: build and run them on one machine per iOS version.
   focused:
-    name: ${{ matrix.name }}
+    name: focused, iOS ${{ matrix.ios }}
     needs: plan
     if: needs.plan.outputs.focused != '[]'
     strategy:
@@ -89,11 +90,14 @@ jobs:
   swift:
     name: swift
     needs: plan
-    if: needs.plan.outputs.parts != '[]'
-    runs-on: xcode-27
+    if: needs.plan.outputs.swift != '[]'
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.swift) }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
     steps:
       - uses: actions/checkout@v4
       - run: ios/scripts/verify.sh --filter . --report swift.json
