@@ -84,6 +84,7 @@ final class BodyMeasurementTests: XCTestCase {
         open()
         reach("body.log")
         fixture.enter("body.weight", "160")
+        fixture.tap("Done") // The keyboard covers the next field on iOS 18.
         fixture.enter("body.percent", "17")
         fixture.tap("body.save")
         let id = "body.entry.2027-01-15"

@@ -18,6 +18,9 @@ extension XCUIElement {
         return false
     }
 
+    /// Whether this is so far down that iOS 18 takes a tap on it for the home bar.
+    var isUnderHomeBar: Bool { frame.midY > XCUIApplication().frame.maxY - 20 }
+
     /// Taps this field, or puts the cursor after its text. On iOS 18 a field in
     /// a form has the frame of its whole row. Its middle can be above the text,
     /// under a label, and its end is in the margin. A tap there does nothing.
@@ -32,6 +35,8 @@ extension XCUIElement {
             last = frame
             RunLoop.current.run(until: .now.addingTimeInterval(0.1))
         }
+        // Unlike tap(), a tap on a coordinate doesn't scroll to a field below the screen.
+        for _ in 0..<4 where isUnderHomeBar { XCUIApplication().swipeUp(velocity: .slow) }
         let margin = frame.height < 44 ? 2.0 : 22
         coordinate(withNormalizedOffset: CGVector(dx: atEnd ? 1 : 0.5, dy: 0.65))
             .withOffset(CGVector(dx: atEnd ? -margin : 0, dy: 0)).tap()

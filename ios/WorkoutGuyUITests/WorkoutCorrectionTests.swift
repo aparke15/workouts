@@ -19,10 +19,11 @@ final class WorkoutCorrectionTests: XCTestCase {
     }
 
     private func reveal(_ control: XCUIElement, line: UInt = #line) {
-        if control.exists && control.isHittable { return }
-        if control.wait(for: \.isHittable, toEqual: true, timeout: 2) { return }
-        for _ in 0..<6 where !control.exists || !control.isHittable { app.swipeUp(velocity: .slow) }
-        for _ in 0..<6 where !control.exists || !control.isHittable { app.swipeDown(velocity: .slow) }
+        func reachable() -> Bool { control.exists && control.isHittable && !control.isUnderHomeBar }
+        if reachable() { return }
+        _ = control.wait(for: \.isHittable, toEqual: true, timeout: 2)
+        for _ in 0..<6 where !reachable() { app.swipeUp(velocity: .slow) }
+        for _ in 0..<6 where !reachable() { app.swipeDown(velocity: .slow) }
         XCTAssertTrue(control.isHittable, control.description, line: line)
     }
 

@@ -897,8 +897,7 @@ extension AccountSyncTests {
 
     private func revealEdit(_ id: String, line: UInt = #line) -> XCUIElement {
         let button = app.buttons[id].firstMatch
-        // At the very bottom, a tap goes to the system's home bar.
-        for _ in 0..<6 where !button.settlesOnScreen() || button.frame.midY > app.frame.maxY - 20 {
+        for _ in 0..<6 where !button.settlesOnScreen() || button.isUnderHomeBar {
             let surface = editSurface(for: id)
             if button.exists, let frame = try? button.snapshot().frame,
                !frame.isEmpty, frame.midY < app.frame.midY {
