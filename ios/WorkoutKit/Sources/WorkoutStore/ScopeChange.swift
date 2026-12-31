@@ -295,5 +295,8 @@ extension WorkoutStore {
             "DELETE FROM records WHERE owner <> 'anonymous'",
             "UPDATE backup_times SET synced_owner = NULL, synced_at = NULL",
         ] { try database.execute(sql) }
+        // An interrupted unlink leaves cleanup pending. Retrying is safe
+        // even when an earlier attempt removed some files before rollback.
+        try database.discardAccountRecoveryCopies()
     }
 }
