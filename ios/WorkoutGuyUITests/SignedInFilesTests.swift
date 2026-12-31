@@ -42,7 +42,11 @@ final class SignedInFilesTests: XCTestCase {
     private func message(_ title: String, line: UInt = #line) {
         let alert = app.alerts[title]
         XCTAssertTrue(alert.waitForExistence(timeout: 10), title, line: line)
-        alert.buttons["OK"].tap()
+        // While the alert is still appearing, XCTest takes it for something in
+        // the way, taps OK itself and then can't find the button.
+        let ok = alert.buttons["OK"]
+        XCTAssertTrue(ok.wait(for: \.isHittable, toEqual: true, timeout: 5), title, line: line)
+        ok.tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 5), line: line)
     }
 
