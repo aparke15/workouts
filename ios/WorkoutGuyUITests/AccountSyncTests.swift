@@ -830,7 +830,8 @@ final class AccountSyncTests: XCTestCase {
         let keyboard = app.keyboards.firstMatch, screen = app.windows.firstMatch.frame
         let top = app.navigationBars["Sign in"].frame.maxY
         func gap() -> CGFloat {
-            let bottom = (keyboard.exists ? keyboard.frame.minY - 20 : screen.maxY - 40), frame = button.frame
+            // At its end, the page leaves 16 points below its last button.
+            let bottom = (keyboard.exists ? keyboard.frame.minY - 12 : screen.maxY - 40), frame = button.frame
             return frame.maxY > bottom ? frame.maxY - bottom : min(0, frame.minY - top)
         }
         for _ in 0..<8 where gap() != 0 {
