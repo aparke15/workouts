@@ -33,15 +33,15 @@ The report then joins the new results with the ones that passed before.
 A repeat runs the workflow of the same commit. For a newer workflow, merge
 `main` into the branch and start a new run.
 
-A dropped job is one that GitHub found no machine for in 15 minutes. It is
-shown as cancelled, has no log, and `report` lists it as a job that stopped
-early. Others start 10 to 30 minutes late. On December 31, 2026 one or the
-other happened to 4 of 14 iOS 27 jobs and to none of 8 iOS 26 jobs.
-
 The account gets five Macs at once, shared by all runs of all branches. The
 parts of full runs take turns on three of them, so two are always left for
-shorter jobs. Those take the next free Mac. A job that only waits for a free
-one isn't dropped. The longest wait so far was 47 minutes.
+shorter jobs. Those take the next free Mac.
+
+Sometimes it is a job's turn, but GitHub has no machine for it. The job then
+starts 5 to 30 minutes late, or GitHub drops it after 15 minutes. A dropped
+job is shown as cancelled, has no log, and `report` lists it as a job that
+stopped early. Jobs that only waited for their turn weren't dropped, even
+after 47 minutes.
 
 Run a few tests while working, everything on one iOS version before a
 merge, and leave both versions to the release branch.
