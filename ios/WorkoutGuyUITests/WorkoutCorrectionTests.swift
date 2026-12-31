@@ -64,6 +64,68 @@ final class WorkoutCorrectionTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Change undone."].waitForExistence(timeout: 5), line: line)
     }
 
+    /// Forms are filled in at the default size first. At large text a label and its field are one tall element.
+    private func relaunchLarge(_ flags: [String] = []) {
+        app.terminate()
+        launch(flags + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+    }
+
+    /// The notice once pushed the tabs up, and they dropped back under a finger meant for Undo.
+    func testUndoNoticeLeavesTheTabsInPlaceAndCatchesALateTap() {
+        launch()
+        createPull(start: false)
+        see("Week 1 of 6")
+        relaunchLarge(["-holdEndedNotice"])
+        let tab = app.buttons["tab.workout"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 6))
+        let before = tab.frame
+        tap("Start Pull")
+        tap("Workout options")
+        tap("Finish early")
+        app.alerts.buttons["Finish and skip"].tap()
+        let undo = app.buttons["correction.undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 6))
+        let offer = undo.frame, notice = app.staticTexts["correction.notice"].frame
+        XCTAssertEqual(tab.frame, before)
+        XCTAssertLessThanOrEqual(max(offer.maxY, notice.maxY), before.minY)
+        XCTAssertGreaterThanOrEqual(offer.height, 44)
+        XCTAssertTrue(undo.wait(for: \.isEnabled, toEqual: false, timeout: 12))
+        XCTAssertEqual(tab.frame, before)
+
+        // Something that opens a sheet is now where Undo was. The fading notice still covers it.
+        let target = app.buttons["workout.oneOff"]
+        for _ in 0..<6 where !target.exists || !target.frame.intersects(offer) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+        }
+        let both = target.frame.intersection(offer)
+        XCTAssertFalse(both.isEmpty, "New Workout \(target.frame), Undo was \(offer)")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: both.midX, dy: both.midY)).tap()
+        XCTAssertFalse(app.buttons["Start blank workout"].waitForExistence(timeout: 2))
+        XCTAssertTrue(tab.isSelected)
+    }
+
+    func testUndoNoticeSitsAboveThePinnedLogButton() {
+        launch()
+        createPull(start: false)
+        see("Week 1 of 6")
+        relaunchLarge()
+        tap("Start Pull")
+        see("0 of 3 sets logged")
+        let undo = app.buttons["correction.undo"], log = app.buttons["workout.log"]
+        XCTAssertTrue(log.isHittable)
+        let before = log.frame
+        tap("Workout options")
+        tap("Add set · Row")
+        XCTAssertTrue(undo.waitForExistence(timeout: 6))
+        XCTAssertEqual(log.frame, before)
+        XCTAssertTrue(log.isHittable)
+        XCTAssertLessThanOrEqual(undo.frame.maxY, before.minY)
+        XCTAssertLessThanOrEqual(app.staticTexts["correction.notice"].frame.maxY, before.minY)
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 12))
+        XCTAssertEqual(log.frame, before)
+    }
+
     private func createPull(start: Bool, exerciseName: String = "Row") {
         tap("workout.newProgram")
         enter("Program name", "Timing")

@@ -15,6 +15,11 @@
 			</array>
 		</dict>
 	</array>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<key>WorkoutSyncCallbackScheme</key>
 	<string>$(WORKOUT_SYNC_CALLBACK_SCHEME)</string>
 </dict>

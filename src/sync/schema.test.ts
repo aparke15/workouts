@@ -9,7 +9,7 @@ import type { SetPlan } from '../domain/types';
 import { db } from '../db/db';
 import { startWorkoutTemplate } from '../db/oneOff';
 import { WORKOUT_TEMPLATES } from '../db/workoutTemplates';
-import { START_TIMEOUT_MS, forgetGoalTimes, schemaSql, startServer } from './testServer';
+import { asUser, START_TIMEOUT_MS, forgetGoalTimes, schemaSql, startServer } from './testServer';
 
 /*
  * Runs supabase/schema.sql against a real Postgres (PGlite) with a minimal stand-in for
@@ -935,5 +935,43 @@ describe('the schema on Supabase', () => {
     const statements = [...sql.matchAll(/(?<![\w.])(?<!do\s)(?:update|delete\s+from)\s+(?:only\s+)?[a-z_]+\.[a-z_]+/gi)].map((m) => sql.slice(m.index, sql.indexOf(';', m.index)));
     expect(statements.length).toBeGreaterThan(20);
     expect(statements.filter((s) => !/\bwhere\b/i.test(s)).map((s) => s.replace(/\s+/g, ' ').slice(0, 60))).toEqual([]);
+  });
+});
+
+describe('passwords', () => {
+  const PERSON = '00000000-0000-0000-0000-0000000000e1';
+  const DEMO = '00000000-0000-0000-0000-0000000000e2';
+  const password = async (id: string) =>
+    (await pg.query<{ p: string | null }>('select encrypted_password as p from auth.users where id = $1', [id])).rows[0]!.p;
+  const set = (id: string) => pg.query(`update auth.users set encrypted_password = 'hash' where id = $1`, [id]);
+
+  it('stay only on listed accounts', async () => {
+    await pg.exec(`insert into auth.users values ('${PERSON}', 'person@example.test', 'hash'), ('${DEMO}', 'demo@example.test', 'hash')`);
+    expect([await password(PERSON), await password(DEMO)]).toEqual([null, null]);
+    await pg.query('insert into public.password_accounts (user_id) values ($1)', [DEMO]);
+    await Promise.all([set(PERSON), set(DEMO)]);
+    expect([await password(PERSON), await password(DEMO)]).toEqual([null, 'hash']);
+  });
+
+  it('set before the rule existed are cleared by running the schema, except on listed accounts', async () => {
+    await pg.exec('drop trigger clear_password on auth.users');
+    await set(PERSON);
+    expect(await password(PERSON)).toBe('hash');
+    await pg.exec(schemaSql());
+    expect([await password(PERSON), await password(DEMO)]).toEqual([null, 'hash']);
+    await set(PERSON);
+    expect(await password(PERSON)).toBeNull();
+  });
+
+  it('are listed by the project owner only', async () => {
+    for (const sql of ['select * from public.password_accounts', `insert into public.password_accounts values ('${PERSON}')`]) {
+      await expect(as(PERSON, () => pg.query(sql))).rejects.toThrow(/permission denied/);
+      await expect(asUser(pg, undefined, (tx) => tx.query(sql))).rejects.toThrow(/permission denied/);
+    }
+  });
+
+  it('do not keep a listed account from being deleted', async () => {
+    await as(DEMO, () => pg.query('select public.delete_account()'));
+    expect((await pg.query('select 1 from public.password_accounts where user_id = $1', [DEMO])).rows).toEqual([]);
   });
 });

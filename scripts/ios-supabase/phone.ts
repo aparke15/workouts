@@ -74,7 +74,7 @@ export async function runPhone(stack: LocalStack, scratch: string, simulator: st
     ];
     try {
       await promisify(execFile)(simulator ? 'xcodebuild' : 'swift', args,
-        { cwd: repo, env, timeout: 360_000, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8' });
+        { cwd: repo, env, timeout: 600_000, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8' });
     } catch (error) {
       // Even XCTest output may contain provider errors. Show source locations only.
       const { stdout, stderr } = error as { stdout?: string; stderr?: string };
