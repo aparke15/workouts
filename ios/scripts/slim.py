@@ -1,4 +1,4 @@
-"""Turns off iOS services the app doesn't use, and iOS's noisiest logs, so that a simulator fits on a small Mac.
+"""Turns off iOS services the app doesn't use, and the two noisiest logs, so that a simulator fits on a small Mac.
 
 A new simulator starts widgets, Siri, iCloud, Photos and many more. On GitHub's Macs (3 cores, 7 GB)
 that work alone kept the machine overloaded for ten minutes or longer, and tests took several times as long.
@@ -9,8 +9,9 @@ the search and iCloud Drive services behind the Files picker. If the app starts 
 features below, such as HealthKit or widgets, take its services off this list.
 
 During a UI test iOS writes over 2,000 log lines a second about the app, most of them for XCTest and
-UserDefaults. Without the logs below, the same three tests took 59 seconds instead of 77. The app's own
-logs stay on.
+UserDefaults. Without those two logs, the same three tests took 58 seconds instead of 76. The others stay
+on, because they explain failures a recording can't: UIKit's errors, and BackBoard's TouchEvents, where a
+touch that the simulator lost has no lift.
 """
 from pathlib import Path
 import plistlib
@@ -58,8 +59,7 @@ OFF = {
         remotemanagementd replicatord storagedatad""",
 }
 SERVICES = {"com.apple." + name for names in OFF.values() for name in names.split()}
-LOGS = """Accessibility BackBoard CFBundle FrontBoard TextInputUI UIKit defaults dt.xctest locationd.Position network
-    runningboard siri xpc xpc.transaction""".split()
+LOGS = "defaults", "dt.xctest"
 
 
 def turn_off(udid, root=Path("/private/var/tmp")):
@@ -71,10 +71,9 @@ def turn_off(udid, root=Path("/private/var/tmp")):
 
 def turn_off_logs(udid):
     """Call this after the boot. It lasts until the simulator stops."""
-    settings = [subprocess.Popen(["xcrun", "simctl", "spawn", udid, "log", "config", "--subsystem", "com.apple." + name,
-                                  "--mode", "level:off,persist:off"]) for name in LOGS]
-    for setting in settings:
-        setting.wait()
+    for name in LOGS:
+        subprocess.run(["xcrun", "simctl", "spawn", udid, "log", "config", "--subsystem", "com.apple." + name,
+                        "--mode", "level:off,persist:off"])
 
 
 def report(udid):
