@@ -180,6 +180,10 @@ server contract supports exact replay of the original operation (S4).
   - The time is `backup_times.synced_at`, one for the account as on web. It
     shows again after a relaunch, once the sign-in is checked, and goes at
     sign-out.
+  - The header repeats the status without the count. It sits beside the
+    space on the first page and beside the title on the others. At the
+    accessibility text sizes it has its own line, which stays there while
+    someone is signed in, so the page doesn't move when a sync starts or ends.
 - **Restored goals** (#109, #111). When a restored backup and the account
   have different goals for a trained week, the first load pauses. Account
   records still sync, but no program or workout is sent. Training stays
