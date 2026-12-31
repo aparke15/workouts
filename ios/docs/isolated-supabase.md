@@ -188,6 +188,16 @@ and where to write. A session that ends because of a block only asks to sign
 in again.
 PostgREST allows 30 seconds of clock difference, then refuses the old token.
 
+### Passwords
+
+The apps have none, but Auth accepts one at signup from anyone with the
+public key. Without the trigger in `schema.sql`, Auth 2.200.0 keeps that
+password if the owner confirms the stranger's signup, and it works from then
+on. If the owner asks for their own code first, Auth clears it. The test
+covers both, a signup for an existing account, and the listed accounts that
+may keep a password. With CAPTCHA on, Auth checks it for signup and for
+signing in with a password.
+
 The simulator test needs its own app host. Without one, the first Keychain
 read fails with
 [`errSecMissingEntitlement` (−34018)](https://developer.apple.com/forums/thread/114456).

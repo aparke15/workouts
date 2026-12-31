@@ -3,6 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { edgeCases, webReuse } from './edges.ts';
 import { check, compare, signIn, withPeers } from './browser.ts';
+import { strangerPasswords } from './passwords.ts';
 import { runPhone } from './phone.ts';
 import { expirySeconds, inbox, TestFailure, withStack } from './stack.ts';
 
@@ -20,7 +21,7 @@ async function run() {
     const owner = synthetic();
     const other = synthetic();
     const expired = synthetic();
-    await withPeers(stack, async (web, trainer, spare) => {
+    await withPeers(stack, async (web, trainer, spare, guest) => {
       console.log('Testing isolated browser sign-in, wrong answers and single-use codes');
       // Age a third code during the Swift build. Never change the host clock.
       await trainer.evaluate(address => window.workoutPeer.send(address), expired);
@@ -34,9 +35,10 @@ async function run() {
       await signIn(trainer, other, read);
       const client = await trainer.evaluate(id => window.workoutPeer.newTrainer(id), personal);
       console.log('Trainer isolation passed. Starting Swift against the same local database');
-      // Runs beside the first phone test, because it mostly waits.
+      // These run beside the first phone test, because they mostly wait.
       const reuse = webReuse(spare, synthetic(), read);
-      reuse.catch(() => {}); // Reported where it's awaited.
+      const passwords = strangerPasswords(guest, stack, read, control);
+      for (const started of [reuse, passwords]) started.catch(() => {}); // Reported where it's awaited.
       let last = initial;
       let second = '';
       const logs = () => web.evaluate(id => window.workoutPeer.logRevisions(id), personal);
@@ -123,6 +125,7 @@ async function run() {
           await trainer.evaluate(([own, shared]) => window.workoutPeer.checkDeleted(own, shared), [second, client.id] as const);
           console.log('The phone deleted its account through a lost reply. Another signed-in browser found nothing left');
           await trainer.evaluate(() => window.workoutPeer.signOut());
+          await passwords;
           await reuse;
           console.log('A browser killed before saving a renewed session came back. One two renewals behind had to sign in, and sent its edit');
         },
