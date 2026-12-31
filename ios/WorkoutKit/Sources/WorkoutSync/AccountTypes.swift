@@ -135,8 +135,6 @@ public struct AccountSnapshot: Sendable, Equatable {
 
     public enum Activity: Sendable, Equatable {
         case idle, syncing, offline
-        /// First load of the shown space, hidden and locked until settled (S3).
-        case loading
         case failed(SyncProblem)
     }
 
@@ -153,7 +151,11 @@ public struct AccountSnapshot: Sendable, Equatable {
     public let revision: UInt64
     public let phase: Phase
     public let context: AccountContext?
+    /// What the last attempt ended with, whether or not the space is locked.
     public let activity: Activity
+    /// The first load of the shown space hasn't settled (S3). Its rows stay
+    /// hidden and training closed, whatever happened to the last attempt.
+    public let spaceLocked: Bool
     public let pending: Int
     public let refused: Int
     public let lastSyncedAt: Int64?
@@ -168,7 +170,7 @@ public struct AccountSnapshot: Sendable, Equatable {
     public let googleAvailable: Bool
 
     public static let initial = AccountSnapshot(
-        revision: 0, phase: .unavailable, context: nil, activity: .idle, pending: 0, refused: 0,
+        revision: 0, phase: .unavailable, context: nil, activity: .idle, spaceLocked: false, pending: 0, refused: 0,
         lastSyncedAt: nil, goalReview: nil, attempt: nil, localTraining: .empty,
         captchaRequired: false, googleAvailable: false)
 
@@ -181,7 +183,7 @@ public struct AccountSnapshot: Sendable, Equatable {
 
     /// Training may open only on a ready grant with a shown space.
     public var trainingScope: ScopeToken? {
-        guard phase == .ready, let scope = context?.scope, scope.hasSpace, activity != .loading else { return nil }
+        guard phase == .ready, let scope = context?.scope, scope.hasSpace, !spaceLocked else { return nil }
         return scope
     }
 
