@@ -1,6 +1,6 @@
 # Rest controls and backup reminder on iPhone
 
-Synthetic data only. iOS 27.3 simulators: iPhone 17 and iPhone SE (3rd generation).
+Synthetic data only. iOS 26.3 simulators: iPhone 17 and iPhone SE (3rd generation).
 The app is `feat/iphone-rest-cue` merged with other branches on `feat/iphone-training-updates`, from `cc9c120` to `14def28`.
 All shots come from passing test runs.
 
