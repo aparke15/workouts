@@ -60,7 +60,8 @@ final class GuideTests: XCTestCase {
         let start = angle(), frame = figure.frame
         for drift: CGFloat in [0, 20] {
             drag(150, drift)
-            XCTAssertEqual(abs(angle() - start), 360 * 150 / frame.width, accuracy: 20, "The turn ended early, with \(drift) points of drift")
+            // The first 16 points or so only tell a drag from a tap.
+            XCTAssertEqual(abs(angle() - start), 360 * 150 / frame.width, accuracy: 30, "The turn ended early, with \(drift) points of drift")
             drag(-150, -drift)
             XCTAssertEqual(angle(), start, accuracy: 5, "The turn back didn’t continue from there, with \(drift) points of drift")
             XCTAssertEqual(figure.frame.minY, frame.minY, accuracy: 1, "The page moved, with \(drift) points of drift")
