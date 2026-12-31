@@ -119,21 +119,19 @@ final class ControlsTests: XCTestCase {
         continueAfterFailure = false
         let fixture = ControlsFixture()
         fixture.open(.empty)
-        for (id, number, button, result) in [("actual.reps", "10", "decrease", "9"),
-                                             ("actual.weight", "95", "increase", "100")] {
-            let field = fixture.app.textFields[id]
-            fixture.enter(id, number)
-            field.expectText(number)
+        let weight = fixture.app.textFields["actual.weight"]
+        for (number, button, result) in [("10", "decrease", "5"), ("95", "increase", "100")] {
+            fixture.enter("actual.weight", number)
+            weight.expectText(number)
             fixture.tap("Done")
-            field.tap() // The first tap selects the whole number.
-            fixture.tap("\(id).\(button)")
-            field.expectText(result)
-            field.typeText("1")
-            field.expectText(result + "1")
+            weight.tap() // The first tap selects the whole number.
+            fixture.tap("actual.weight.\(button)")
+            weight.expectText(result)
+            weight.typeText("1")
+            weight.expectText(result + "1")
             fixture.tap("Done")
         }
         // Typing in the middle leaves the cursor there.
-        let weight = fixture.app.textFields["actual.weight"]
         fixture.enter("actual.weight", "1234")
         weight.expectText("1234")
         weight.tap()
