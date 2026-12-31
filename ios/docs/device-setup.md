@@ -20,6 +20,8 @@ Set performance budgets on #116 before beta. On the oldest supported and
 a current phone, compare median and worst times for ten cold launches,
 ten space switches with typical and year-long histories, and a 100-set
 offline workout as described in the [iPhone plan](../../docs/specs/iphone-plan.md).
+The [proposed budgets](../../docs/specs/iphone-cutover.md#performance-budgets)
+say how to measure each one.
 
 ## App icon
 
