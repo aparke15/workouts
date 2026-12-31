@@ -10,35 +10,24 @@ struct WorkoutField: View {
     let focus: FocusState<String?>.Binding
     var keyboard: UIKeyboardType = .default
     var wrapsName = false
-    @State private var selection: TextSelection?
-    /// The text that `selection` belongs to.
-    @State private var selectedText: String?
+    /// A selection to make, and the text it's for. Otherwise the text field moves its own cursor:
+    /// with the typing, and to the end when a button changes the text. Don't keep track of either
+    /// here. That drew the field once more with the old text, which lost letters typed quickly.
+    @State private var wanted: (text: String, selection: TextSelection)?
     @State private var fieldWidth: CGFloat = 0
     @ScaledMetric(relativeTo: .title2) private var digitSize: CGFloat = 22
     @Environment(\.workoutTheme) private var theme
 
-    private var typedText: Binding<String> {
-        Binding(get: { text }, set: {
-            text = $0
-            selectedText = text
-        })
-    }
-
-    /// When a button changes the text, the cursor goes to its end, as in a browser. The old
-    /// selection could cover part of the new number, and iOS 18 crashes if it's past the end.
+    /// Never a selection for another text. iOS 18 crashes if it's past the end.
     private var cursor: Binding<TextSelection?> {
-        Binding(get: { selectedText == nil || selectedText == text ? selection : cursorAtEnd },
-                set: { selection = $0 })
-    }
-
-    private var cursorAtEnd: TextSelection? {
-        focus.wrappedValue == id ? TextSelection(insertionPoint: text.endIndex) : nil
+        Binding(get: { wanted?.text == text ? wanted?.selection : nil },
+                set: { if let made = wanted, made.selection != $0 { wanted = nil } })
     }
 
     var body: some View {
         let numeric = keyboard == .decimalPad || keyboard == .numberPad
         let shape = RoundedRectangle(cornerRadius: 12)
-        TextField(label, text: typedText, selection: cursor,
+        TextField(label, text: $text, selection: cursor,
                   prompt: Text(prompt).foregroundColor(theme.dim), axis: wrapsName ? .vertical : nil)
             .textFieldStyle(.plain)
             .keyboardType(keyboard)
@@ -64,6 +53,7 @@ struct WorkoutField: View {
             .accessibilityHint(numeric && text.isEmpty ? "Uses \(prompt) if left blank" : "")
             .accessibilityIdentifier(id)
             .onChange(of: text) { old, new in
+                if wanted != nil { wanted = nil }
                 // A wrapping TextField inserts a newline even for a Done return key.
                 // Keep names single-line without changing an imported value on focus.
                 guard wrapsName, focus.wrappedValue == id, new.contains(where: \.isNewline),
@@ -72,18 +62,15 @@ struct WorkoutField: View {
                 text = parts.joined() == old ? old : parts.joined(separator: " ")
                 focus.wrappedValue = nil
             }
-            .onChange(of: text, initial: true) {
-                guard selectedText != text else { return }
-                selection = cursorAtEnd
-                selectedText = text
-            }
             .onChange(of: focus.wrappedValue) { _, current in
+                // The text field doesn't report that it lost the focus. The next first tap selects anew.
+                if wanted != nil { wanted = nil }
                 guard current == id, !text.isEmpty else { return }
                 // Let the initiating tap finish placing the insertion point.
                 let draft = text
                 DispatchQueue.main.async {
                     guard focus.wrappedValue == id, draft == text else { return }
-                    selection = TextSelection(range: draft.startIndex..<draft.endIndex)
+                    wanted = (draft, TextSelection(range: draft.startIndex..<draft.endIndex))
                 }
             }
     }
@@ -108,7 +95,7 @@ struct WorkoutField: View {
         }) else { return }
         DispatchQueue.main.async {
             guard focus.wrappedValue == id, draft == text else { return }
-            selection = TextSelection(insertionPoint: index)
+            wanted = (draft, TextSelection(insertionPoint: index))
         }
     }
 }
