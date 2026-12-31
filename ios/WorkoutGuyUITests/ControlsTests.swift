@@ -139,6 +139,30 @@ final class ControlsTests: XCTestCase {
         weight.expectText("12.534")
     }
 
+    /// The field once drew itself again with the text from before each letter. Typed at this speed,
+    /// about every second word lost letters.
+    func testQuickTypingKeepsEveryLetter() {
+        continueAfterFailure = false
+        let fixture = ControlsFixture()
+        fixture.open(.empty)
+        // Logger elements can appear before the exercise sheet finishes dismissing.
+        XCTAssertTrue(fixture.app.buttons["Pause workout"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        fixture.tap("workout.swap")
+        let name = fixture.app.textFields["Replacement name"]
+        for word in ["Winter", "Summer", "Spring", "Autumn", "Winter", "Summer", "Spring", "Autumn"] {
+            fixture.enter("Replacement name", word)
+            name.expectText(word)
+            fixture.tap("Done")
+        }
+        // Typing and deleting before the end leaves the cursor there.
+        fixture.enter("Replacement name", "Winter")
+        name.expectText("Winter")
+        name.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5)).tap()
+        name.typeText("Coldx")
+        name.typeText(XCUIKeyboardKey.delete.rawValue + " ")
+        name.expectText("Cold Winter")
+    }
+
     func testRepsOnlyFractionAndBlankSuggestion() {
         continueAfterFailure = false
         let fixture = ControlsFixture()
