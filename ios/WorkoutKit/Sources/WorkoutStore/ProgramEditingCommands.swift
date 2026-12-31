@@ -69,6 +69,8 @@ extension StoreCommand {
         guard expected.isEmpty else { throw ProgramScheduleError.invalidAction }
 
         let stamp = write.draftEdit
+        // The week the person saw, before removing a day or a restored exercise moves it.
+        let currentWeek = try trainingProgram(edit.id).progress.currentWeek
         var program = edit.original
         if edit.type != edit.initialType, program["draft"] != true {
             try changeProgram(edit.id, action: .changeType(edit.type), reviewing: edit.review,
@@ -123,7 +125,7 @@ extension StoreCommand {
                     fields["type"] = .string(day.type.rawValue)
                 }
                 if day.wasRemoved { regenerateGoals = true }
-                if try saveExercises(day, stamp) { regenerateGoals = true }
+                if try saveExercises(day, currentWeek: currentWeek, stamp) { regenerateGoals = true }
             } else {
                 guard let name = ProgramCopyName(day.name) else { throw ProgramScheduleError.invalidAction }
                 let newDay = stamp.newRow(["programId": program["id"], "name": .string(name.trimmed),
@@ -177,25 +179,32 @@ extension StoreCommand {
         try write(kind, .object(fields))
     }
 
-    private func saveExercises(_ day: ProgramEdit.Day, _ stamp: TrainingWrite) throws -> Bool {
+    private func saveExercises(_ day: ProgramEdit.Day, currentWeek: Int, _ stamp: TrainingWrite) throws -> Bool {
         let before = day.rows.filter { $0["deletedAt"] == .null && $0["replacedById"] == .null }
         guard before != day.exercises else { return false }
         let shown = Set(day.exercises.map(\.id))
         for row in before where !shown.contains(row.id) {
             try revise(.exercises, row, stamp) { $0["deletedAt"] = stamp.time }
         }
-        let reordered = day.rows.filter { shown.contains($0.id) } != day.exercises
-        var restored = false
+        let originals = Dictionary(uniqueKeysWithValues: day.rows.map { ($0.id, $0) })
+        let reordered = day.rows.map(\.id).filter(shown.contains) != day.exercises.map(\.id)
+        var regenerates = false
         for (position, row) in day.exercises.enumerated() {
             let restoring = row["deletedAt"] != .null
             let moved = reordered && row["order"].number != Double(position)
-            guard restoring || moved else { continue }
+            guard let original = originals[row.id] else { throw ProgramScheduleError.invalidAction }
+            let edited = row != original
+            guard restoring || moved || edited else { continue }
             try revise(.exercises, row, stamp) { fields in
+                if edited {
+                    fields["weekSetCounts"] = ExerciseEdit.weekSetCounts(of: original, editedTo: row,
+                                                                         currentWeek: currentWeek)
+                }
                 if restoring { fields["deletedAt"] = nil }
                 if moved { fields["order"] = .integer(Int64(position)) }
             }
-            if restoring { restored = true }
+            if restoring || edited { regenerates = true }
         }
-        return restored
+        return regenerates
     }
 }
