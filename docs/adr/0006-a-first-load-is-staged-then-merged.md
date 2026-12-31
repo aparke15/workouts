@@ -19,7 +19,7 @@ Left for their own issues, each as on main before this change:
 
 - Signing in with a restored backup: plans regenerated from the backup's older copy of a program are newer than the server's, so they win over a goal set by hand elsewhere (#109, and #111 for how such plans should merge).
 - A phone whose first pull was cut off just before it updated holds part of its space with nothing to say so (#110).
-- Two tabs loading at once, or one tab's stale sync crossing another's switch, aren't coordinated (#107). A sync of one space refuses to carry on a load marked for another.
+- Two tabs loading at once, or one tab's stale sync crossing another's switch, aren't coordinated (#107). A sync of one space refuses to carry on a load marked for another. Fixed since: tabs take turns through a Web Lock, and a sync writes only to the space it started in.
 
 We considered staging every first load, not only those with programs of the phone's own. On a switch nothing can show or change the pages anyway, and staging them cost about 20% of the switch (WebKit, typical 3.15 → 3.84 s, a year of history 6.66 → 8.04 s, one run each), since every row is written twice. Writing them straight in, the switch costs 2–7% more than before this change (Chromium on another machine, medians of 7: typical 2.63 → 2.74 s, a year 4.55 → 4.70 s), mostly one more request: the load's own pull ends with an empty page before the first round of push and pull. We also considered staging every pull: a later pull is applied to a space the phone already holds whole, and is small, so the half-pulled problem doesn't arise there.
 
