@@ -2739,6 +2739,181 @@
     },
     {
       "args": {
+        "account": {},
+        "asClient": false,
+        "section": {
+          "records": {
+            "setPlans": [
+              {
+                "createdAt": 1772496000000,
+                "exerciseId": "00000000-0000-4000-8000-000000000003",
+                "goalReps": 12,
+                "goalWeight": 22.5,
+                "id": "00000000-0000-4000-8000-000000000003:w2:s1",
+                "override": {
+                  "propagate": false,
+                  "reps": 8,
+                  "weight": 30
+                },
+                "overrideAt": 1772499691000,
+                "programId": "00000000-0000-4000-8000-000000000001",
+                "setNumber": 1,
+                "updatedAt": 1772495999999,
+                "week": 2
+              }
+            ]
+          }
+        }
+      },
+      "at": 1772499693000,
+      "atLocal": "2026-03-02T20:01:33-05:00",
+      "atUtc": "2026-03-03T01:01:33.000Z",
+      "ids": [],
+      "note": "an older row with a goal set by hand",
+      "op": "backup.planRestore",
+      "result": {
+        "account": {
+          "added": 0,
+          "deleted": 0,
+          "keptNewer": 0,
+          "same": 0,
+          "trainers": 0,
+          "updated": 0
+        },
+        "programs": [
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "put": [
+          {
+            "kind": "setPlans",
+            "row": {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "goalReps": 12,
+              "goalWeight": 22.5,
+              "id": "00000000-0000-4000-8000-000000000003:w2:s1",
+              "override": {
+                "propagate": false,
+                "reps": 8,
+                "weight": 30
+              },
+              "overrideAt": 1772499691000,
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000001,
+              "week": 2
+            }
+          }
+        ],
+        "space": {
+          "added": 0,
+          "deleted": 0,
+          "keptNewer": 0,
+          "same": 0,
+          "trainers": 0,
+          "updated": 1
+        }
+      },
+      "step": 35,
+      "type": "query"
+    },
+    {
+      "args": {
+        "plan": {
+          "$ref": "step:35.result"
+        }
+      },
+      "at": 1772499694000,
+      "atLocal": "2026-03-02T20:01:34-05:00",
+      "atUtc": "2026-03-03T01:01:34.000Z",
+      "ids": [],
+      "op": "backup.applyRestore",
+      "result": 1,
+      "step": 36,
+      "type": "command"
+    },
+    {
+      "args": {
+        "account": {},
+        "asClient": false,
+        "section": {
+          "records": {
+            "setPlans": [
+              {
+                "createdAt": 1772496000000,
+                "exerciseId": "00000000-0000-4000-8000-000000000003",
+                "goalReps": 12,
+                "goalWeight": 22.5,
+                "id": "00000000-0000-4000-8000-000000000003:w2:s1",
+                "override": {
+                  "propagate": false,
+                  "reps": 8,
+                  "weight": 20
+                },
+                "overrideAt": 1772499634000,
+                "programId": "00000000-0000-4000-8000-000000000001",
+                "setNumber": 1,
+                "updatedAt": 1772496000002,
+                "week": 2
+              }
+            ]
+          }
+        }
+      },
+      "at": 1772499695000,
+      "atLocal": "2026-03-02T20:01:35-05:00",
+      "atUtc": "2026-03-03T01:01:35.000Z",
+      "ids": [],
+      "note": "a newer row with a goal set earlier than ours",
+      "op": "backup.planRestore",
+      "result": {
+        "account": {
+          "added": 0,
+          "deleted": 0,
+          "keptNewer": 0,
+          "same": 0,
+          "trainers": 0,
+          "updated": 0
+        },
+        "programs": [
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "put": [
+          {
+            "kind": "setPlans",
+            "row": {
+              "createdAt": 1772496000000,
+              "exerciseId": "00000000-0000-4000-8000-000000000003",
+              "goalReps": 12,
+              "goalWeight": 22.5,
+              "id": "00000000-0000-4000-8000-000000000003:w2:s1",
+              "override": {
+                "propagate": false,
+                "reps": 8,
+                "weight": 30
+              },
+              "overrideAt": 1772499691000,
+              "programId": "00000000-0000-4000-8000-000000000001",
+              "setNumber": 1,
+              "updatedAt": 1772496000003,
+              "week": 2
+            }
+          }
+        ],
+        "space": {
+          "added": 0,
+          "deleted": 0,
+          "keptNewer": 0,
+          "same": 0,
+          "trainers": 0,
+          "updated": 1
+        }
+      },
+      "step": 37,
+      "type": "query"
+    },
+    {
+      "args": {
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -2750,13 +2925,13 @@
           "weeks": 1
         }
       },
-      "at": 1772499693000,
-      "atLocal": "2026-03-02T20:01:33-05:00",
-      "atUtc": "2026-03-03T01:01:33.000Z",
+      "at": 1772499696000,
+      "atLocal": "2026-03-02T20:01:36-05:00",
+      "atUtc": "2026-03-03T01:01:36.000Z",
       "ids": [],
       "op": "backup.clientMayPush",
       "result": false,
-      "step": 35,
+      "step": 38,
       "type": "check"
     },
     {
@@ -2772,13 +2947,13 @@
           "weeks": 1
         }
       },
-      "at": 1772499694000,
-      "atLocal": "2026-03-02T20:01:34-05:00",
-      "atUtc": "2026-03-03T01:01:34.000Z",
+      "at": 1772499697000,
+      "atLocal": "2026-03-02T20:01:37-05:00",
+      "atUtc": "2026-03-03T01:01:37.000Z",
       "ids": [],
       "op": "backup.clientMayPush",
       "result": true,
-      "step": 36,
+      "step": 39,
       "type": "check"
     },
     {
@@ -2794,13 +2969,13 @@
           "updatedAt": 1
         }
       },
-      "at": 1772499695000,
-      "atLocal": "2026-03-02T20:01:35-05:00",
-      "atUtc": "2026-03-03T01:01:35.000Z",
+      "at": 1772499698000,
+      "atLocal": "2026-03-02T20:01:38-05:00",
+      "atUtc": "2026-03-03T01:01:38.000Z",
       "ids": [],
       "op": "backup.clientMayPush",
       "result": true,
-      "step": 37,
+      "step": 40,
       "type": "check"
     },
     {
@@ -2816,13 +2991,13 @@
           "week": 1
         }
       },
-      "at": 1772499696000,
-      "atLocal": "2026-03-02T20:01:36-05:00",
-      "atUtc": "2026-03-03T01:01:36.000Z",
+      "at": 1772499699000,
+      "atLocal": "2026-03-02T20:01:39-05:00",
+      "atUtc": "2026-03-03T01:01:39.000Z",
       "ids": [],
       "op": "backup.clientMayPush",
       "result": false,
-      "step": 38,
+      "step": 41,
       "type": "check"
     },
     {
@@ -2842,13 +3017,13 @@
           "week": 1
         }
       },
-      "at": 1772499697000,
-      "atLocal": "2026-03-02T20:01:37-05:00",
-      "atUtc": "2026-03-03T01:01:37.000Z",
+      "at": 1772499700000,
+      "atLocal": "2026-03-02T20:01:40-05:00",
+      "atUtc": "2026-03-03T01:01:40.000Z",
       "ids": [],
       "op": "backup.clientMayPush",
       "result": true,
-      "step": 39,
+      "step": 42,
       "type": "check"
     },
     {
@@ -2864,13 +3039,13 @@
           "week": 1
         }
       },
-      "at": 1772499698000,
-      "atLocal": "2026-03-02T20:01:38-05:00",
-      "atUtc": "2026-03-03T01:01:38.000Z",
+      "at": 1772499701000,
+      "atLocal": "2026-03-02T20:01:41-05:00",
+      "atUtc": "2026-03-03T01:01:41.000Z",
       "ids": [],
       "op": "backup.clientMayPush",
       "result": false,
-      "step": 40,
+      "step": 43,
       "type": "check"
     },
     {
@@ -2950,9 +3125,9 @@
           }
         }
       },
-      "at": 1772499699000,
-      "atLocal": "2026-03-02T20:01:39-05:00",
-      "atUtc": "2026-03-03T01:01:39.000Z",
+      "at": 1772499702000,
+      "atLocal": "2026-03-02T20:01:42-05:00",
+      "atUtc": "2026-03-03T01:01:42.000Z",
       "ids": [],
       "op": "backup.planRestore",
       "result": {
@@ -3019,14 +3194,14 @@
           "updated": 0
         }
       },
-      "step": 41,
+      "step": 44,
       "type": "query"
     },
     {
       "args": {},
-      "at": 1772499700000,
-      "atLocal": "2026-03-02T20:01:40-05:00",
-      "atUtc": "2026-03-03T01:01:40.000Z",
+      "at": 1772499703000,
+      "atLocal": "2026-03-02T20:01:43-05:00",
+      "atUtc": "2026-03-03T01:01:43.000Z",
       "ids": [],
       "op": "repo.listPrograms",
       "projection": true,
@@ -3044,7 +3219,7 @@
           "type": "strength"
         }
       ],
-      "step": 42,
+      "step": 45,
       "type": "query"
     }
   ],
@@ -3788,7 +3963,27 @@
       "timers": []
     },
     "local": {
-      "settings": [],
+      "settings": [
+        {
+          "json": {
+            "at": 1772496000001,
+            "choice": [
+              30,
+              8,
+              null,
+              false
+            ],
+            "slot": [
+              "00000000-0000-4000-8000-000000000001",
+              "00000000-0000-4000-8000-000000000003",
+              2,
+              1,
+              1772496000000
+            ]
+          },
+          "key": "restore.goal:00000000-0000-4000-8000-000000000003:w2:s1"
+        }
+      ],
       "staged": []
     },
     "pending": [
@@ -4075,9 +4270,15 @@
           "goalReps": 12,
           "goalWeight": 22.5,
           "id": "00000000-0000-4000-8000-000000000003:w2:s1",
+          "override": {
+            "propagate": false,
+            "reps": 8,
+            "weight": 30
+          },
+          "overrideAt": 1772499691000,
           "programId": "00000000-0000-4000-8000-000000000001",
           "setNumber": 1,
-          "updatedAt": 1772496000000,
+          "updatedAt": 1772496000001,
           "week": 2
         },
         {
@@ -5363,8 +5564,8 @@
     }
   ],
   "source": {
-    "commit": "86b0f81457e8020c517bde73f240d400d9b46e0f",
-    "tree": "e48161a7d2fd2df973ab968456600386d73f5da9"
+    "commit": "5e0482776208219ed625779cb29a0ce1d4d9b8b9",
+    "tree": "663f94f76d65238eee1c12677fcf93a955add47b"
   },
   "title": "B1/B3: restoring a backup merges record by record: newer local wins, ties stay local, a newer incoming deletion applies, rows only in the file are added; a repeat restore adds nothing; restore targets and a client’s restore",
   "zone": "America/Toronto"

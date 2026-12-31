@@ -104,11 +104,15 @@ public struct BackupRules: Sendable {
                 }
             }
             for row in server.fields?[k]?.elements ?? [] { put(row) }
+            let kind = k.string.flatMap(RecordKind.init(rawValue:))
             for row in phone.fields?[k]?.elements ?? [] where pending.contains(k + ":" + row.id) {
-                if let i = indices[row.id], (rows[i]["updatedAt"].number ?? 0) > (row["updatedAt"].number ?? 0) {
+                guard let i = indices[row.id] else {
+                    put(row)
                     continue
                 }
-                put(row)
+                let theirs = rows[i]
+                let ours = (row["updatedAt"].number ?? 0) >= (theirs["updatedAt"].number ?? 0)
+                rows[i] = GoalMerge.versions(kind, base: ours ? row : theirs, other: ours ? theirs : row)
             }
             result[k] = .array(rows)
         }
@@ -155,6 +159,7 @@ public struct BackupRules: Sendable {
         return deny("switch to \(sectionLabel(section)) to restore it")
     }
 
+    /// `local` may leave out everything but the clocks, except for a set plan and, for a client, structure.
     public func planRestore(
         section: RecordValue, account: RecordValue, asClient: Bool = false,
         preferPlan: (RecordValue, RecordValue) -> Bool = { _, _ in false },
@@ -181,14 +186,18 @@ public struct BackupRules: Sendable {
                         counts["trainers", default: 0] += 1
                         continue
                     }
-                    if let here, let at = here["updatedAt"].number, let incoming = row["updatedAt"].number,
-                       at >= incoming, !(kind == .setPlans && preferPlan(here, row)) {
-                        counts[at == incoming ? "same" : "keptNewer", default: 0] += 1
-                        continue
+                    var merged = row
+                    if let here, let at = here["updatedAt"].number, let incoming = row["updatedAt"].number {
+                        let ours = at >= incoming && !(kind == .setPlans && preferPlan(here, row))
+                        merged = GoalMerge.versions(kind, base: ours ? here : row, other: ours ? row : here)
+                        if ours, merged == here {
+                            counts[at == incoming ? "same" : "keptNewer", default: 0] += 1
+                            continue
+                        }
                     }
                     counts[here == nil ? "added" : "updated", default: 0] += 1
-                    if !row.live && here?.live != false { counts["deleted", default: 0] += 1 }
-                    put.append(["kind": .stringUnits(key), "row": row])
+                    if !merged.live && here?.live != false { counts["deleted", default: 0] += 1 }
+                    put.append(["kind": .stringUnits(key), "row": merged])
                     if space, let id = kind.program(of: row), !id.units.isEmpty, seen.insert(id).inserted {
                         programs.append(.stringUnits(id))
                     }

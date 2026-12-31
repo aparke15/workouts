@@ -180,15 +180,16 @@ extension WorkoutStore {
 }
 
 extension StoreCommand {
-    // Read only the indexed comparison fields unless a one-off could
-    // overwrite trainer structure. Preserve typed IDs in the lookup.
+    // Read only the indexed comparison fields, except for plans, which are
+    // merged, and one-offs that could overwrite trainer structure. Preserve
+    // typed IDs in the lookup.
     func planRestore(section: RecordValue, account: RecordValue, asClient: Bool) throws -> RecordValue {
         let saved = try space.owner == .anonymous ? savedGoals() : [:]
         let selection = try goalSelection(saved, logs: section["records"]["setLogs"].elements ?? [])
         return try BackupRules().planRestore(section: section, account: account, asClient: asClient,
                                              preferPlan: selection.prefers) { kind, id in
             try Task.checkCancellation()
-            if (asClient && kind.role == .structure) || (kind == .setPlans && saved[id] != nil) {
+            if kind == .setPlans || (asClient && kind.role == .structure) {
                 guard let local = try record(kind, key: id) else { return nil }
                 return try RecordValue(json: Data(local.payload.utf8))
             }
@@ -220,7 +221,11 @@ extension StoreCommand {
             if !saved.isEmpty || resolution != nil {
                 let plans = puts.filter { $0["kind"] == "setPlans" }.map { $0["row"] }
                 let logs = puts.filter { $0["kind"] == "setLogs" }.map { $0["row"] }
-                decisions = try decideGoals(records: preview.records, plans: plans, logs: logs, saved: saved,
+                // Deciding can write one of the file's own plans, like the rows below.
+                let own = try (preview.records["setPlans"].elements ?? []).map { try $0.sanitizedFileRow() }
+                var records = preview.records.fields ?? [:]
+                records["setPlans"] = .array(own)
+                decisions = try decideGoals(records: .object(records), plans: plans, logs: logs, saved: saved,
                                             source: preview.reviewID, writable: true,
                                             resolution: resolution, stamp: { stamp })
             }

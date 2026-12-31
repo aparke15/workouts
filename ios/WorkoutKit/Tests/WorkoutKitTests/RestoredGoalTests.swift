@@ -23,9 +23,10 @@ private final class Draws: IDSource {
     }
 }
 
-// Owner-only model of push_records. The sequence advances on every
-// attempted insert, even if the existing winner is returned. No case
-// needs SQL's JSONB hash ordering for a divergent equal-time choice.
+// Owner-only model of push_records, merging set plans as it does. The
+// sequence advances on every attempted insert, even if the existing winner
+// is returned. No case needs SQL's JSONB hash ordering for a divergent
+// equal-time choice.
 private actor RestoredGoalServer: SyncTransport {
     let space: ShownSpace
     var rows: [JSON: JSON] = [:]
@@ -81,7 +82,7 @@ private actor RestoredGoalServer: SyncTransport {
         var winners = [JSON]()
         for sent in batch {
             let key = JSON.array([sent["kind"], sent["id"]])
-            let data = sent["data"]
+            var data = sent["data"]
             XCTAssertEqual(sent["id"], data["id"])
             XCTAssertEqual(sent["updated_at"], data["updatedAt"])
             XCTAssertFalse(data.has("dirty"))
@@ -89,14 +90,20 @@ private actor RestoredGoalServer: SyncTransport {
             if let old = rows[key] {
                 if old["data"] == data { continue }
                 if old["updated_at"] == sent["updated_at"] { throw ReplayFailure.divergentTie }
-                if old["updated_at"].number! > sent["updated_at"].number! {
+                let theirs = old["updated_at"].number! > sent["updated_at"].number!
+                data = GoalMerge.versions(sent["kind"].text.flatMap(RecordKind.init(rawValue:)),
+                                          base: theirs ? old["data"] : data, other: theirs ? data : old["data"])
+                if data == old["data"] {
                     winners.append(old)
                     continue
                 }
             }
             var fields = try XCTUnwrap(sent.fields)
+            fields["data"] = data
+            fields["updated_at"] = data["updatedAt"]
             fields["rev"] = .integer(Int64(head))
             rows[key] = .object(fields)
+            if data != sent["data"] { winners.append(.object(fields)) }
         }
         return try JSON.array(winners).jsonData()
     }
@@ -339,7 +346,7 @@ extension WorkoutStoreTests {
     func testRestoredGoalManifest() async throws {
         let manifest = try readGoalFixture("v1-manifest")
         XCTAssertEqual(manifest["version"], 1)
-        XCTAssertEqual(manifest["source"], "cc6355520740b5c6baed4d71209ba025197dce05")
+        XCTAssertEqual(manifest["source"], "5e0482776208219ed625779cb29a0ce1d4d9b8b9")
         let cases = try XCTUnwrap(manifest["cases"].fields)
         XCTAssertEqual(cases.count, 11)
         let dir = try XCTUnwrap(Bundle.module.resourceURL).appending(path: "restored-goals/v1")
@@ -466,12 +473,6 @@ extension WorkoutStoreTests {
                 } catch GoalReviewError.changed {}
                 let review = try await run.conflict(preview)
                 let resolution = GoalResolution(review: review, sides: [side])
-                if side == .local {
-                    do {
-                        try await run.decide(preview, resolution, at: decisionTime - 5000)
-                        XCTFail("clock behind local edits")
-                    } catch GoalReviewError.clock {}
-                }
                 if !file {
                     do {
                         try await run.sync(stamp("unused", decisionTime), resolution: resolution, writable: [.setLogs])

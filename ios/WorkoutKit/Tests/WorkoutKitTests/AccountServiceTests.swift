@@ -499,17 +499,18 @@ final class AccountServiceTests: XCTestCase {
         await synced(held.account)
     }
 
-    func testAccountGoalReviewNeedsALaterClockToKeepLocalGoals() async throws {
+    /// This clock is behind the account's goal, and the choice still replaces it.
+    func testAccountGoalReviewKeepsLocalGoalsOnASlowClock() async throws {
         let held = try await holdGoals(goalRows(account: true, at: 2_000))
         let decision = try XCTUnwrap(held.review.resolution([0: .local]))
-        await refusesGoals(.clock) { _ = try await held.account.resolveGoals(decision, from: held.scope, online: true) }
-        let kept = await held.account.snapshot()
-        XCTAssertEqual(kept.goalReview, held.review)
-        clock.withLock { $0 = 3_000 }
         let done = try await held.account.resolveGoals(decision, from: held.scope, online: true)
+        XCTAssertNil(done.goalReview)
         XCTAssertEqual(done.pending, 0)
-        let result = try await goals(held.account, held.scope)
-        XCTAssertEqual(result.first, 60)
+        let here = try await goals(held.account, held.scope)
+        XCTAssertEqual(here.first, 60)
+        let (peer, seen) = try await openSpace("restored@example.invalid", "space-synthetic-restored", held.remote)
+        let there = try await goals(peer, seen)
+        XCTAssertEqual(there.first, 60)
     }
 
     func testAccountBlockedGoalReviewKeepsBothVersionsAndMatchingSidesUnblocksIt() async throws {

@@ -14,8 +14,7 @@ See [current coverage](../../docs/specs/iphone-personal-coverage.md) and
 
 The app accepts a single anonymous personal phone section of
 `liftlog-backup` v1. The backup picker rejects server snapshots, other
-roles, program files and signed-in destinations. Signed-in restore and
-restore followed by sign-in stay disabled pending #109 and #111.
+roles, program files and signed-in destinations.
 
 ### Using Files
 
@@ -50,8 +49,8 @@ count differently, the restore stops before you can choose goals.
 Check the exercise settings in both copies before trying again.
 
 Choose **Keep this iPhone’s goals** or **Use backup goals** for every
-exercise and week. Nothing is preselected. Keeping a goal saves a new
-local edit. Later open weeks can change. The goal choice preserves
+exercise and week. Nothing is preselected. The goal you keep counts as
+chosen now. Later open weeks can change. The goal choice preserves
 logged actuals. For two different logs on a set the workout displays
 the newer result.
 
@@ -60,8 +59,7 @@ other changes from the preview. **Cancel** leaves the original records
 intact. An unsafe comparison explains why the file is blocked and
 offers no choice or confirmation. Keep both copies and check the source
 records. A changed preview clears every goal selection and requires
-ownership confirmation again. A clock warning lets you correct the
-device time before trying the same choice again.
+ownership confirmation again.
 
 **Retry** is available for temporary storage errors such as a full disk.
 For an incompatible backup, keep the original and choose another copy.
@@ -101,7 +99,9 @@ cannot be cancelled.
    `confirmPhoneRestoreWithSnapshot` to read the training screen inside
    the transaction and publish it only after a successful commit.
 4. Missing or strictly newer rows merge. Ties stay local except for the
-   [restored goal rules](account-recovery.md#s4-restored-goals-109-111-120). One transaction
+   [restored goal rules](account-recovery.md#s4-restored-goals-109-111-120).
+   A set plan keeps the goal set by hand last, whichever row is newer
+   ([Goals set by hand](replication.md#goals-set-by-hand)). One transaction
    marks writes pending and regenerates each affected live, unended program.
    The returned count excludes derived plans. When the file clock leads the
    phone, a regenerated plan keeps its later update time to prevent a repeat
@@ -211,9 +211,8 @@ These checks run separately from the generic v2 replay totals below.
 **Package tests only.** The app has no way to install a trusted restore
 session. The tests supply synthetic membership to a single SQLite writer.
 No authentication, remote membership lookup, push or signed-in export is
-implemented. Keep the signed-in paths closed until #109 and #111 resolve
-restored plan conflicts and the sync coordinator can supply current
-membership, serialize revocations and verify server winners. Program
+implemented. Keep the signed-in paths closed until the sync coordinator can
+supply current membership, serialize revocations and verify server winners. Program
 imports remain separate (B4).
 
 ### Reviewing and confirming a section
@@ -378,7 +377,7 @@ Use **Restore from Files** in Backups for a full `liftlog-backup` file.
   program roots and ambiguous reuse of a slot ID for a different kind.
   For a deleted slot missing its exercise ID, native draws a fresh ID to
   avoid sharing a constant web fallback across repeated imports.
-  Signed-in transfer remains disabled pending #109 and #111.
+  Signed-in transfer remains disabled.
 
 ### Reproduce B4
 

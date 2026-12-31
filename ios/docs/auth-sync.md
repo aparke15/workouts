@@ -116,10 +116,12 @@ operation (S4).
     leaves it as it was and the next sync tries again.
   - The first load is staged (ADR 0006): the account's rows merge before
     anything is pushed, and moved programs stay usable meanwhile. For the
-    same record, the later edit wins, as on the server. Goal baselines from
-    a restored backup move too, so an older restored goal can't replace a
-    newer one from another phone. Restores from before those baselines
-    existed have no such protection (#109, #111).
+    same record, the later edit wins, as on the server, except that a goal
+    set by hand [goes by its own time](replication.md#goals-set-by-hand).
+    For goals from before they had one, the baselines of a restored backup
+    move too, so an older restored goal can't replace a newer one from
+    another phone. Restores from before those baselines existed have no
+    such protection.
   - Timers and body weight join the account in whichever space opens first.
     An account that already has settings keeps them. Otherwise the phone's
     settings become the account's.
@@ -251,8 +253,7 @@ Work needed before opening the gate:
 
 1. **Goals that review can't settle.** The iPhone can read existing device
    copies. It still needs a way to keep both programs from a blocked
-   review (#223). A goal regenerated outside a first load can still
-   replace one set by hand on another device (#109, #111).
+   review (#223).
 2. **Leaving and deleting.** Coaching runs through the session, but a
    signed-in person can't leave a trainer or delete a client's space on
    iPhone until the server contract in

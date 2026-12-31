@@ -105,6 +105,7 @@ the winners, explicit refusal and omitted acceptance together.
   non-increasing pull revisions fail the operation. Invalid pull payloads
   are skipped while their valid revisions advance. Native also checks the
   payload timestamp against the normalized envelope.
+- Set plans aren't taken whole: see [Goals set by hand](#goals-set-by-hand).
 - SQLite stores the refusal reason on the row. An edit clears it immediately
   and makes the row pending. Web can retain an edited refusal until push.
   The replay projects refusals in registry and ID order. SQLite does not
@@ -116,6 +117,41 @@ the winners, explicit refusal and omitted acceptance together.
 The low-level S1–S2 pass assumes a loaded space. A loading marker blocks
 ordinary space replication. Use the S3 runner for a space that may need a
 first load.
+
+### Goals set by hand
+
+Working goals out again makes a plan row newer without anyone choosing a
+goal, so the later row used to undo a goal set on another phone (#109, #111).
+A goal set or cleared by hand now has a time of its own, `overrideAt`.
+`GoalMerge` in WorkoutDomain takes the goal from whoever chose last and
+everything else from the newer row, as the web app and the database do
+([ADR 0012](../../docs/adr/0012-a-goal-set-by-hand-keeps-its-own-time.md)).
+
+- Only a person's choice sets the time: setting or clearing a goal, clearing
+  later ones through **future weeks**, and picking a side in a goal review.
+  It's always later than the time of the goal it replaces, even on a slow
+  clock. Undo on iPhone doesn't cover goal edits.
+- Pulls, first loads, push answers, restores and combined backups all merge.
+  A merged row is dated after both versions and marked pending, so it goes
+  up. A refused plan is left to the whole-row rule: merged, it would only be
+  refused again.
+- A pulled plan with a different goal queues its program, since the weeks
+  after it follow that goal.
+- A database from before goal times keeps the newer row whole. When its
+  answer drops a later goal of ours, the goal is put back and goes up again.
+- There's nothing to migrate. Plans are stored as JSON, and one without a
+  time counts as never chosen since goals got one.
+
+[GoalTimeTests](../WorkoutKit/Tests/WorkoutKitTests/GoalTimeTests.swift) runs
+the [shared cases](../../fixtures/replication/goal-merge.json), then two and
+three phones syncing in different orders with clocks that are off, against a
+model of the database both with and without goal times. For a longer run set
+`GOAL_SEEDS`.
+
+```sh
+swift test --package-path ios/WorkoutKit --filter 'Goal'
+GOAL_SEEDS=200 swift test --package-path ios/WorkoutKit --filter testGoalTimesKeepEveryLastChoice
+```
 
 ## S3 first-load recovery (#120)
 
@@ -172,9 +208,9 @@ While the program has queued work, undo still tombstones the log and
 clears the undo entry. It leaves saved plans alone. Logging again,
 finishing, discarding and changing structure also defer derived goal
 updates until the pull settles. Otherwise a new timestamp can outrank
-an observed manual goal. Staging an override queues its program as soon
-as that page commits. An explicit goal edit still follows timestamp
-ordering. Unrelated programs continue normally.
+an observed manual goal without a time of its own. Staging an override
+queues its program as soon as that page commits. An explicit goal edit
+goes by its own time. Unrelated programs continue normally.
 
 A queued quick swap hides its open giver slots in training reads and
 keeps the underlying plans intact. Giving sets back exposes them again.
@@ -396,6 +432,5 @@ verify that an inconsistent saved copy rolls back settlement.
 - S4 adds a package coordinator for membership and lifecycle transitions.
   Live transport, authentication and cross-device tests remain open.
   There is no legacy web active-setting migration on native.
-  Signed-in restore and sign-in after restore stay disabled pending #109
-  and #111. A newer server goal beats an older pending plan in these tests.
-  The synthetic restored-goal comparisons below also cover regeneration.
+  Signed-in restore stays disabled. The synthetic restored-goal comparisons
+  below also cover regeneration.

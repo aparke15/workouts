@@ -211,8 +211,9 @@ package struct Replicator: Sendable {
                     guard let current = try tx.record(kind, key: id), current.pending == item.pending,
                           try RecordValue(json: Data(current.payload.utf8)) == item.data else { continue }
                     if let winner = decisions.winners[id] {
-                        try tx.acceptRemote(kind, data: winner, replacing: current)
-                        changed.append(.init(kind: kind, data: winner))
+                        let data = GoalMerge.answer(kind, winner, sent: item.data)
+                        try tx.acceptRemote(kind, data: data, replacing: current, merged: data != winner)
+                        changed.append(.init(kind: kind, data: data))
                     } else {
                         try tx.settle(kind, key: id, pending: item.pending, refused: decisions.refused[id])
                     }
@@ -275,11 +276,7 @@ package struct Replicator: Sendable {
                             writable: settlement.mayWritePlans && !settlement.client,
                             resolution: settlement.resolution, stamp: settlement.stamp)
                         try tx.mergeStaged { kind, data in
-                            if kind == .setPlans, incoming.contains(data.id) {
-                                try tx.acceptRemote(kind, data: data, replacing: tx.record(kind, key: data.id))
-                            } else {
-                                _ = try PullPage.merge(tx, kind, data)
-                            }
+                            try PullPage.merge(tx, kind, data, preferred: kind == .setPlans && incoming.contains(data.id))
                         }
                     }
                     try tx.settlePull(mayWritePlans: settlement.mayWritePlans, stamp: settlement.stamp)

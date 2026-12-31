@@ -17,7 +17,7 @@ A load starts when a space is shown with no cursor: on a switch (the marker is s
 
 Left for their own issues, each as on main before this change:
 
-- Signing in with a restored backup: plans regenerated from the backup's older copy of a program are newer than the server's, so they win over a goal set by hand elsewhere (#109, and #111 for how such plans should merge).
+- Signing in with a restored backup: plans regenerated from the backup's older copy of a program are newer than the server's, so they win over a goal set by hand elsewhere (#109, and #111 for how such plans should merge). Settled since by [ADR 0012](0012-a-goal-set-by-hand-keeps-its-own-time.md).
 - A phone whose first pull was cut off just before it updated holds part of its space with nothing to say so (#110).
 - Two tabs loading at once, or one tab's stale sync crossing another's switch, aren't coordinated (#107). A sync of one space refuses to carry on a load marked for another.
 

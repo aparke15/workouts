@@ -270,10 +270,6 @@ struct BackupView: View {
 
     private func report(_ error: Error, title: String, restoring: Bool = false, resolution: GoalResolution? = nil) {
         guard !(error is CancellationError), (error as? CocoaError)?.code != .userCancelled else { return }
-        if case GoalReviewError.clock = error {
-            notice = Notice(title: "Check the clock", message: "Nothing changed. To keep this iPhone’s goals, try again when the device clock is later than both versions.")
-            return
-        }
         let retry = restoring && BackupFiles.canRetryRestore(error)
         if restoring && !retry {
             conflict = nil

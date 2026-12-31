@@ -141,16 +141,21 @@ extension StoreCommand {
 
     // Only actual replacements enqueue work. Include the old parent for
     // moves and parentless deletions. First load already settles all programs.
-    package func acceptRemote(_ kind: RecordKind, data: RecordValue, replacing old: StoredRecord?) throws {
-        try acceptRemote(kind, data: data)
-        guard receiving == nil, kind.set == .space, kind != .setPlans, kind != .workouts else { return }
+    /// `merged`: a combination of ours and theirs (GoalMerge) that nobody else has yet, so it goes up.
+    package func acceptRemote(_ kind: RecordKind, data: RecordValue, replacing old: StoredRecord?,
+                              merged: Bool = false) throws {
+        try acceptRemote(kind, data: data, merged: merged)
+        guard receiving == nil, kind.set == .space, kind != .workouts else { return }
+        let before = try old.map { try RecordValue(json: Data($0.payload.utf8)) }
+        // Goals the app worked out are the same on every phone. One set by
+        // hand can carry on into later weeks, which are worked out from it.
+        if kind == .setPlans, GoalMerge.sameGoal(before ?? .null, data) { return }
         let parent = kind.program(of: data)
         if let parent { try scheduleRegeneration(parent) }
-        if let old, let previous = try kind.program(of: RecordValue(json: Data(old.payload.utf8))),
-           previous != parent { try scheduleRegeneration(previous) }
+        if let previous = before.flatMap(kind.program), previous != parent { try scheduleRegeneration(previous) }
     }
 
-    func acceptRemote(_ kind: RecordKind, data: RecordValue) throws {
+    func acceptRemote(_ kind: RecordKind, data: RecordValue, merged: Bool = false) throws {
         try checkReplicationWrite(kind.set)
         guard kind.isValid(data) else { throw StoreError.invalidRecord }
         if kind == .setPlans {
@@ -175,7 +180,7 @@ extension StoreCommand {
             }
         }
         let payload = String(decoding: try data.jsonData(), as: UTF8.self)
-        try replace(kind, payload: payload, value: Payload(payload), pending: nil)
+        try replace(kind, payload: payload, value: Payload(payload), pending: merged ? version : nil)
     }
 }
 
