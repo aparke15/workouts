@@ -97,7 +97,8 @@ class VerificationTests(unittest.TestCase):
                 verify, "discover", return_value={"WorkoutGuyUITests/A/b"}), patch.object(
                 verify, "selection", return_value={"WorkoutGuyUITests/A/b"}), patch.object(
                 verify, "check"), patch.object(
-                verify, "output", return_value='{"testNodes": []}'), patch.object(verify.subprocess, "run"):
+                verify, "output", return_value='{"testNodes": []}'), patch.object(
+                verify.subprocess, "run"), patch.dict(verify.os.environ, SIMULATOR_SLIM="0"):
             build = Path(folder)
             (build / "xcode/Build/Products").mkdir(parents=True)
             (build / "xcode/Build/Products/App.xctestrun").touch()
