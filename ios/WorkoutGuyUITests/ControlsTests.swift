@@ -197,6 +197,7 @@ extension ControlsTests {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
         app.launch()
         XCTAssertTrue(log.waitForExistence(timeout: 10))
+        let bottom = log.frame
         for (field, sum) in [(weight, "6"), (reps, "2")] {
             // What is behind the pinned button counts as hittable too.
             for _ in 0..<6 where !field.settlesOnScreen() || field.frame.maxY > log.frame.minY { app.swipeUp(velocity: .slow) }
@@ -208,6 +209,7 @@ extension ControlsTests {
                 label.press(forDuration: 0, thenDragTo: label.withOffset(CGVector(dx: 0, dy: 80)))
             }
             checkKeyboardLeft(app)
+            XCTAssertTrue(log.wait(for: \.frame, toEqual: bottom, timeout: 2), "Log set must be back at the bottom")
         }
     }
 
