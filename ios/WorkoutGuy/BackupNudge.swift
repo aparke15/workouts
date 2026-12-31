@@ -10,7 +10,7 @@ extension TrainingModel {
         updateBackupFacts { $0.exportedAt = at }
     }
 
-    /// Hides the reminder now. If the write fails, it returns with the next launch.
+    /// Hides the reminder now. If the write fails, it comes back.
     func snoozeBackupReminder() {
         let until = Self.now + BackupFacts.snooze
         updateBackupFacts { $0.snoozedUntil = until }

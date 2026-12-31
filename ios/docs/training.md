@@ -154,6 +154,10 @@ the two never come together. `RestAlerts` decides when to give the cue and
 - There is none while the workout is paused, after **Dismiss rest**, or for a
   rest that a notification already completed.
 
+The countdown stays at the top of the screen when the header scrolls away. It
+has no buttons, so it stays one line high at every text size and leaves room for
+a pinned **Log set** at the bottom. In landscape it doesn't appear.
+
 **−15 sec** and **+15 sec** follow web's `adjustRest`. They show while the rest
 is counting down, with no upper limit. Taking off more than is left ends the
 rest now, with its cue. The new deadline is saved in the session, so it survives

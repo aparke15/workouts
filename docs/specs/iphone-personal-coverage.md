@@ -11,7 +11,6 @@ In the open rows further down, "on a phone" means the [real-phone checklist](iph
 | Missing | Web | iPhone today |
 | --- | --- | --- |
 | Editing an exercise after adding it (#121) | [ExerciseDetail](../../src/ui/screens/ExerciseDetail.tsx) has one form for every field. Changes apply from the current week on | The metric, rep or time range, progression, increment, rest, notes and interval timer can't be changed. Archive the exercise and add it again. The name changes only through a permanent replacement. The bar, unit and starting weight change only during a workout, with **Edit bar and weight**. A draft can't change set counts or sides either, and has no replacement |
-| A cue when the rest ends with the app open (#118) | [restTimer](../../src/ui/restTimer.tsx) beeps, and vibrates where the browser can. It stays on screen, with −15 and +15 | The text changes to "Rest complete". There's no sound, vibration, VoiceOver message or ±15 |
 | What a refused change was (#120) | [Sync](../../src/ui/screens/Sync.tsx) lists each refused change with the reason, and shows when it last synced | Only the number of refused changes |
 | Undo after **Swap for today** and **Discard workout** while signed in (#120) | Works | Works only signed out |
 | Shortcuts on the Workout tab (#121) | A week strip, **log weight**, and **start next program** for 14 days after one ends | The same things are in Calendar, Progress and Programs |
