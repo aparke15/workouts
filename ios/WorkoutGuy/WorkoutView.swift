@@ -11,6 +11,7 @@ struct WorkoutView: View {
     let target: WorkoutTarget
     let checkingLaunch: Bool
     @Environment(\.dynamicTypeSize) private var size
+    @State private var showNotes = false
     @State private var showOrder = false
     @State private var showGoals = false
     @State private var showHistory = false
@@ -38,6 +39,12 @@ struct WorkoutView: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                 .listRowSeparator(.hidden)
+            if let dayNotes {
+                notesButton(dayNotes)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
+                    .listRowSeparator(.hidden)
+            }
             if !day.supportsPhoneLogging, nextPlan != nil {
                 ThemedSection("Workout changed") {
                     Text("This day contains a set the phone cannot log. Finish early to keep logged sets and skip the rest, or discard this workout.")
@@ -190,6 +197,39 @@ struct WorkoutView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
+    }
+
+    /// How to run the day, such as a circuit or when to end a set. A one-off
+    /// from a template keeps the template's guidance here.
+    private var dayNotes: String? {
+        let day = program.progress.days.first { $0.id == RecordKey(session.dayId) }
+        guard let notes = day?["notes"].text?.trimmed, !notes.isEmpty else { return nil }
+        return notes
+    }
+
+    /// Two lines until tapped, so long notes don't push the set off screen.
+    private func notesButton(_ notes: String) -> some View {
+        Button { showNotes.toggle() } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(notes)
+                    .lineLimit(showNotes ? nil : 2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: showNotes ? "chevron.up" : "chevron.down").accessibilityHidden(true)
+            }
+            .font(.subheadline)
+            .foregroundStyle(theme.dim)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(minHeight: 44)
+            .background(theme.panel, in: .rect(cornerRadius: 16))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Day notes: \(notes)")
+        .accessibilityValue(showNotes ? "Expanded" : "Collapsed")
+        .accessibilityIdentifier("workout.dayNotes")
     }
 
     private var detailActions: some View {

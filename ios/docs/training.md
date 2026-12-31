@@ -234,6 +234,9 @@ shows. A fully swapped exercise or an earlier week’s replacement cannot
 intercept the tap. A repeated one-off copies the visible group with a
 fresh superset ID.
 
+A day's notes appear under the workout's title, two lines until tapped.
+A one-off from a template shows the template's guidance there.
+
 Use **Workout options** (ellipsis) to add an exercise just for today,
 write a workout note for the next exercise or choose **Discard workout**.
 **Keep workout** cancels. Confirming removes sets and notes created on
