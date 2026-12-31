@@ -36,7 +36,10 @@ The phone can correct training offline. The reference behavior comes from
      every week. Otherwise the new exercise takes the slot from the first week
      with nothing logged and history stays with the original.
 6. **Calendar → Edit workout → Delete workout** now offers Undo too.
-7. After a correction, **Undo** appears at the bottom for five seconds.
+7. After a correction, **Undo** appears for five seconds. It floats above the
+   tab bar or a pinned **Log set** button and moves neither. When the offer
+   ends, the notice fades for a second and still catches taps, so a late one
+   doesn't reach what's under it.
    It restores the rows the correction changed. If a new log or a regenerated
    goal has changed the program in the meantime, Undo leaves the new data
    intact and asks you to review the latest results. Relaunching keeps the
