@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { applyRestore, localLookup } from '../../src/db/backup';
-import { db, withoutSyncMark } from '../../src/db/db';
+import { SHOWN_SPACE, db, setSetting, withoutSyncMark } from '../../src/db/db';
 import {
   clientMayPush, parseBackup, planRestore, restoreTarget,
   type BackupSpaceInfo, type RestoreContext, type RestoreCounts, type SkipCounts,
@@ -71,6 +71,7 @@ for (const name of ['client', 'personal', 'one-offs', 'regenerate']) {
     expect(s.passes[1].revision).toBe(s.passes[0].revision);
     expect(s.passes[1].rows).toEqual(s.passes[0].rows);
     const shown = { ...s.shown, name: 'test', members: 1 };
+    await setSetting(SHOWN_SPACE, JSON.stringify(shown));
     vi.spyOn(Date, 'now').mockReturnValue(s.now);
     if (s.generated) vi.spyOn(crypto, 'randomUUID').mockReturnValue(s.generated);
     for (const pass of s.passes) {
@@ -87,7 +88,7 @@ for (const name of ['client', 'personal', 'one-offs', 'regenerate']) {
         if (s.asClient && KINDS[kind].set === 'space') expect(clientMayPush(kind as RecordKind, row)).toBe(true);
       }
       expect(await applyRestore(plan)).toBe(pass.merged);
-      const snapshot = await phoneSnapshot(db, shown);
+      const snapshot = await phoneSnapshot(db);
       expect(snapshot.spaces[0]).toMatchObject(s.shown);
       // Only trained or one-off client structure occurs in these cases.
       const exported = { ...snapshot.spaces[0]!.records, ...snapshot.account };
