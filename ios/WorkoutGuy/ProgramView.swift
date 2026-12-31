@@ -5,6 +5,7 @@ import WorkoutStore
 struct NewProgramView: View {
     @Environment(TrainingModel.self) private var model
     let lineup: ProgramLineup
+    @Binding var showBackups: Bool
     @State private var creating = false
     @State private var inputs = ProgramCreation.Inputs()
     @State private var scroll = ScrollPosition()
@@ -21,6 +22,7 @@ struct NewProgramView: View {
                         }
                     }
                 } else {
+                    BackupNudge(showBackups: $showBackups)
                     OneOffButton()
                     if model.canEditPrograms {
                         Button("New Program", systemImage: "plus") { creating = true }
@@ -71,6 +73,7 @@ struct ProgramView: View {
     @State private var selection: WeekSelection?
     let lineup: ProgramLineup
     let programs: [TrainingProgram]
+    @Binding var showBackups: Bool
 
     private var pin: WeekSelection? {
         guard let selection, programs.contains(where: { selection.applies(to: $0) }) else { return nil }
@@ -81,6 +84,7 @@ struct ProgramView: View {
         let browsing = pin
         let combined = programs.count > 1 && lineup.view == .combined
         programContainer(combined: combined) {
+            BackupNudge(showBackups: $showBackups)
             if let notice = model.copyNotice {
                 Label(notice, systemImage: "checkmark.circle")
             } else if let id = model.createdInactive, let entry = lineup.schedule.entry(id), entry.status == .inactive {

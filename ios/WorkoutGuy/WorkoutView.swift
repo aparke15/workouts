@@ -11,6 +11,7 @@ struct WorkoutView: View {
     let target: WorkoutTarget
     let checkingLaunch: Bool
     @Environment(\.dynamicTypeSize) private var size
+    @State private var timingHeight: CGFloat = 0
     @State private var showOrder = false
     @State private var showGoals = false
     @State private var showHistory = false
@@ -80,7 +81,7 @@ struct WorkoutView: View {
                         .disabled(session.pausedAt != nil)
                 }
                 WorkoutNoteReply(exercise: exercise.id, name: day.title(exercise), week: session.week)
-                if let rest = session.rest { RestControls(rest: rest) }
+                if let rest = session.rest { RestControls(rest: rest, paused: session.pausedAt != nil) }
             } else if day.plans.isEmpty {
                 Button("Add exercise for today", systemImage: "plus") { model.editor = .workoutExercise(target) }
                     .buttonStyle(WorkoutButtonStyle(variant: .secondary))
@@ -133,6 +134,7 @@ struct WorkoutView: View {
         .scrollContentBackground(.hidden)
         .background(theme.base)
         .overlay(alignment: .bottom) { WorkoutRecordNotice() }
+        .modifier(PinnedRest(session: session, headerHeight: timingHeight))
         .sheet(isPresented: $showHistory) {
             if let nextExercise { CurrentExerciseHistory(exercise: nextExercise).workoutSheet() }
         }
@@ -258,6 +260,7 @@ struct WorkoutView: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 WorkoutTiming(session: session).layoutPriority(1)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { timingHeight = $0 }
             HStack {
                 Text("\(day.logs.count) of \(day.plans.count) sets logged")
                     .font(.subheadline).foregroundStyle(theme.dim)

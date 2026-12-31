@@ -25,6 +25,17 @@ is off. The file contains personal data. Choose **Export to Files** and
 save the dated JSON somewhere private under **On My iPhone** for offline
 use. Keep the original installation until you verify your copy.
 
+**The reminder.** The Workout tab shows **Back up your training** when nothing
+has left this phone for 30 days, by web's `backupNudge` rule. **Later** hides it
+for a week, and it never shows during a workout. A saved backup file counts, also
+one with only what's on the phone. Opening or cancelling the export, a program
+file and a CSV don't. A finished sync counts while its account is signed in. The
+30 days start at the oldest program, weigh-in or timer on the phone.
+
+The times are in the phone's database (`backup_times`), outside the synced records
+and the backup itself. As on web, the last saved file and **Later** belong to the
+phone and stay through a sign-out. The last sync goes with its account.
+
 Choose **Restore from Files**. Check the source, date, space, destination,
 limits and skipped records. If the file has valid account records, choose
 **Include account records** or **Skip account records**. Review the counts,

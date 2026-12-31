@@ -367,7 +367,11 @@ public actor AccountService {
         }
         syncing = false
         guard context?.scope == scope else { return publish() }
-        lastSyncedAt = environment.now()
+        let syncedAt = environment.now()
+        lastSyncedAt = syncedAt
+        // For the backup reminder and the next launch. If it can't be saved, the sync still counts.
+        try? await store.noteSync(at: syncedAt, owner: scope.shown.owner)
+        guard context?.scope == scope else { return publish() }
         goalReview = nil
         apply(list, to: scope)
         do {
