@@ -129,7 +129,7 @@ async function run() {
           await reuse;
           console.log('A browser killed before saving a renewed session came back. One two renewals behind had to sign in, and sent its edit');
         },
-        ...edgeCases({ web, trainer, read, control, owner, other, personal }),
+        ...edgeCases({ stack, web, trainer, read, control, owner, other, personal }),
       });
       await trainer.evaluate(() => window.workoutPeer.signOut());
       await delay(Math.max(0, expires - Date.now()));

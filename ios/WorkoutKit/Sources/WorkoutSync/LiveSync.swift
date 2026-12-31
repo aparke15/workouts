@@ -188,7 +188,9 @@ package struct SupabaseSessionTransport: SessionTransport {
         if auth {
             switch code {
             case "captcha_failed": return .captchaRequired
-            case "otp_expired", "otp_disabled", "invalid_credentials", "validation_failed": return .invalidCode
+            case "otp_expired", "otp_disabled", "validation_failed": return .invalidCode
+            // One answer for every refusal, so it never says whether an address has an account.
+            case "invalid_credentials", "email_not_confirmed": return .invalidPassword
             case "email_address_invalid", "email_address_not_authorized": return .invalidEmail
             case "bad_code_verifier", "flow_state_not_found", "flow_state_expired": return .staleAttempt
             case "user_banned": return .blocked
@@ -239,6 +241,13 @@ package struct SupabaseSessionTransport: SessionTransport {
         var body: RecordValue.Fields = ["email": .string(email), "token": .string(code), "type": "email"]
         if let security = Self.security(captcha) { body["gotrue_meta_security"] = security }
         return try await credentials(exchange(request("POST", url("auth/v1/verify"), body: .object(body)), .auth))
+    }
+
+    package func signIn(email: String, password: String, captcha: String?) async throws -> SessionCredentials {
+        var body: RecordValue.Fields = ["email": .string(email), "password": .string(password)]
+        if let security = Self.security(captcha) { body["gotrue_meta_security"] = security }
+        return try await credentials(exchange(
+            request("POST", url("auth/v1/token", [("grant_type", "password")]), body: .object(body)), .auth))
     }
 
     func authorizeURL(challenge: String, scheme: String) -> URL? {

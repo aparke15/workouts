@@ -709,6 +709,127 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
     }
 
+    private func typePassword(_ text: String, line: UInt = #line) {
+        let field = app.secureTextFields["signIn.password"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 6), line: line)
+        field.tap()
+        field.typeText(text)
+    }
+
+    private func dismissAlert(_ text: String, line: UInt = #line) {
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 6), text, line: line)
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.exists, text, line: line)
+        alert.buttons["OK"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 4), line: line)
+    }
+
+    func testPasswordSignsInAfterAWrongOneAndGoingBackToACode() {
+        launch()
+        tap("tab.account")
+        tap("account.signIn")
+        see("We email you a code, so you don’t need a password.")
+        type("coach@example.invalid", into: "signIn.email")
+        tap("signIn.usePassword")
+        XCTAssertTrue(app.staticTexts["signIn.passwordNote"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["signIn.send"].exists)
+        XCTAssertFalse(app.buttons["signIn.withPassword"].isEnabled)
+        typePassword("wrong")
+        tap("signIn.withPassword")
+        dismissAlert("That email and password don’t match.")
+
+        // The email stays and the password doesn't.
+        tap("signIn.useCode")
+        XCTAssertTrue(app.buttons["signIn.send"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.secureTextFields["signIn.password"].exists)
+        XCTAssertEqual(app.textFields["signIn.email"].value as? String, "coach@example.invalid")
+        tap("signIn.usePassword")
+        XCTAssertTrue(app.secureTextFields["signIn.password"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["signIn.withPassword"].isEnabled, "the wrong password was cleared")
+        XCTAssertEqual(app.textFields["signIn.email"].value as? String, "coach@example.invalid")
+        typePassword("synthetic-password")
+        tap("signIn.withPassword")
+        XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
+        tap("tab.workout")
+        see("Own plan", timeout: 12)
+    }
+
+    func testBlockedAccountSaysSoForAPasswordAndACode() {
+        launch()
+        tap("tab.account")
+        tap("account.signIn")
+        type("blocked@example.invalid", into: "signIn.email")
+        tap("signIn.usePassword")
+        typePassword("anything")
+        tap("signIn.withPassword")
+        let text = "This account is blocked. Write to support@integratedsoftware.dev"
+        dismissAlert(text)
+        tap("signIn.useCode")
+        tap("signIn.send")
+        type("000000", into: "signIn.code")
+        tap("signIn.verify")
+        dismissAlert(text)
+        XCTAssertTrue(app.buttons["signIn.send"].waitForExistence(timeout: 6))
+    }
+
+    func testPasswordTakesAFreshCheckForEachTry() {
+        launch(["-syntheticCaptcha", "-syntheticVerificationPage"])
+        tap("tab.account")
+        tap("account.signIn")
+        type("coach@example.invalid", into: "signIn.email")
+        tap("signIn.usePassword")
+        typePassword("wrong")
+        tap("signIn.withPassword")
+        tap("Complete check")
+        dismissAlert("That email and password don’t match.")
+        tap("signIn.useCode")
+        tap("signIn.usePassword")
+        typePassword("synthetic-password")
+        tap("signIn.withPassword")
+        tap("Complete check")
+        XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
+        tap("tab.workout")
+        see("Own plan", timeout: 12)
+    }
+
+    /// Scrolls the sheet until the whole button is above the keyboard. A tap
+    /// on a covered button counts as hittable, and lands on the keyboard.
+    private func aboveKeyboard(_ id: String, line: UInt = #line) -> XCUIElement {
+        let button = app.buttons[id].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 6), id, line: line)
+        let keyboard = app.keyboards.firstMatch, screen = app.windows.firstMatch.frame
+        let top = app.navigationBars["Sign in"].frame.maxY
+        func gap() -> CGFloat {
+            let bottom = (keyboard.exists ? keyboard.frame.minY - 20 : screen.maxY - 40), frame = button.frame
+            return frame.maxY > bottom ? frame.maxY - bottom : min(0, frame.minY - top)
+        }
+        for _ in 0..<8 where gap() != 0 {
+            let move = max(-250, min(250, gap())), from = move > 0 ? top + 270 : top + 20
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            origin.withOffset(CGVector(dx: screen.midX, dy: from))
+                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: screen.midX, dy: from - move - (move > 0 ? 15 : -15))),
+                       withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTAssertEqual(gap(), 0, id, line: line)
+        XCTAssertGreaterThanOrEqual(button.frame.minX, screen.minX, id, line: line)
+        XCTAssertLessThanOrEqual(button.frame.maxX, screen.maxX, id, line: line)
+        return button
+    }
+
+    func testPasswordSignInFitsTheLargestText() {
+        launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        tap("tab.account")
+        revealEdit("account.signIn").tap()
+        type("coach@example.invalid", into: "signIn.email")
+        aboveKeyboard("signIn.usePassword").tap()
+        typePassword("synthetic-password")
+        let note = app.staticTexts["signIn.passwordNote"].frame, screen = app.windows.firstMatch.frame
+        XCTAssertTrue(note.minX >= screen.minX && note.maxX <= screen.maxX)
+        _ = aboveKeyboard("signIn.useCode")
+        aboveKeyboard("signIn.withPassword").tap()
+        XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
+    }
+
     func testCaptchaBuildsUseAFreshSyntheticTokenPerStep() {
         launch(["-syntheticCaptcha"])
         signIn("a@example.invalid")

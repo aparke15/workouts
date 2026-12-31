@@ -831,6 +831,91 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(ready.phase, .ready)
     }
 
+    func testAccountPasswordOpensOnlyListedAccountsAndIsNotKept() async throws {
+        let dir = try folder(), remote = server()
+        let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        _ = await account.start(online: true)
+        let password = SyntheticAccountServer.password
+        func refused(_ expected: AccountError, _ email: String, _ password: String, line: UInt = #line) async {
+            await fails(expected, line: line) { _ = try await account.signIn(email: email, password: password, captcha: nil) }
+            let state = await account.snapshot()
+            XCTAssertEqual(state.phase, .signedOut, line: line)
+            XCTAssertNil(state.attempt, line: line)
+        }
+        await refused(.invalidEmail, "coach", password)
+        await refused(.invalidPassword, "coach@example.invalid", "")
+        XCTAssertEqual(remote.events, [], "nothing to ask the server")
+        // The same answer with a password, without one and without an account.
+        await refused(.invalidPassword, "coach@example.invalid", "wrong")
+        await refused(.invalidPassword, "a@example.invalid", password)
+        await refused(.invalidPassword, "nobody@example.com", password)
+        await refused(.blocked, "blocked@example.invalid", password)
+        remote.setOnline(false)
+        await refused(.offline, "coach@example.invalid", password)
+        remote.setOnline(true)
+
+        let ready = try await account.signIn(email: " coach@example.invalid ", password: password, captcha: nil)
+        XCTAssertEqual(ready.phase, .ready)
+        XCTAssertEqual(ready.context?.account, "synthetic-coach")
+        XCTAssertFalse(String(reflecting: ready).contains(password))
+        let relaunched = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        let again = await relaunched.start(online: true)
+        XCTAssertEqual(again.phase, .ready)
+        for file in try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+            XCTAssertNil(try Data(contentsOf: file).range(of: Data(password.utf8)), file.lastPathComponent)
+        }
+    }
+
+    func testAccountPasswordNeedsAFreshCaptchaForEachTry() async throws {
+        let dir = try folder(), remote = server { $0.captchaRequired = true }
+        let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        _ = await account.start(online: true)
+        func signIn(_ password: String, _ captcha: String?) async throws -> AccountSnapshot {
+            try await account.signIn(email: "coach@example.invalid", password: password, captcha: captcha)
+        }
+        let password = SyntheticAccountServer.password
+        await fails(.captchaRequired) { _ = try await signIn(password, nil) }
+        await fails(.invalidPassword) { _ = try await signIn("wrong", "synthetic-captcha-1") }
+        await fails(.captchaRequired) { _ = try await signIn(password, "synthetic-captcha-1") }
+        XCTAssertEqual(remote.events, ["password"], "a used answer never leaves the phone")
+        await fails(.captchaRequired) { _ = try await signIn(password, "refused by the server") }
+        let ready = try await signIn(password, "synthetic-captcha-2")
+        XCTAssertEqual(ready.phase, .ready)
+    }
+
+    func testAccountPasswordSignInTakesTheSamePathAsACode() async throws {
+        let dir = try folder(), remote = server()
+        let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
+        try await trainLocally(store)
+        let account = service(store, remote, folder: dir)
+        _ = await account.start(online: true)
+        let password = SyntheticAccountServer.password
+        try await store.command(in: .local) { try $0.setActiveSession(Data("{}".utf8)) }
+        await fails(.activeWorkout) { _ = try await account.signIn(email: "coach@example.invalid", password: password, captcha: nil) }
+        XCTAssertEqual(remote.events, [])
+        try await store.command(in: .local) { try $0.setActiveSession(nil) }
+
+        // Local training moves into the account's own space.
+        _ = try await account.signIn(email: "coach@example.invalid", password: password, captcha: nil)
+        let ready = await account.sync(online: true)
+        let scope = try XCTUnwrap(ready.trainingScope)
+        XCTAssertEqual(scope.shown.id, "space-own")
+        for id in ["mine", "program-own"] {
+            let present = try await has(account, scope, program: id)
+            XCTAssertTrue(present, id)
+        }
+        let left = try await anonymousRows(store)
+        XCTAssertEqual(left, 0)
+
+        // A phone that holds this account's data takes no other one.
+        remote.revokeSessions()
+        let locked = await account.sync(online: true)
+        XCTAssertEqual(locked.phase, .locked(.signInAgain))
+        await fails(.otherAccount) { _ = try await account.signIn(email: "client@example.invalid", password: password, captcha: nil) }
+        let back = try await account.signIn(email: "coach@example.invalid", password: password, captcha: nil)
+        XCTAssertEqual(back.phase, .ready)
+    }
+
     func testAccountOfflineRelaunchStaysClosedUntilValidated() async throws {
         let dir = try folder()
         let remote = server()

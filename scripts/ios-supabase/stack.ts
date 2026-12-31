@@ -63,6 +63,8 @@ export interface StackControl {
   setPassword(account: string, password: string): Promise<void>;
   /** Lists an account that may keep a password, as the owner does in the SQL editor. */
   listPassword(account: string): Promise<void>;
+  /** Runs one statement as the owner's role, the SQL editor's. */
+  sql(statement: string): Promise<Record<string, unknown>[]>;
 }
 
 export function config(project: string, { captcha, accessSeconds = 3600 }: AuthSettings = {}) {
@@ -164,6 +166,10 @@ export async function withStack(run: (stack: LocalStack, scratch: string, contro
       },
       block: (account, blocked) => user(account, { ban_duration: blocked ? '24h' : 'none' }),
       setPassword: (account, password) => user(account, { password }),
+      async sql(statement) {
+        const output = await command('query', 'db', 'query', '--output-format', 'json', ...scope, statement);
+        return output.startsWith('[') ? JSON.parse(output) : []; // Otherwise only the command's name, such as DO.
+      },
       listPassword: account => admin(account, 'POST', '/rest/v1/password_accounts', { user_id: account }),
     });
   } finally {

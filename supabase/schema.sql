@@ -433,9 +433,8 @@ $$;
 -- with somebody else's address and a password. If the owner then confirms that signup, Auth keeps
 -- the password and the stranger can use it. So no account keeps a password, except those listed in
 -- `password_accounts`. A list of accounts, not addresses: a stranger can't get in first with a
--- listed address. To give a demo account a password, make the account in the dashboard, list it in
--- the SQL editor, and only then set its password (one set earlier is gone):
---   insert into public.password_accounts (user_id) select id from auth.users where email = 'demo@example.com';
+-- listed address. Only App Review's demo accounts are on it. scripts/app-store/passwords.sql lists
+-- them and sets their passwords, in that order: one set before is gone.
 -- After taking an account off the list, run this file again to clear its password.
 create table if not exists public.password_accounts (
   user_id uuid primary key references auth.users (id) on delete cascade
