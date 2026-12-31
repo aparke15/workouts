@@ -41,6 +41,15 @@ final class LogReachTests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), id, line: line)
     }
 
+    /// Scrolls until the whole element is above the pinned button. Behind that button an element still
+    /// counts as hittable, and a tap on it would log the set.
+    private func scrollClear(_ element: XCUIElement) {
+        let log = app.buttons["workout.log"]
+        for _ in 0..<12 where !element.exists || !element.isHittable || (log.exists && element.frame.maxY > log.frame.minY) {
+            app.swipeUp(velocity: .slow)
+        }
+    }
+
     private func startTemplate(_ id: String, gear: String = "No Equipment") {
         tap("workout.oneOff")
         tap("templates.workouts")
@@ -101,7 +110,7 @@ final class LogReachTests: XCTestCase {
 
         // The pinned button saves the fields, even once they scroll away.
         let weight = app.textFields["actual.weight"]
-        for _ in 0..<6 where !weight.exists || !weight.isHittable { app.swipeUp(velocity: .slow) }
+        scrollClear(weight)
         weight.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         weight.typeText("42.5")
@@ -125,7 +134,7 @@ final class LogReachTests: XCTestCase {
         checkLog("Drop set")
         let logged = app.staticTexts["42.5 lb × 12 logged"].firstMatch
         let order = app.buttons["workout.order"]
-        for _ in 0..<12 where !order.exists || !order.isHittable { app.swipeUp(velocity: .slow) }
+        scrollClear(order)
         order.tap()
         for _ in 0..<6 where !logged.exists { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(logged.exists)
@@ -137,7 +146,7 @@ final class LogReachTests: XCTestCase {
         launch("AccessibilityXXXL", flags: ["-testSetClock"])
         checkLog("Timed set")
         let start = app.buttons["Start timer"]
-        for _ in 0..<8 where !start.exists || !start.isHittable { app.swipeUp(velocity: .slow) }
+        scrollClear(start)
         start.tap()
         XCTAssertTrue(app.buttons["Stop timer"].waitForExistence(timeout: 5))
         checkLog("Timer running")

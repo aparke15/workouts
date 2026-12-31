@@ -2,10 +2,9 @@
 import argparse
 import platform
 import subprocess
-from uuid import UUID
 
 from turn import take_turn
-from verify import output, template
+from verify import simulator as new_simulator, template
 
 
 def run(simulator):
@@ -19,12 +18,8 @@ def run(simulator):
     if not device_type.startswith("com.apple.CoreSimulator.SimDeviceType.iPhone-") or not runtime.startswith(
             "com.apple.CoreSimulator.SimRuntime.iOS-"):
         raise SystemExit("Select an iPhone simulator with SIMULATOR_UDID")
-    device = str(UUID(output("xcrun", "simctl", "create", "WorkoutGuy-Supabase", device_type, runtime))).upper()
-    try:
-        subprocess.run(["xcrun", "simctl", "bootstatus", device, "-b"], check=True, timeout=180)
+    with new_simulator("WorkoutGuy-Supabase", device_type, runtime) as device:
         return subprocess.call([*command, device])
-    finally:
-        subprocess.run(["xcrun", "simctl", "delete", device], check=True)
 
 
 if __name__ == "__main__":

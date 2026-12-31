@@ -30,7 +30,7 @@ export function WorkoutBar({ session }: { session: WorkoutSession }) {
     return () => clearInterval(id);
   }, [paused]);
   return (
-    <div className={cx('flex items-center gap-3 border-b px-4 py-2', paused ? 'border-miss bg-miss/10' : 'border-line bg-panel')} role="timer" aria-label="workout timer">
+    <div className={cx('flex items-center gap-3 border-b px-4 py-2 narrow:flex-wrap', paused ? 'border-miss bg-miss/10' : 'border-line bg-panel')} role="timer" aria-label="workout timer">
       <div className="flex-1">
         <div className="text-xs font-semibold uppercase tracking-wide text-dim">{paused ? 'workout paused' : 'workout'}</div>
         <div className="text-2xl font-bold tabular-nums">{fmtDuration(activeMs(session))}</div>
