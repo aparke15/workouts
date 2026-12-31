@@ -222,6 +222,7 @@ def simulator(name, device_type, runtime):
             slim.turn_off(udid)
         run("Boot", "xcrun", "simctl", "bootstatus", udid, "-b")
         if small_mac:
+            slim.turn_off_logs(udid)
             slim.report(udid)
         yield udid
     finally:
