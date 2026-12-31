@@ -12,7 +12,6 @@ In the open rows further down, "on a phone" means the [real-phone checklist](iph
 | --- | --- | --- |
 | Editing an exercise after adding it (#121) | [ExerciseDetail](../../src/ui/screens/ExerciseDetail.tsx) has one form for every field. Changes apply from the current week on | The metric, rep or time range, progression, increment, rest, notes and interval timer can't be changed. Archive the exercise and add it again. The name changes only through a permanent replacement. The bar, unit and starting weight change only during a workout, with **Edit bar and weight**. A draft can't change set counts or sides either, and has no replacement |
 | A cue when the rest ends with the app open (#118) | [restTimer](../../src/ui/restTimer.tsx) beeps, and vibrates where the browser can. It stays on screen, with −15 and +15 | The text changes to "Rest complete". There's no sound, vibration, VoiceOver message or ±15 |
-| Backup reminder (#119) | [BackupNudge](../../src/ui/components/BackupNudge.tsx) asks after 30 days without a backup. "later" waits a week | `BackupRules.shouldNudge` has the rule, but no screen uses it |
 | What a refused change was (#120) | [Sync](../../src/ui/screens/Sync.tsx) lists each refused change with the reason, and shows when it last synced | Only the number of refused changes |
 | Undo after **Swap for today** and **Discard workout** while signed in (#120) | Works | Works only signed out |
 | Shortcuts on the Workout tab (#121) | A week strip, **log weight**, and **start next program** for 14 days after one ends | The same things are in Calendar, Progress and Programs |
@@ -426,7 +425,7 @@ Inspect [web screens](../../src/ui/screens/) and [components](../../src/ui/compo
 - **Files** — The [native import and export paths](../../ios/docs/files-settings.md) use the existing program review and ID remapping for JSON and XLSX. See the file checks above and `program-export-import` for JSON. Verify provider cancellation and the share sheet with synthetic files on a phone.
 - **Scope checks** — Set types include changing the failure tag at log time. No separate RPE/RIR entry control was found. Clarify the effort requirement in the acceptance spec before claiming coverage. Weekly check-ins are client-only in [checkIn](../../src/ui/checkIn.tsx), exercised by `trainer` under #122.
 
-Other suites remain open in their owning slices. **#119** covers `backup`, `restore`, `local/nudge`. **#120** covers `google`, `iphone-verification`, `keep-both-copies`, `loading-space`, `refused`, `switch`, `sync`. **#119** and **#120** share `local/goal-review`. **#122** covers `assign`, `clients`, `trainer`. **#123** covers `local/update` through an installed upgrade retaining pending edits.
+Other suites remain open in their owning slices. **#119** covers `backup` and `restore`. `BackupTests.testReminderAfterThirtyDaysLaterAndBackup` follows `local/nudge`, and `BackupReminderTests` checks which times count and what a sign-out keeps. **#120** covers `google`, `iphone-verification`, `keep-both-copies`, `loading-space`, `refused`, `switch`, `sync`. **#119** and **#120** share `local/goal-review`. **#122** covers `assign`, `clients`, `trainer`. **#123** covers `local/update` through an installed upgrade retaining pending edits.
 
 ## Verification and release evidence
 

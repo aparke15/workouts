@@ -356,6 +356,36 @@ extension TrainingTests {
         XCTAssertFalse(app.buttons["Finish workout"].exists)
     }
 
+    func testAdjustRestAcrossPauseAndRelaunch() {
+        startTimedWorkout()
+        tap("workout.log")
+        see("Rest 1:30")
+        tap("rest.more")
+        see("Rest 1:45")
+        app.terminate()
+        launch(minutes: 1)
+        see("Rest 0:45")
+        tap("rest.less")
+        see("Rest 0:30")
+        tap("Pause workout")
+        see("Paused at 1:00")
+        XCTAssertTrue(app.buttons["rest.more"].waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["rest.less"].exists)
+        app.swipeDown()
+        tap("Resume workout")
+        tap("rest.less")
+        see("Rest 0:15")
+        // Less than 15 seconds can't be left over: the rest ends now.
+        tap("rest.less")
+        see("Rest complete")
+        XCTAssertTrue(app.buttons["rest.less"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Dismiss rest"].exists)
+        app.terminate()
+        launch(minutes: 1)
+        see("Rest complete")
+        XCTAssertFalse(app.buttons["rest.more"].exists)
+    }
+
     func testPauseRestFailureBackgroundAndProcessRelaunch() {
         startTimedWorkout()
         app.terminate()
