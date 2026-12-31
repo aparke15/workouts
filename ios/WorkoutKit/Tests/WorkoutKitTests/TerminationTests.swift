@@ -3,9 +3,9 @@ import Foundation
 import XCTest
 @testable import WorkoutStore
 
-/// `kill` can return before the process dies. Without the wait, the child
-/// sometimes went on to commit first.
-private func killThisProcess() -> Never {
+/// Ends a child process exactly here. `kill` can return before the process
+/// dies, and without the wait a child sometimes went on to commit first.
+func killThisProcess() -> Never {
     kill(getpid(), SIGKILL)
     while true { sleep(1) }
 }
@@ -43,7 +43,7 @@ extension WorkoutStoreTests {
         }
 
         // Re-enter just this XCTest in a fresh process. The child signals itself
-        // at the exact boundary, without timers or a race with the parent.
+        // at the exact boundary and goes no further, so the parent needs no timer.
         let url = try temporaryStoreURL()
         let child = Process()
         child.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
