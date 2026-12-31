@@ -61,6 +61,7 @@ struct WorkoutGuyApp: App {
                         .padding()
                         if browsing, tab == .workout { AccountSpaceChip() }
                     }
+                    AccountOfflineNotice()
                     if account.gatesTraining(model) {
                         AccountGateView()
                     } else if let library = model.timerLibrary {

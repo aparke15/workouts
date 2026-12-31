@@ -42,6 +42,7 @@ final class AccountModel {
     @ObservationIgnored private var editDebounce: Task<Void, Never>?
     @ObservationIgnored private var periodic: Task<Void, Never>?
     @ObservationIgnored private var monitor: NWPathMonitor?
+    @ObservationIgnored private var lastShown: (account: String, space: AccountSpace)?
     @ObservationIgnored private var captchaCount = 0
     private(set) var verificationPage: SignInVerification?
     private(set) var configured = false
@@ -110,6 +111,11 @@ final class AccountModel {
             let server = SyntheticAccountServer(options: options, file: directory.appending(path: "server.json"),
                                                 now: { TrainingModel.now })
             if arguments.contains("-syntheticServerOffline") { server.setOnline(false) }
+            if arguments.contains("-syntheticServerOnline") { server.setOnline(true) }
+            if arguments.contains("-syntheticServerStalled") { server.holdNextRenewal() }
+            if arguments.contains("-syntheticRemoved") {
+                server.removeMembership("client@example.invalid", space: "space-coach")
+            }
             if arguments.contains("-syntheticRevoke") { server.revokeSessions() }
             if arguments.contains("-syntheticPeerRename") {
                 server.peerRename(space: "space-a", program: "program-a", name: "Winter training", at: TrainingModel.now)
@@ -439,20 +445,44 @@ final class AccountModel {
         // Settled goals are on this iPhone even if the push after them failed.
         let synced = next.lastSyncedAt != snapshot.lastSyncedAt
             || (snapshot.goalReview != nil && next.goalReview == nil)
-        if !working, let lost = Self.lostSpace(snapshot, next) {
+        if let lost = lostSpace(next), !working {
             spaceProblem = AccountProblem(title: "Space no longer available",
-                                          message: "You no longer have access to “\(lost.title)”. Its workouts were removed from this iPhone.")
+                                          message: "You no longer have access to “\(lost.title)”. Its workouts were removed from this iPhone, including any changes that hadn’t synced.")
         }
         snapshot = next
         await settleTraining(reload: synced)
     }
 
     /// Only a removal changes the space of a signed-in account by itself.
-    private static func lostSpace(_ old: AccountSnapshot, _ new: AccountSnapshot) -> AccountSpace? {
-        guard old.phase == .ready, new.phase == .ready, let before = old.context, let after = new.context,
-              before.account == after.account, let lost = before.shownSpace,
-              !lost.id.utf8.elementsEqual((after.space ?? "").utf8) else { return nil }
-        return lost
+    /// The connection can drop right after one, so remember the space until
+    /// the account opens again.
+    private func lostSpace(_ next: AccountSnapshot) -> AccountSpace? {
+        switch next.phase {
+        case .locked: return nil
+        case .unavailable, .signedOut, .signingOut:
+            lastShown = nil
+            return nil
+        case .ready: break
+        }
+        guard let context = next.context else { return nil }
+        let before = lastShown
+        lastShown = context.shownSpace.map { (context.account, $0) }
+        guard let before, before.account == context.account,
+              !before.space.id.utf8.elementsEqual((context.space ?? "").utf8) else { return nil }
+        return before.space
+    }
+
+    /// What the offline notice says, or nil. The app can be open without the
+    /// server: a relaunch in airplane mode, or Wi-Fi with a login page.
+    var offlineNotice: String? {
+        guard snapshot.trainingScope != nil else { return nil }
+        if !online || snapshot.activity == .offline {
+            return "You’re offline. Changes are saved on this iPhone and will sync when you’re back online."
+        }
+        if snapshot.activity == .failed(.unavailable) {
+            return "Can’t reach your account. Changes are saved on this iPhone and will sync later."
+        }
+        return nil
     }
 
     /// Training shows exactly the scope the latest snapshot allows.

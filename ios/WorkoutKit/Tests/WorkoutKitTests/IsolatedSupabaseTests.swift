@@ -318,10 +318,9 @@ final class IsolatedSupabaseTests: XCTestCase {
         try await driver.step("edit")
 
         let reopened = try open()
-        let locked = await reopened.start(online: false)
-        XCTAssertEqual(locked.phase, .locked(.offline))
-        XCTAssertNil(locked.trainingScope)
-        XCTAssertNil(locked.ownerJournalScope)
+        let offline = await reopened.start(online: false)
+        XCTAssertEqual(offline.activity, .offline)
+        XCTAssertEqual(offline.trainingScope?.shown, scope.shown)
         let before = try XCTUnwrap(vault.load())
         let synced = await reopened.sync(online: true)
         struct Saved: Decodable { let credentials: SessionCredentials }

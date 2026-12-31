@@ -145,8 +145,10 @@ public actor AccountService {
 
     // MARK: launch and recovery
 
-    /// Never reads account rows. An anonymous installation stays on the
-    /// unmanaged local path until the person starts signing in.
+    /// Opens the account's last space from this iPhone before any request, so
+    /// a slow or missing connection never holds up training. The sync that
+    /// follows confirms the session and membership, then sends. An anonymous
+    /// installation stays on the unmanaged local path until sign-in starts.
     public func start(online: Bool) async -> AccountSnapshot {
         let shown: ShownSpace
         do { shown = try await store.shownSpace() } catch {
@@ -161,12 +163,13 @@ public actor AccountService {
             await signedOut()
             return publish()
         }
-        return await reopen(online: online)
+        return await reopen(online: online, savedFirst: true)
     }
 
     /// A fresh coordinator for the current durable scope. Recovery of a
     /// pending departure or removal changes the scope, so validate again.
-    private func reopen(online: Bool) async -> AccountSnapshot {
+    /// `savedFirst` opens from this device, if it can, without asking.
+    private func reopen(online: Bool, savedFirst: Bool = false) async -> AccountSnapshot {
         // The old grant ends here. Let a renewal it started store its token
         // first, or the next coordinator would send one already used.
         let previous = coordinator
@@ -184,6 +187,7 @@ public actor AccountService {
                 case .pendingSignOut: phase = .signingOut
                 case .locked, .ready: phase = .locked(.checking)
                 }
+                if savedFirst, try await openSaved(next, activity: online ? .syncing : .offline) { return publish() }
                 try await next.resume(online: online)
                 if try await next.status() == .signedOut {
                     await signedOut()
@@ -205,14 +209,22 @@ public actor AccountService {
         return publish()
     }
 
+    private func openSaved(_ session: SessionCoordinator, activity: AccountSnapshot.Activity) async throws -> Bool {
+        guard try await session.openSaved() else { return false }
+        try await establish(session)
+        self.activity = activity
+        return true
+    }
+
     private func establish(_ session: SessionCoordinator) async throws {
         let backlog = try await session.command { try $0.syncBacklog() }
-        let role = await session.role
+        let role = await session.role, remembered = await session.remembered
         guard case .account(let account) = backlog.shown.owner else { throw SessionError.scopeChanged }
         invalidate()
         phase = .ready
         context = AccountContext(scope: ScopeToken(epoch: epoch, account: account, shown: backlog.shown),
-                                 role: role.map(AccountRole.init), spaces: [], accountType: nil, accountTypeKnown: false)
+                                 role: role.map(AccountRole.init), spaces: [], accountType: nil, accountTypeKnown: false,
+                                 remembered: remembered.map { AccountSpace($0) })
         apply(backlog)
     }
 
@@ -340,6 +352,9 @@ public actor AccountService {
         guard let session = coordinator, let scope = context?.scope else { return publish() }
         guard online else {
             activity = .offline
+            if let backlog = try? await session.command({ try $0.syncBacklog() }), context?.scope == scope {
+                apply(backlog)
+            }
             return publish()
         }
         guard !syncing else { return publish() }

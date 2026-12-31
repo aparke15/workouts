@@ -227,6 +227,7 @@ extension WorkoutStore {
                     UPDATE shown_space SET owner = ?, space = ?, generation = generation + 1, version = version + 1
                     WHERE singleton = 1
                     """, [.text(owner.namespace), .text(next)])
+                try database.execute("UPDATE account_session SET membership = NULL")
                 let shown = try shownSpace()
                 let version = try database.integer("SELECT version FROM shown_space")
                 if case .switchTo(_, let personal) = change {

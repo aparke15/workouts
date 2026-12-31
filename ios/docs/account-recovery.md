@@ -76,8 +76,9 @@ space adopts anonymous rows ([auth-sync.md](auth-sync.md)).
   that first write fails, an in-memory denial follows the database file
   across connection closes and reopens. A fresh grant can retry cleanup
   before any network request. If no write can commit, this denial cannot
-  survive process termination. A future live coordinator must revalidate
-  membership before allowing access after restart.
+  survive process termination. The space can then reopen offline (ADR 0012).
+  Every sync revalidates membership before it moves a record, so the next
+  connection repeats the removal.
 - Successful bound B3 confirmation consumes both the sync binding and
   restore grant, including for account-only restores. A fresh grant and
   preview are required for another restore. A failed transaction leaves
@@ -286,10 +287,14 @@ contain credentials, codes, callback state or CAPTCHA values.
 
 - A new coordinator invalidates the previous grant across connections.
   A managed account rejects raw commands, raw space switches, unbound
-  replication and synthetic B3 grants. The coordinator must authenticate
-  the exact stored owner online and check current S4 membership before
-  granting reads or edits. A restart offline keeps the data locked.
-  This is stricter than web's cached offline identity. An already verified
+  replication and synthetic B3 grants. The coordinator authenticates the
+  exact stored owner online and checks current S4 membership before the
+  first grant for a space. After that, `openSaved` can reopen the same space
+  on a restart without a request. It requires the matching Keychain session,
+  a settled first load, the saved membership for this generation, and no
+  recorded denial, sign-out, departure or removal. Its access token starts
+  expired, so nothing is sent before a renewal and a new membership list.
+  See [ADR 0012](../../docs/adr/0012-the-iphone-opens-a-signed-in-space-offline.md). An already verified
   session keeps local access while the app stays open, even past expiry.
   Time is injected in milliseconds. Expiry blocks dispatch and late record
   replies. A renewal keeps the grant and its scope, and every sync checks
@@ -334,8 +339,8 @@ contain credentials, codes, callback state or CAPTCHA values.
 - Authorization loss invalidates the exact permit first. The coordinator
   tries both a durable SQLite denial and Keychain removal. Failure of
   either barrier leaves the other effective. If neither store can write,
-  an in-memory denial cannot survive termination. Restart still requires
-  online validation. A denial preserves unsent data for same-owner recovery.
+  an in-memory denial cannot survive termination. A restart can then reopen
+  the space offline, and the next renewal repeats the denial. A denial preserves unsent data for same-owner recovery.
 - Sync first when possible. Sign-out refuses unsent or refused records
   and active workouts unless the caller explicitly accepts local loss.
   SQLite locks access before dispatch. A lost response retries sign-out

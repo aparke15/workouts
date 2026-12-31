@@ -80,8 +80,9 @@ package final class SyncBinding: Sendable {
     let valid: @Sendable () -> Bool
     private let client = OSAllocatedUnfairLock(initialState: false)
 
-    /// From the latest membership list read under this binding. A signed-in
-    /// store never opens before one, so false means the account may edit.
+    /// From the latest membership list read under this binding, or the one
+    /// saved for this space when it opened without a connection. A signed-in
+    /// store never opens before either, so false means the account may edit.
     package var isClient: Bool { client.withLock { $0 } }
     package func recordRole(isClient: Bool) { client.withLock { $0 = isClient } }
 

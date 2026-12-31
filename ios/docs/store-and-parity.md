@@ -257,6 +257,11 @@ from an existing owner. The first S5 claim on an older signed-in store
 requires fresh authentication. The upgrade test forces a DDL failure,
 then retries with the original pending account edit intact.
 
+Version 13 adds a nullable `membership` to `account_session`: the shown
+space's role, name, trainer email and member count from the last list the
+server returned, with the generation it belongs to. An offline launch needs
+it. It is cleared when the shown space changes and removed at sign-out.
+
 Version 12 adds an owner-keyed standalone timer checkpoint. No existing
 account record or active workout changes during upgrade. The migration
 test forces a table creation failure, inspects the version 11 recovery
