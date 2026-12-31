@@ -351,6 +351,7 @@ extension WorkoutStoreTests {
             """)
         try db.execute("DROP TABLE current_drafts")
         try db.execute("DROP TABLE shared_library")
+        try db.execute("DROP TABLE backup_times")
         try db.execute("DROP TABLE standalone_runs")
         try db.execute("DROP TABLE account_session")
         try db.execute("DROP TABLE restored_goals")

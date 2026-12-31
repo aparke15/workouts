@@ -261,10 +261,10 @@ private struct SystemIDs: IDSource {
 }
 
 extension WorkoutStoreTests {
-    func testSharedLibraryUpgradeFromTwelveKeepsRowsAndRetries() async throws {
+    func testSharedLibraryUpgradeFromThirteenKeepsRowsAndRetries() async throws {
         let url = try temporaryStoreURL()
         let db = try Database(url: url)
-        for (index, migrate) in Database.migrations.prefix(12).enumerated() {
+        for (index, migrate) in Database.migrations.prefix(13).enumerated() {
             try migrate(db, .local)
             try db.execute("INSERT INTO migrations VALUES (?)", [.integer(Int64(index + 1))])
         }
@@ -272,13 +272,13 @@ extension WorkoutStoreTests {
         try tx.write(.timers, ["id": "keep", "name": "Legacy", "timer": TimerPreset.emom.timer, "updatedAt": 40])
         try db.execute("CREATE TABLE shared_library (collision INTEGER)")
         XCTAssertThrowsError(try WorkoutStore(url: url))
-        XCTAssertEqual(try db.integer("SELECT max(version) FROM migrations"), 12)
+        XCTAssertEqual(try db.integer("SELECT max(version) FROM migrations"), 13)
         try db.execute("DROP TABLE shared_library")
         let store = try WorkoutStore(url: url)
-        let backup = try Database(url: url.appendingPathExtension("v12.recovery"), readOnly: true)
+        let backup = try Database(url: url.appendingPathExtension("v13.recovery"), readOnly: true)
         XCTAssertEqual(try backup.integer("SELECT count(*) FROM records"), 1)
         try await store.command(in: .local) { tx in
-            XCTAssertEqual(try tx.db.integer("SELECT max(version) FROM migrations"), 13)
+            XCTAssertEqual(try tx.db.integer("SELECT max(version) FROM migrations"), 14)
             XCTAssertEqual(try tx.timerLibrary().saved.first?.name, "Legacy")
             XCTAssertEqual(try tx.sharedEntries(), [])
         }

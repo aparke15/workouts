@@ -57,9 +57,9 @@ struct WorkoutTabs: View {
                     ProgramRecoveryNotice(notice: notice, lineup: lineup)
                 }
                 if lineup.schedule.entries.isEmpty {
-                    NewProgramView(lineup: lineup)
+                    NewProgramView(lineup: lineup, showBackups: $showBackups)
                 } else {
-                    ProgramView(lineup: lineup, programs: programs)
+                    ProgramView(lineup: lineup, programs: programs, showBackups: $showBackups)
                 }
             }
             .scrollContentBackground(.hidden)

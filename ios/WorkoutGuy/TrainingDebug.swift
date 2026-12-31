@@ -212,7 +212,7 @@ final class TrainingDebug {
         }
     }
 
-    func saveFault(logging: Bool, change: PauseChange?, correction: DurationCorrection?,
+    func saveFault(logging: Bool, change: ClockChange?, correction: DurationCorrection?,
                    edit: TrainingModel.Edit?, draft: TrainingModel.DraftRoute?) -> WriteFault {
         let inject = (logging && failNextLog) || (change == .pause && failNextPause)
             || (correction != nil && failNextCorrection)

@@ -245,7 +245,7 @@ its own task, and a failure never fails the sync.
 
 - Both calls go through the [seam for feature views](#the-seam-for-feature-views),
   so a reply for an account that is no longer open is discarded.
-- Migration 13 adds `shared_library`: one row per account with the list, the
+- Migration 14 adds `shared_library`: one row per account with the list, the
   queue and when the list was read. A suggestion is only sent for the
   account whose row it is in. A signed-out store has no row.
 - A refusal that will never pass (`22023` invalid, `54000` over a limit)

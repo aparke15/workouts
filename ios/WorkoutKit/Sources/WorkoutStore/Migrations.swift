@@ -324,6 +324,19 @@ extension Database {
                 """)
         },
         { db, _ in
+            // About this phone's storage, so never a synced record. A saved
+            // file and "Later" stay through a sign-out. The last sync goes
+            // with its account (web LAST_EXPORT, SNOOZED_UNTIL, LAST_SYNCED).
+            try db.execute("""
+                CREATE TABLE backup_times (
+                    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                    exported_at INTEGER, snoozed_until INTEGER, synced_owner TEXT, synced_at INTEGER,
+                    CHECK ((synced_owner IS NULL) = (synced_at IS NULL))
+                ) STRICT
+                """)
+            try db.execute("INSERT INTO backup_times(singleton) VALUES (1)")
+        },
+        { db, _ in
             // The shared exercise library (SharedLibraryStore.swift). Keyed by
             // account, not space: a waiting suggestion belongs to who made it.
             try db.execute("""
@@ -390,8 +403,8 @@ extension Database {
             guard try integer("""
                 SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN
                 ('shown_space', 'records', 'active_session', 'undo', 'loading', 'staged', 'cursors', 'sync_regeneration', 'sync_swapped_plans', 'sync_returned_plans',
-                 'workout_swap_slots', 'lifecycle_pending', 'restored_programs', 'restored_goals', 'account_session', 'standalone_runs', 'shared_library')
-                """) == 17, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
+                 'workout_swap_slots', 'lifecycle_pending', 'restored_programs', 'restored_goals', 'account_session', 'standalone_runs', 'backup_times', 'shared_library')
+                """) == 18, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
                 throw StoreError.unrecognizedDatabase
             }
         }
