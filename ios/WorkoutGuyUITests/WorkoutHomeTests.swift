@@ -62,6 +62,13 @@ extension XCUIElement {
 
 @MainActor
 extension XCUIApplication {
+    /// Call before a tap that can be on an alert. iOS 18 ignores taps until the
+    /// alert has finished opening, about half a second.
+    func letAlertOpen() {
+        if #available(iOS 26, *) { return }
+        if alerts.firstMatch.exists { RunLoop.current.run(until: .now.addingTimeInterval(0.6)) }
+    }
+
     func expandWorkoutDay(_ name: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
         let previews = buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'workout.preview.'"))
         let day = name.map { previews.matching(NSPredicate(format: "label CONTAINS[c] %@", $0)).firstMatch }

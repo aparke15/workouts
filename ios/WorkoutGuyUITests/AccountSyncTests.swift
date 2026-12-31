@@ -24,6 +24,7 @@ final class AccountSyncTests: XCTestCase {
         let button = app.buttons[id].firstMatch
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 8), id, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 6), id, line: line)
+        app.letAlertOpen()
         button.tap()
     }
 

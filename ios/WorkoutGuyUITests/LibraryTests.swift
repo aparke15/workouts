@@ -28,6 +28,7 @@ final class LibraryTests: XCTestCase {
         if !button.settlesOnScreen() { app.swipeUp() }
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 5), label, file: file, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 3), label, file: file, line: line)
+        app.letAlertOpen()
         button.tap()
     }
 

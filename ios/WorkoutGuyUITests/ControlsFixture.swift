@@ -57,6 +57,7 @@ struct ControlsFixture {
         }
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 6), id)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 5), id)
+        app.letAlertOpen()
         button.tap()
     }
 

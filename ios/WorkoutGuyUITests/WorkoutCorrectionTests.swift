@@ -34,6 +34,7 @@ final class WorkoutCorrectionTests: XCTestCase {
     private func tap(_ control: XCUIElement, _ name: String, line: UInt = #line) {
         reveal(control, line: line)
         XCTAssertTrue(control.isEnabled || control.wait(for: \.isEnabled, toEqual: true, timeout: 4), name, line: line)
+        app.letAlertOpen()
         control.tap()
     }
 

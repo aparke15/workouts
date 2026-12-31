@@ -137,6 +137,7 @@ extension TrainingCase {
         if !button.settlesOnScreen() || button.frame.midY > app.frame.maxY - 34 { app.swipeUp() }
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 5), label, file: file, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 3))
+        app.letAlertOpen()
         button.tap()
     }
     fileprivate func enter(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {

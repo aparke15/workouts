@@ -20,6 +20,7 @@ final class BackupTests: XCTestCase {
         let button = app.buttons[title].firstMatch
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 6), title, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 3), title, line: line)
+        app.letAlertOpen()
         button.tap()
     }
 
