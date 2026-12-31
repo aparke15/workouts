@@ -202,7 +202,7 @@ final class RefusedChangeTests: XCTestCase {
 
     // MARK: last sync
 
-    func testLastSyncSurvivesRelaunchAndBelongsToOneAccountAndSpace() async throws {
+    func testLastSyncSurvivesRelaunchAndGoesAtSignOut() async throws {
         let remote = server()
         let (dir, store, account) = try phone(remote)
         let first = try await signIn(account, "both@example.invalid")
@@ -227,12 +227,12 @@ final class RefusedChangeTests: XCTestCase {
         clock.withLock { $0 = 12_000 }
         let other = try await relaunched.request(.switchSpace("space-both"), from: scope, online: true)
         XCTAssertEqual(other.lastSyncedAt, 12_000)
-        let rows = try await store.withWriter { try $0.rows("SELECT space, at FROM last_sync", []) { ($0.text(0), $0.integer(1)) } }
-        XCTAssertEqual(rows.map(\.0), ["space-both"])
+        let rows = try await store.withWriter { try $0.rows("SELECT synced_at FROM backup_times", []) { $0.integer(0) } }
+        XCTAssertEqual(rows, [12_000])
 
         let out = try await relaunched.signOut(discardUnsent: false, online: true)
         XCTAssertNil(out.lastSyncedAt)
-        let left = try await store.withWriter { try $0.integer("SELECT count(*) FROM last_sync") }
+        let left = try await store.withWriter { try $0.integer("SELECT count(*) FROM backup_times WHERE synced_owner IS NOT NULL") }
         XCTAssertEqual(left, 0)
     }
 
@@ -268,16 +268,16 @@ final class RefusedChangeTests: XCTestCase {
         let rows: StaticString = "SELECT count(*) FROM records WHERE pending IS NOT NULL"
         let before = try db.integer(rows)
         XCTAssertGreaterThan(before, 0)
-        try db.execute("CREATE TABLE last_sync (collision INTEGER)")
+        try db.execute("CREATE TABLE backup_times (collision INTEGER)")
         XCTAssertThrowsError(try WorkoutStore(url: url))
         XCTAssertEqual(try db.integer("SELECT max(version) FROM migrations"), 12)
-        try db.execute("DROP TABLE last_sync")
+        try db.execute("DROP TABLE backup_times")
         let store = try WorkoutStore(url: url)
         let copy = try Database(url: url.appendingPathExtension("v12.recovery"), readOnly: true)
         XCTAssertEqual(try copy.integer(rows), before)
         let after = try await store.withWriter { db in
             (try db.integer("SELECT max(version) FROM migrations"), try db.integer(rows),
-             try db.integer("SELECT count(*) FROM active_session"), try db.integer("SELECT count(*) FROM last_sync"))
+             try db.integer("SELECT count(*) FROM active_session"), try db.integer("SELECT count(*) FROM backup_times WHERE synced_at IS NOT NULL"))
         }
         XCTAssertEqual(after.0, 13)
         XCTAssertEqual(after.1, before)

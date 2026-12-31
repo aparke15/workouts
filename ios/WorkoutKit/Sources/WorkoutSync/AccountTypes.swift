@@ -162,7 +162,7 @@ public struct AccountSnapshot: Sendable, Equatable {
     public let refusedInSpace: Int
     /// The newest refused changes, for the Account tab. Can hold fewer than `refused`.
     public let refusals: [RefusedChange]
-    /// The last sync of this account with this space, kept across relaunch.
+    /// This account's last sync on this iPhone, kept across relaunch.
     public let lastSyncedAt: Int64?
     /// Restored goals that wait for a decision before the first load can
     /// settle. Kept while offline. Its choices go to `resolveGoals`.

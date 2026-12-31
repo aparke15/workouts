@@ -166,11 +166,9 @@ operation (S4).
   offline, sync error, not all synced, plus "review goals" while restored
   goals wait for a choice. It also counts what is waiting, for the shown
   space and account rows only, and says when the last sync finished.
-  - The time is saved in `last_sync`, one row for each account and space. It
-    shows again after a relaunch, once the sign-in is checked. It goes with
-    the space on a switch or removal, and with the account at sign-out.
-    `recordSync` saves it without a new store version, because no training
-    changed and a review on screen names the version it was made for.
+  - The time is `backup_times.synced_at`, one for the account as on web. It
+    shows again after a relaunch, once the sign-in is checked, and goes at
+    sign-out.
 - **Restored goals** (#109, #111). When a restored backup and the account
   have different goals for a trained week, the first load pauses. Account
   records still sync, but no program or workout is sent. Training stays

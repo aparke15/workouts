@@ -367,11 +367,7 @@ public actor AccountService {
         }
         syncing = false
         guard context?.scope == scope else { return publish() }
-        let finished = environment.now()
-        lastSyncedAt = finished
-        // Only for the next launch. If it can't be saved, the sync still counts.
-        try? await session.recordSync(at: finished)
-        guard context?.scope == scope else { return publish() }
+        lastSyncedAt = environment.now()
         goalReview = nil
         apply(list, to: scope)
         do {

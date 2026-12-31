@@ -274,7 +274,6 @@ extension WorkoutStore {
             "DELETE FROM sync_regeneration WHERE owner = ? AND space = ?",
             "DELETE FROM loading WHERE owner = ? AND space = ?",
             "DELETE FROM cursors WHERE owner = ? AND space = ?",
-            "DELETE FROM last_sync WHERE owner = ? AND space = ?",
             "DELETE FROM records WHERE owner = ? AND space = ?",
         ] { try database.execute(sql, space.bindings) }
     }
@@ -293,7 +292,6 @@ extension WorkoutStore {
             "DELETE FROM sync_regeneration WHERE owner <> 'anonymous'",
             "DELETE FROM loading WHERE owner <> 'anonymous'",
             "DELETE FROM cursors WHERE owner <> 'anonymous'",
-            "DELETE FROM last_sync WHERE owner <> 'anonymous'",
             "DELETE FROM records WHERE owner <> 'anonymous'",
         ] { try database.execute(sql) }
         // An interrupted unlink leaves cleanup pending. Retrying is safe

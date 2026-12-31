@@ -44,23 +44,9 @@ extension StoreCommand {
                 guard let kind = row.text(0).flatMap(RecordKind.init(rawValue:)) else { return nil }
                 return RefusedChange(kind: kind, row: try RecordValue(json: row.blob(1)), reason: row.text(2) ?? "")
             }.compactMap { $0 }
-        let last = try db.first("SELECT at FROM last_sync WHERE owner = ? AND space = ?", scope) { $0.integer(0) }
+        let last = try db.first("SELECT synced_at FROM backup_times WHERE synced_owner = ?",
+                                [.text(space.owner.namespace)]) { $0.integer(0) }
         return SyncBacklog(pending: Int(pending), refused: Int(refused), refusedInSpace: Int(inSpace),
                            refusals: refusals, lastSyncedAt: last, availability: spaceAvailability, shown: space)
-    }
-}
-
-extension WorkoutStore {
-    /// Outside `command`, which would publish a new version. No training row
-    /// changed, and a new version would retire every review on screen.
-    package func recordSync(_ binding: SyncBinding, at: Int64) throws {
-        try gate.locked { state in
-            guard state.binding === binding, binding.valid() else { throw ReplicationError.invalidated }
-            try database.transaction {
-                guard try shownSpace() == binding.space else { throw StoreError.wrongSpace }
-                try database.execute("INSERT OR REPLACE INTO last_sync VALUES (?, ?, ?)",
-                                     binding.space.bindings + [.integer(at)])
-            }
-        }
     }
 }

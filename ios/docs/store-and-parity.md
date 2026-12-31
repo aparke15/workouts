@@ -263,11 +263,6 @@ test forces a table creation failure, inspects the version 11 recovery
 copy, retries and verifies the pending timer survives. Forgetting an
 account clears its private run along with the account cache.
 
-Version 13 adds `last_sync`, one time for each account and space. It has no
-rows until the first sync after the upgrade, and no existing row changes.
-Leaving a space and forgetting an account clear it. The upgrade test starts
-from version 12 with an unsent and a refused row.
-
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.
 A row is pending or refused, never both. The web keeps an edited refused record
