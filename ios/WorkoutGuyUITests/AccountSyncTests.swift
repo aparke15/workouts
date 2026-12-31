@@ -277,6 +277,10 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertEqual(refused.label, "1 change couldn’t sync")
         XCTAssertEqual(app.staticTexts["account.refusedChange"].label, "Your settings: the server can’t read it")
         XCTAssertTrue(app.staticTexts["account.lastSynced"].label.hasPrefix("Last synced today "))
+        for _ in 0..<5 where !(app.staticTexts["account.refusedChange"].isHittable
+                                && app.staticTexts["account.lastSynced"].isHittable) {
+            app.swipeDown(velocity: .slow)
+        }
         shot(self, app, "refused-change")
     }
 
