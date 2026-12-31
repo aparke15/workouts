@@ -12,20 +12,20 @@ The [feature split](https://github.com/aparke15/workouts/pull/187) moved test fa
 | --- | --- |
 | Merge code with live sign-in disabled | Review the combined diff against current main. Record the desktop checks and [Gaius results](../../ios/docs/verification.md#comparing-the-two-simulator-runtimes) for the final inputs. Match changed images to approved references and record any remaining differences. Obtain the maintainer's merge decision. |
 | Enable sign-in and shared training | Complete the [account checks](../../ios/docs/auth-sync.md#the-live-gate), including mixed-client recovery, and [coaching checks](../../ios/docs/trainer-client.md#leaving-and-deleting-when-signed-in). Use a disposable service and synthetic identities. |
-| Expand the beta | Complete the [hardware record](iphone-cutover.md#hardware-record-for-the-maintainer), [device decisions](../../ios/docs/device-setup.md) and release review below. |
+| Expand the beta | Complete the [real-phone checklist](iphone-cutover.md#real-phone-checklist), [device decisions](../../ios/docs/device-setup.md) and release review below. |
 
 ## Parallel implementation and visual review
 
 1. Split the app shell, training model, program and workout views by feature. Isolate debug fault injection. Review the move and verify unchanged behavior before changing presentation.
 2. The design lane owns shared SwiftUI components and the app shell. Start with the web default dark palette, type scale, spacing and radii from `src/index.css` and `src/domain/theme.ts`. Prioritize centered full-width and prominent buttons and editable fields with 44 pt minimum targets. Weight and rep fields select once on focus, allow subsequent caret placement and use the appropriate keyboard. Add the set row, card and day header.
 3. The logic lane owns WorkoutKit and new screens for #120, #121 and #122. Use shared components as they land. The coordinator assigns one owner per screen and its tests before either lane edits them. Migrate the 68 existing UI journeys to stable accessibility identifiers alongside each screen, preserving spoken labels and checking user-visible values separately.
-4. Keep the [four tabs](../../ios/docs/navigation.md) in sync with the web layout. Workout opens Today and contains Timers. Progress, Calendar and Account have their own tabs. Apply the [selected theme](../../ios/docs/themes.md) to new screens. Track deliberate differences and their approval under #123.
+4. Keep the [four tabs](../../ios/docs/navigation.md) in sync with the web layout. Workout opens Today and contains Timers. Progress, Calendar and Account have their own tabs. Apply the [selected theme](../../ios/docs/themes.md) to new screens. Track deliberate differences and their approval [here](iphone-personal-coverage.md#differences-from-web) and under #123.
 
 ### Initial cutover and follow-up
 
 The 20 navigation images in #191 establish the initial cutover baseline. After cutover, run another UI pass with feedback from the phone. Revisit the hierarchy of disabled actions, large-text navigation and screen layouts alongside the web app. Keep checking any changed references against the approved baseline.
 
-The interactive [muscle map](../../ios/docs/muscle-map.md), [64 offline demos](../../ios/docs/demo-player.md), [weekly trends](../../ios/docs/weekly-progress.md) and [exercise history](../../ios/docs/exercise-history.md) have simulator comparisons. See [personal coverage](iphone-personal-coverage.md) for the remaining physical-device checks.
+The interactive [muscle map](../../ios/docs/muscle-map.md), [offline demos](../../ios/docs/demo-player.md), [weekly trends](../../ios/docs/weekly-progress.md) and [exercise history](../../ios/docs/exercise-history.md) have simulator comparisons. See [personal coverage](iphone-personal-coverage.md) for the remaining physical-device checks.
 
 ### Design review evidence
 
@@ -67,6 +67,6 @@ The longest dependency chain runs through replication and coaching. Simulator te
 
 ## Release and reversal
 
-The maintainer decides minimum OS, signing team and distribution on #116. Before external testing record privacy disclosures, credential handling, data retention, account deletion, third-party assets and any parity exceptions on #123. Confirm account recovery and sharing revocation on device.
+Decided on December 30, 2026: iOS 18 is the oldest supported version, the bundle ID is `dev.integratedsoftware.workoutguy`, and version 1 also works without an account. The maintainer still decides signing team, distribution and the [performance budgets](iphone-cutover.md#performance-budgets) on #116. Before external testing record privacy disclosures, credential handling, data retention, account deletion, third-party assets and any parity exceptions on #123. Confirm account recovery and sharing revocation on device.
 
 Start with disposable offline histories, then opt-in personal cloud accounts, then paired trainer and client testers. Require the preceding cohort to pass its recovery drill before expanding. Stop distribution on data loss, disclosure or unexplained divergence. Pause writes on affected devices, preserve a private backup and compare pending edits before reopening web. For a healthy cloud history verify web after sync. For local-only or refused edits restore through preview in the correct space. Never uninstall as a recovery step. Reconcile counts and sampled goals, logs and notes before resuming. A build rollback cannot reverse a server write.
