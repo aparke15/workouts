@@ -971,10 +971,10 @@ describe('a space loading', () => {
     const { p, personal } = await trainerWithTwoSpaces();
     const pid = (await db.programs.toCollection().first())!.id;
     await p.switchTo(personal);
-    await expect(phoneSnapshot(db, personal)).rejects.toThrow(/still loading/);
+    await expect(phoneSnapshot(db)).rejects.toThrow(/still loading/);
     await expect(exportProgram(pid)).rejects.toThrow(/still loading/);
     await p.sync();
-    expect((await phoneSnapshot(db, personal)).spaces[0]?.records.programs).toHaveLength(1);
+    expect((await phoneSnapshot(db)).spaces[0]?.records.programs).toHaveLength(1);
     await expect(exportProgram((await db.programs.toCollection().first())!.id)).resolves.toMatchObject({ program: { name: 'program in my programs' } });
   });
 });
