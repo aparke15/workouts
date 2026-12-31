@@ -18,7 +18,9 @@ import WorkoutStore
 ///   their trainer pat@, and "Lee plan" for a client who hasn't joined yet.
 /// - any other name@ is a new account with no space or account type.
 /// - Google signs in as a separate account with "Program G".
-/// The code is always 000000. CAPTCHA responses start with "synthetic-captcha-".
+/// - blocked@ can't sign in.
+/// The code is always 000000. coach@ and client@ also have the password
+/// "synthetic-password", like the listed accounts on the server. CAPTCHA responses start with "synthetic-captcha-".
 public final class SyntheticAccountServer: Sendable {
     public struct Options: Sendable, Equatable {
         public var captchaRequired = false
@@ -75,6 +77,8 @@ public final class SyntheticAccountServer: Sendable {
     }
 
     public static let code = "000000"
+    public static let password = "synthetic-password"
+    private static let passwordAccounts: Set = ["synthetic-coach", "synthetic-client"]
     public static let googleCode = "synthetic-google-code-0001"
     public static let callbackScheme = "workoutguy-synthetic"
 
@@ -318,9 +322,24 @@ extension SyntheticAccountServer: SessionTransport {
             if required, captcha?.hasPrefix("synthetic-captcha-") != true { throw SessionError.captchaRequired }
             guard let account = Self.account(email: email) else { throw SessionError.invalidEmail }
             guard code == Self.code else { throw SessionError.invalidCode }
+            if account == "synthetic-blocked" { throw SessionError.blocked }
             // The provider gives a deleted address a new, empty account.
             let gone = current.deleted?.filter { $0 == account || $0.hasPrefix(account + "-again") }.count ?? 0
             return issue(gone == 0 ? account : account + "-again\(gone)", &current)
+        }
+    }
+
+    /// One answer for a wrong password, an unlisted account and no account.
+    package func signIn(email: String, password: String, captcha: String?) async throws -> SessionCredentials {
+        let required = options.captchaRequired
+        return try mutate("password") { current in
+            try requireOnline(current)
+            if required, captcha?.hasPrefix("synthetic-captcha-") != true { throw SessionError.captchaRequired }
+            let account = Self.account(email: email)
+            if account == "synthetic-blocked" { throw SessionError.blocked }
+            guard let account, Self.passwordAccounts.contains(account), password == Self.password,
+                  current.deleted?.contains(account) != true else { throw SessionError.invalidPassword }
+            return issue(account, &current)
         }
     }
 

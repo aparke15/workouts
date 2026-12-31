@@ -6,8 +6,9 @@
  *
  * Set DEMO_SUPABASE_URL and DEMO_SUPABASE_KEY (the public key, never the service key), then for
  * each account DEMO_TRAINER_EMAIL and DEMO_CLIENT_EMAIL with one of
- *   DEMO_TRAINER_PASSWORD, DEMO_CLIENT_PASSWORD   the account's password
- *   DEMO_TRAINER_TOKEN, DEMO_CLIENT_TOKEN         an access token, if a CAPTCHA blocks the password
+ *   DEMO_TRAINER_CODE, DEMO_CLIENT_CODE           a code the website emailed and nobody has entered.
+ *                                                 Works with the CAPTCHA on, and makes a new account
+ *   DEMO_TRAINER_PASSWORD, DEMO_CLIENT_PASSWORD   the account's password, on a server without a CAPTCHA
  *   DEMO_CODE                                     the fixed code of e2e/fake-supabase.ts, local only
  * Nothing secret is taken as an argument or printed.
  */
@@ -48,12 +49,11 @@ function account(client: SupabaseClient): DemoAccount {
 
 async function signIn(url: string, key: string, who: 'TRAINER' | 'CLIENT', local: boolean): Promise<DemoAccount> {
   const auth = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
-  const token = env(`DEMO_${who}_TOKEN`);
-  if (token) return account(createClient(url, key, { auth, global: { headers: { Authorization: `Bearer ${token}` } } }));
   const client = createClient(url, key, { auth });
   const email = need(`DEMO_${who}_EMAIL`);
-  const code = local ? env('DEMO_CODE') : undefined;
-  if (code) {
+  const fixed = local ? env('DEMO_CODE') : undefined;
+  const code = env(`DEMO_${who}_CODE`) ?? fixed;
+  if (code === fixed && code) {
     const sent = await client.auth.signInWithOtp({ email });
     if (sent.error) throw new Error(`${who.toLowerCase()} sign-in: ${sent.error.message}`);
   }

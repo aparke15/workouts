@@ -281,7 +281,7 @@ public enum SessionTransition: Sendable, Equatable {
 /// User-facing failures. Provider text, codes, callback URLs and credentials
 /// never reach this type.
 public enum AccountError: Error, Equatable, Sendable {
-    case notConfigured, invalidEmail, invalidCode, captchaRequired, staleAttempt, cancelled
+    case notConfigured, invalidEmail, invalidCode, invalidPassword, captchaRequired, staleAttempt, cancelled
     case busy, offline, signInAgain, expired, unavailable, storage, refused
     case locked, pendingSignOut, scopeChanged, otherAccount
     case unsentChanges, activeWorkout, pendingDecision, denied, loading
@@ -303,6 +303,7 @@ public enum AccountError: Error, Equatable, Sendable {
             return switch error {
             case .invalidEmail: AccountError.invalidEmail
             case .invalidCode: AccountError.invalidCode
+            case .invalidPassword: AccountError.invalidPassword
             case .captchaRequired: AccountError.captchaRequired
             case .staleAttempt: AccountError.staleAttempt
             case .busy: AccountError.busy

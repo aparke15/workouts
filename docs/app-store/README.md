@@ -32,7 +32,4 @@ Each of these belongs to another part of the release work:
 - **Accounts switched on.** `LiveSync.isEnabled` is `false`, so a Release build can't sign in. The listing describes the app with it on. Don't submit the text or screenshots before then.
 - **Support and privacy pages live** at the addresses in the listing ([#267](https://github.com/aparke15/workouts/pull/267)).
 - **Reporting, withdrawing and blocking for the shared library.** In progress. [Details](answers.md#user-generated-content-rules)
-
-## Still to check
-
-- Whether the hosted sign-in service's bot check blocks a password sign-in from a script or from the app.
+- **Demo accounts.** The owner makes them, following [these steps](review.md#set-up-the-demo-accounts).

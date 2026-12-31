@@ -18,8 +18,8 @@ Google return scheme. The repository supplies no live service credentials.
 | App shell | `AccountModel`, `TrainingStore`, `AccountSignInView`, `AccountGateView`, `AccountSyncCard` | app target |
 
 WorkoutSync keeps the access token, refresh token and PKCE verifier.
-The sign-in UI passes an email code, a CAPTCHA response or a Google
-callback URL to the pending action. These values never appear in an
+The sign-in UI passes an email code, a password, a CAPTCHA response or a
+Google callback URL to the pending action. These values never appear in an
 `AccountSnapshot`, a `ScopeToken` or a user-facing error.
 
 ## The seam for feature views
@@ -105,6 +105,14 @@ server contract supports exact replay of the original operation (S4).
   sign-in. Google uses `WebAuthenticationSession` with
   an ephemeral browser session and S256 PKCE. A callback is accepted only
   for the pending attempt and only once. Fragment tokens are rejected.
+- **A password** works only for the accounts that were given one, which are
+  App Review's ([why and how](../../docs/app-store/review.md#how-the-reviewer-signs-in)).
+  **Use a password** swaps the code button for a password field. Each try
+  takes a fresh CAPTCHA response, which Auth does verify here. A wrong
+  password, an ordinary account and an unknown address get the same answer.
+  After it the path is the same as for a code. The password is only in the
+  field, which empties when the sheet closes or the mode changes. There is no
+  sign-up, reset or way to set one. The web app has none of this.
 - **Data already on the phone moves into the account** (#204, web
   `spaceLifecycle.settle`). The sign-in sheet says so first. An active
   workout refuses sign-in before any request, because training closes until
@@ -328,8 +336,9 @@ the Google PKCE flow. Only the pending authentication session can finish
 the exchange. A custom test scheme requires the same change in its
 isolated project's allowed redirects.
 
-The adapter uses only calls the web client already makes. GoTrue:
-`/auth/v1/otp`, `/auth/v1/verify`, `/auth/v1/token?grant_type=pkce|refresh_token`,
+The adapter uses only calls the web client already makes, and
+`grant_type=password`. GoTrue: `/auth/v1/otp`, `/auth/v1/verify`,
+`/auth/v1/token?grant_type=pkce|refresh_token|password`,
 `/auth/v1/logout?scope=global` and `/auth/v1/authorize?provider=google`.
 PostgREST: `my_spaces`, `push_records`, `push_account_records`,
 `my_account_type`, `set_account_type`, `create_space`, and GET on
@@ -576,6 +585,8 @@ text size and at `UICTContentSizeCategoryAccessibilityM`. Use a fresh
 | Sign-in sheet | `account.signIn` | `signIn.sheet` |
 | Local programs notice | Create a program, then `account.signIn` | `signIn.moves` |
 | Code sent | Enter `a@example.invalid`, `signIn.send` | `signIn.sent` |
+| Password | `signIn.usePassword`, then `coach@example.invalid` with `synthetic-password` | `signIn.password` |
+| Blocked account | Sign in as `blocked@example.invalid` | The alert |
 | CAPTCHA build | Add `-syntheticCaptcha` | `signIn.send` |
 | Choose account type | Sign in as `new@example.invalid` | `onboarding.heading` |
 | Ready, synced | Sign in as `a@example.invalid`, Account tab | `account.syncStatus` |

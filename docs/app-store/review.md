@@ -6,53 +6,68 @@ Apple still needs [an active demo account](https://developer.apple.com/app-store
 
 ## How the reviewer signs in
 
-People sign in with a code sent by email, which a reviewer can't receive.
+People sign in with a code sent by email, which a reviewer can't receive. So the sign-in sheet has a **Use a password** link, and the server keeps a password only for the accounts listed in `password_accounts`. Nobody can sign up with one or set one in the app.
 
-| Option | For | Against |
-| --- | --- | --- |
-| Shared mailbox | No code | Mail providers block or question sign-ins from new places. Codes expire. The mailbox password gets shared, and it can be used to change the account |
-| **Password for the demo accounts only** | Fits App Store Connect's user name and password fields. Uses the real sign-in and sync, so the reviewer sees the real app | A small change to the sign-in sheet |
-| Built-in demo mode | Works without a server | Apple accepts one only with approval in advance, when legal or security duties rule out an account. It also needs a fake server in the Release app |
-
-**Recommendation: the password.** Nothing is built yet. It would work like this:
-
-1. The Supabase project creates the two accounts, plus a spare pair, each with a long random password. Nobody else has a password, so the password route opens no other account.
-2. The iPhone sign-in sheet gets a small **Use a password** link. It must be visible, because Apple doesn't allow hidden features.
-3. The server accepts passwords only for existing accounts, so nobody can sign up with one.
-4. The passwords go only into App Store Connect. Change them after each review.
-5. The accounts hold only made-up data, so a leaked password exposes nothing personal.
-
-Check first whether the bot check (CAPTCHA) on sign-in also covers passwords. If so, it must work for the reviewer too.
+- The link is visible to everyone, because Apple doesn't allow hidden features.
+- The bot check (CAPTCHA) runs before every try, so the reviewer sees it too.
+- The passwords go only into App Store Connect. The accounts hold only made-up data, so a leaked password exposes nothing personal.
 
 A reviewer will probably test **Delete account**. That's why there is a spare pair.
 
-## Fill the demo accounts
+<details>
+<summary>What else was considered</summary>
 
-[`fill-demo.ts`](../../scripts/app-store/fill-demo.ts) adds a trainer with four clients, about three months of training, notes, check-ins and body weight. All of it is invented. It uses the same calls as the app, so the server's rules apply.
+- **A shared mailbox** needs no code. But mail providers question sign-ins from new places, codes expire, and the mailbox password gets shared.
+- **A built-in demo mode** works without a server. But Apple accepts one only with approval in advance, when legal or security duties rule out an account.
 
-```sh
-export DEMO_SUPABASE_URL=… DEMO_SUPABASE_KEY=…      # the public key
-export DEMO_TRAINER_EMAIL=… DEMO_TRAINER_PASSWORD=…
-export DEMO_CLIENT_EMAIL=…  DEMO_CLIENT_PASSWORD=…
-node scripts/app-store/fill-demo.ts --remote
-```
+</details>
 
-- It stops if an account holds anything it didn't write.
-- Run it again just before each submission. It moves the dates up to today and undoes what a reviewer changed.
-- If the bot check blocks the password, pass `DEMO_TRAINER_TOKEN` and `DEMO_CLIENT_TOKEN` from a signed-in session instead.
+## Set up the demo accounts
 
-It has only been run against [the local test server](../../e2e/fake-supabase.ts), never a real project. That server has no passwords, so the password route itself is untested. To try it locally:
+You need four email addresses that reach your mailbox: a trainer, a client and a spare of each. The reviewer sees them. With many providers `name+trainer@…` reaches `name@…`.
+
+First run the current [`supabase/schema.sql`](../../supabase/schema.sql) in the SQL editor. It has the list of accounts that may keep a password.
+
+1. **Get two codes.** Open the website in a private window. Enter the trainer's address and choose **email me a code**. Don't enter the code there. Choose **use a different email** and do the same for the client. This also makes the accounts.
+2. **Fill the pair** before the codes expire. The key is the public one.
+
+   ```sh
+   export DEMO_SUPABASE_URL=… DEMO_SUPABASE_KEY=…
+   export DEMO_TRAINER_EMAIL=… DEMO_TRAINER_CODE=…
+   export DEMO_CLIENT_EMAIL=…  DEMO_CLIENT_CODE=…
+   node scripts/app-store/fill-demo.ts --remote
+   ```
+
+3. **Do both steps again** for the spare pair.
+4. **Make the passwords.** Paste [`passwords.sql`](../../scripts/app-store/passwords.sql) into the SQL editor, put in the four addresses and run it. The editor may ask you to confirm, because the script ends old sessions. It shows the four passwords once.
+5. **Copy them into App Store Connect.** The trainer goes in the user name and password fields, the others in the notes below. Don't save the query with your addresses in it.
+6. **Sign in on an iPhone** with **Use a password** once for the trainer and once for the client.
+
+**Before each submission** do steps 1 and 2 again for both pairs. That moves the dates up to today and undoes what a reviewer changed.
+
+**After each review** do step 4 again. The old passwords stop working. A phone that is still signed in locks within an hour. If a reviewer deleted an account, repeat everything for that pair.
+
+What the scripts do:
+
+- [`fill-demo.ts`](../../scripts/app-store/fill-demo.ts) adds a trainer with four clients, about three months of training, notes, check-ins and body weight. All of it is invented. It uses the same calls as the app, so the server's rules apply. It stops if an account holds anything it didn't write.
+- `passwords.sql` stops, and changes nothing, unless all four accounts were filled. So a typing mistake can't give somebody else's account a password.
+- Codes work here because the server runs the bot check when a code is sent, not when it's entered. The dashboard can't do step 4: it sets a password only while creating a user, before the account can be on the list.
+
+[`pnpm ios:supabase`](../../ios/docs/isolated-supabase.md) does steps 1 to 4 with these same files on a local Supabase with the bot check on, then signs in from the iPhone's code. Nobody has done them on the real project yet.
+
+To try only the filling, use [the local test server](../../e2e/fake-supabase.ts). Its password for every address that starts with `demo-` is `demo-password`.
 
 ```sh
 node e2e/fake-supabase.ts &
-DEMO_SUPABASE_URL=http://localhost:54321 DEMO_SUPABASE_KEY=local DEMO_CODE=123456 \
-  DEMO_TRAINER_EMAIL=trainer@example.test DEMO_CLIENT_EMAIL=client@example.test \
+DEMO_SUPABASE_URL=http://localhost:54321 DEMO_SUPABASE_KEY=local \
+  DEMO_TRAINER_EMAIL=demo-trainer@example.test DEMO_TRAINER_PASSWORD=demo-password \
+  DEMO_CLIENT_EMAIL=demo-client@example.test DEMO_CLIENT_PASSWORD=demo-password \
   node scripts/app-store/fill-demo.ts
 ```
 
 ## Notes for the reviewer
 
-Put the trainer in the user name and password fields. Fill in the client below, and only in App Store Connect. The limit is 4000 bytes. Check each step against the final build, since parts of it describe work that isn't merged or built yet: the password sign-in, account deletion, and [some of the reporting and blocking](answers.md#user-generated-content-rules). Remove any line that isn't true.
+Put the trainer in the user name and password fields. Fill in the client below, and only in App Store Connect. The limit is 4000 bytes. Check each step against the final build, since parts of it describe work that isn't merged or built yet: account deletion and [some of the reporting and blocking](answers.md#user-generated-content-rules). Remove any line that isn't true.
 
 ```text
 This app is a strength training log. It works for one person, or for a trainer and their clients. It is free, with no purchases and no ads.
@@ -61,7 +76,7 @@ WITHOUT SIGNING IN
 No account is needed for most of the app. Open it, tap "New Program" or "New Workout", pick a template and log a set. Programs, timers, exercise guides, progress and the calendar all work this way. An account adds only two things: sync with the web app, and coaching between a trainer and a client.
 
 SIGNING IN (FOR SYNC AND COACHING)
-People normally sign in with a code sent by email. For review, tap Account, Sign in, then "Use a password", and use the trainer account in the sign-in fields above. All names and training in the demo accounts are made up.
+People normally sign in with a code sent by email. For review, tap Account, Sign in, then "Use a password", and use the trainer account in the sign-in fields above. A short check that you are a person comes first. All names and training in the demo accounts are made up.
 
 Second account, a client of that trainer:
 Email: [client email]

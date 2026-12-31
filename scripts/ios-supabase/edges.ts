@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { Page } from '@playwright/test';
+import { appReview } from './app-review.ts';
 import { check, signIn } from './browser.ts';
-import { reuseSeconds, type inbox, type StackControl } from './stack.ts';
+import { reuseSeconds, type inbox, type LocalStack, type StackControl } from './stack.ts';
 
 type Steps = Record<string, (data: string) => Promise<string | void>>;
 type Read = ReturnType<typeof inbox>;
@@ -39,7 +40,8 @@ export async function webReuse(page: Page, email: string, read: Read) {
   }
 }
 
-export function edgeCases({ web, trainer, read, control, owner, other, personal }: {
+export function edgeCases({ stack, web, trainer, read, control, owner, other, personal }: {
+  stack: LocalStack;
   web: Page; trainer: Page; read: Read; control: StackControl; owner: string; other: string; personal: string;
 }) {
   const ownerCode = () => read(owner);
@@ -48,6 +50,7 @@ export function edgeCases({ web, trainer, read, control, owner, other, personal 
   let mail = 0;
   const received = async () => await read.count(owner) + await read.count(other);
   let webCode = '';
+  const review = appReview(trainer, stack, read, control, answer);
   let blocked = '';
 
   // Set logs the phone sent, by id. A second upload would give a row a new version.
@@ -97,6 +100,18 @@ export function edgeCases({ web, trainer, read, control, owner, other, personal 
     },
     'captcha-done': async () => {
       console.log('With CAPTCHA on, refused, spent and missing answers sent no email. Codes and renewals do not depend on Cloudflare');
+    },
+
+    'password-setup': async () => {
+      await control.configure({ captcha: 'passes' });
+      return review.setUp(owner);
+    },
+    'password-refuse': () => control.configure({ captcha: 'fails' }),
+    'password-allow': () => control.configure({ captcha: 'passes' }),
+    'password-rotate': async (old: string) => {
+      const next = await review.rotate(old);
+      console.log("The owner's steps gave the demo accounts passwords. The phone signed in with one, synced and signed out, and needed the new one after the change");
+      return next;
     },
 
     short: async () => {

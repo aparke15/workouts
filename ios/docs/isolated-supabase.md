@@ -198,6 +198,13 @@ covers both, a signup for an existing account, and the listed accounts that
 may keep a password. With CAPTCHA on, Auth checks it for signup and for
 signing in with a password.
 
+App Review's demo accounts are the listed ones. The test follows
+[the owner's steps](../../docs/app-store/review.md#set-up-the-demo-accounts)
+with the same scripts and CAPTCHA on. The iPhone then signs in to one with its
+password, syncs and signs out. An ordinary account, an unknown address and a
+wrong password get the same refusal. New passwords end the old ones and the
+sessions they opened.
+
 The simulator test needs its own app host. Without one, the first Keychain
 read fails with
 [`errSecMissingEntitlement` (−34018)](https://developer.apple.com/forums/thread/114456).
