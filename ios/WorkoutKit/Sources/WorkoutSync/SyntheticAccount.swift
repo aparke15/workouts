@@ -65,6 +65,11 @@ public final class SyntheticAccountServer: Sendable {
         var serial: Int?
         var wrongCodes: [String: Int]?
         var events: [String] = []
+        /// Deleted accounts, their unexpired tokens and a planned fault.
+        var deleted: [String]?
+        var retired: [String: String]?
+        var deletionFault: DeletionFault?
+        var offlineAfterDeletion: Bool?
     }
 
     public static let code = "000000"
@@ -301,7 +306,9 @@ extension SyntheticAccountServer: SessionTransport {
             if required, captcha?.hasPrefix("synthetic-captcha-") != true { throw SessionError.captchaRequired }
             guard let account = Self.account(email: email) else { throw SessionError.invalidEmail }
             guard code == Self.code else { throw SessionError.invalidCode }
-            return issue(account, &current)
+            // The provider gives a deleted address a new, empty account.
+            let gone = current.deleted?.filter { $0 == account || $0.hasPrefix(account + "-again") }.count ?? 0
+            return issue(gone == 0 ? account : account + "-again\(gone)", &current)
         }
     }
 
@@ -335,7 +342,9 @@ extension SyntheticAccountServer: SessionTransport {
     }
 
     func owner(_ access: String, _ binding: SyncBinding, _ state: State) throws -> String {
-        guard let account = state.access[access], binding.space.owner == .account(account) else {
+        // PostgREST accepts a deleted account's token until it expires. It
+        // then finds no memberships and no records.
+        guard let account = state.access[access] ?? state.retired?[access], binding.space.owner == .account(account) else {
             throw SessionError.unauthorized
         }
         return account
@@ -399,6 +408,8 @@ extension SyntheticAccountServer: SessionTransport {
                 if current.expireRecords == true { throw SessionError.expired }
                 let ownerKey = set == .account ? account : ""
                 if let pushed = call["rows"].elements {
+                    // Rows of a deleted account break a foreign key.
+                    if current.deleted?.contains(account) == true { throw SessionError.unavailable }
                     // push_records refuses the whole push when a client sends a new program.
                     let client = current.memberships[account]?.contains { $0.id == space && $0.role == "client" } == true
                     if client, pushed.contains(where: { row in
@@ -436,8 +447,69 @@ extension SyntheticAccountServer: SessionTransport {
                 await hold.release.wait()
             }
             return .records(try RecordValue.array(rows).jsonData())
-        case .depart:
-            throw SessionError.unavailable
+        case .depart(let decision):
+            guard decision.action == .deleteAccount else { throw SessionError.unavailable }
+            let fault = try mutate("deleteAccount") { current -> DeletionFault? in
+                try requireOnline(current)
+                let account = try owner(access, binding, current)
+                let fault = current.deletionFault
+                current.deletionFault = nil
+                if current.offlineAfterDeletion == true { current.online = false }
+                current.offlineAfterDeletion = nil
+                if fault == .refuse || fault == .loseRequest { return fault }
+                Self.delete(account, &current)
+                return fault
+            }
+            switch fault {
+            case .refuse: return .decision(decision, accepted: false)
+            case .loseRequest, .loseReply: throw SessionError.offline
+            case nil: return .decision(decision, accepted: true)
+            }
+        }
+    }
+
+    /// As delete_account, except that it doesn't model who wrote a row, so a
+    /// client's sets stay in the trainer's space here (schema.test.ts covers
+    /// those). A later sign-in with the address is a new account.
+    static func delete(_ account: String, _ current: inout State) {
+        for member in current.memberships[account] ?? [] {
+            if member.role == "client" {
+                current.places?[member.id]?.members = 1
+                continue
+            }
+            current.rows.removeAll { $0.space == member.id }
+            current.places?[member.id] = nil
+            for id in current.memberships.keys { current.memberships[id]?.removeAll { $0.id == member.id } }
+        }
+        current.rows.removeAll { $0.set == "account" && $0.owner == account }
+        current.memberships[account] = nil
+        current.accountTypes[account] = nil
+        current.refresh = current.refresh.filter { $0.value != account }
+        var retired = current.retired ?? [:]
+        for (token, owner) in current.access where owner == account { retired[token] = owner }
+        current.retired = retired
+        current.access = current.access.filter { $0.value != account }
+        current.deleted = (current.deleted ?? []) + [account]
+    }
+
+    /// Another device deletes the account.
+    public func deleteAccount(_ email: String) {
+        mutate("deleted") { current in
+            if let account = Self.account(email: email) { Self.delete(account, &current) }
+        }
+    }
+
+    /// What goes wrong with the next deletion.
+    public enum DeletionFault: String, Codable, Sendable { case refuse, loseRequest, loseReply }
+    public func failNextDeletion(_ fault: DeletionFault) { mutate { $0.deletionFault = fault } }
+
+    /// The connection drops as the next deletion is sent.
+    public func goOfflineAfterDeletion() { mutate { $0.offlineAfterDeletion = true } }
+
+    package func accountDeleted(_ account: String) async throws -> Bool {
+        try mutate { current in
+            try requireOnline(current)
+            return current.deleted?.contains(account) == true
         }
     }
 
@@ -445,6 +517,7 @@ extension SyntheticAccountServer: SessionTransport {
         try mutate("account") { current in
             try requireOnline(current)
             let account = try owner(access, binding, current)
+            if request != .accountType, current.deleted?.contains(account) == true { throw SessionError.unavailable }
             switch request {
             case .accountType:
                 return .accountType(current.accountTypes[account].flatMap(AccountType.init(rawValue:)))

@@ -39,6 +39,21 @@ struct AccountGateView: View {
             retry
         case .ready:
             onboarding(snapshot)
+            AccountDeletionSection()
+        case .deleting(.waiting):
+            status("Deleting your account", systemImage: "trash",
+                   message: "The server hasn’t confirmed it yet. This iPhone asks again when you’re connected. Your workouts stay closed.",
+                   id: "gate.deleting", progress: account.working)
+            retry
+            remove
+        case .deleting(.signIn):
+            status("Sign in to finish deleting", systemImage: "trash",
+                   message: "Your session ended before the server confirmed your account was deleted. Sign in with the same account and it’s deleted straight away.",
+                   id: "gate.deletingSignIn")
+            Button("Sign in") { signingIn = true }
+                .buttonStyle(WorkoutButtonStyle(variant: .primary, size: .large))
+                .accessibilityIdentifier("gate.signIn")
+            remove
         case .locked(let lock):
             locked(lock)
         case .signingOut:
@@ -81,6 +96,11 @@ struct AccountGateView: View {
             Button("Sign in") { signingIn = true }
                 .buttonStyle(WorkoutButtonStyle(variant: .primary, size: .large))
                 .accessibilityIdentifier("gate.signIn")
+            remove
+        case .deleted:
+            status("This account was deleted", systemImage: "person.crop.circle.badge.xmark",
+                   message: "It was deleted from another device, so it can’t be opened or synced again. Remove what’s left of it to use this iPhone.",
+                   id: "gate.deleted")
             remove
         case .unavailable:
             status("Account unavailable", systemImage: "exclamationmark.icloud",

@@ -88,8 +88,9 @@ package struct URLSessionExchange: HTTPExchange {
 }
 
 /// GoTrue and PostgREST calls the web client already makes through
-/// supabase-js (src/sync/supabase.ts). No new endpoint, RPC or field.
-/// Departures have no exact-replay contract yet and stay unavailable.
+/// supabase-js (src/sync/supabase.ts), plus account_deleted.
+/// Leaving and deleting a space have no exact-replay contract yet and stay
+/// unavailable. Deleting the account needs none: a repeat does nothing.
 package struct SupabaseSessionTransport: SessionTransport {
     let base: URL
     let key: String
@@ -283,9 +284,29 @@ package struct SupabaseSessionTransport: SessionTransport {
             return .membership(try Self.memberships(reply))
         case .records(let set, let data):
             return .records(try await records(set, data, space: space, access: access))
-        case .depart:
-            throw SessionError.unavailable
+        case .depart(let decision):
+            guard decision.action == .deleteAccount else { throw SessionError.unavailable }
+            let refused = RecordValue.string("refused")
+            let reply = try await fetch(self.request("POST", url("rest/v1/rpc/delete_account"), body: [:], bearer: access),
+                                        .rest) { Self.rolledBack($0) ? refused : nil }
+            return .decision(decision, accepted: reply.value != refused)
         }
+    }
+
+    /// PostgREST answers a failed call with a `code`, and its transaction was
+    /// rolled back, so nothing was deleted. Not a definite answer: a token it
+    /// won't accept (PGRST3), a database connection lost part way (class 08
+    /// and 57P), or a gateway's error, which has no code.
+    static func rolledBack(_ error: RecordValue) -> Bool {
+        guard let code = error["code"].text, !code.isEmpty else { return false }
+        return !["PGRST3", "08", "57P"].contains { code.hasPrefix($0) }
+    }
+
+    package func accountDeleted(_ account: String) async throws -> Bool {
+        let reply = try await exchange(request("POST", url("rest/v1/rpc/account_deleted"),
+                                               body: ["p_account": .string(account)]), .rest)
+        guard reply == true || reply == false else { throw SessionError.unavailable }
+        return reply == true
     }
 
     static func memberships(_ reply: RecordValue) throws -> [Membership] {

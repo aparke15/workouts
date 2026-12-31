@@ -139,6 +139,19 @@ const peer = {
       throw new Error('Unexpected second account records');
     }
   },
+  async checkDeleted(own: string, client: string) {
+    // This browser still holds an access token that hasn't expired. It must
+    // read nothing, create nothing and not renew.
+    if ((await sb.mySpaces()).length) throw new Error('A deleted account still has spaces');
+    for (const space of [own, client]) {
+      const rows = await sb.supabaseRemote(space).pull(0, 100, RECORD_KINDS);
+      if (rows.length) throw new Error('A deleted account still reads records');
+    }
+    const created = await sb.createSpace('After deletion', true).then(() => true, () => false);
+    if (created) throw new Error('A deleted account created a space');
+    const { data, error } = await sb.supabase()!.auth.refreshSession();
+    if (data.session || !error) throw new Error('A deleted account renewed its session');
+  },
   async checkLogout() {
     // A global sign-out must also invalidate this browser's refresh grant.
     const { data, error } = await sb.supabase()!.auth.refreshSession();

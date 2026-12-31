@@ -72,6 +72,50 @@ extension WorkoutStore {
         }
     }
 
+    /// Whether this account's owner confirmed deleting it and no answer has
+    /// been recorded, or cleanup after one hasn't finished. Needs no session.
+    package func deletionPending(_ lease: AccountLease) throws -> Bool {
+        try gate.locked { state in
+            guard state.coordinator === lease else { throw ReplicationError.invalidated }
+            guard case .departure(let saved)? = try recovery(in: shownSpace()) else { return false }
+            return saved.action == .deleteAccount
+        }
+    }
+
+    /// The server deleted the account of a managed session. Close it for good
+    /// before anything is removed, so a killed app finishes at the next
+    /// launch, offline too. completeSignOut then removes the credentials and
+    /// every signed-in row. False without a managed session (package tests),
+    /// where changeScope removes the rows itself.
+    package func acceptDeletion(_ decision: PendingDeparture, _ pass: ReplicationPass) throws -> Bool {
+        try gate.locked { state in
+            try state.check(pass)
+            guard try pending(in: pass.space) == decision else { throw ReplicationError.invalidated }
+            guard let lease = state.coordinator else { return false }
+            try closeDeleted(lease, &state)
+            return true
+        }
+    }
+
+    /// The same, when the server says the account is gone but the session
+    /// that asked for it can no longer be used.
+    package func confirmDeletion(_ lease: AccountLease) throws {
+        try gate.locked { state in
+            guard state.coordinator === lease, case .departure(let saved)? = try recovery(in: shownSpace()),
+                  saved.action == .deleteAccount else { throw ReplicationError.invalidated }
+            try closeDeleted(lease, &state)
+        }
+    }
+
+    private func closeDeleted(_ lease: AccountLease, _ state: inout SyncGate.State) throws {
+        try database.transaction(persistRemoval: true) {
+            try database.execute("UPDATE account_session SET phase = 'clearing'")
+        }
+        state.invalidate()
+        state.coordinator = lease
+        restoreSession = nil
+    }
+
     /// No outbound mutation until the durable lock is committed. A lost
     /// response, cancellation or cleanup failure leaves it in place.
     package func prepareDeparture(_ action: Departure, _ pass: ReplicationPass) throws -> PendingDeparture {

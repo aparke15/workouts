@@ -34,6 +34,11 @@ struct AccountSignInView: View {
                     Text("Sign in or create an account. There’s no password.")
                         .foregroundStyle(theme.dim)
                         .fixedSize(horizontal: false, vertical: true)
+                    if case .deleting = account.snapshot.phase {
+                        notice("Signing in deletes your account", systemImage: "trash",
+                               message: "You already confirmed it. Use the same account, and it’s deleted straight away.",
+                               id: "signIn.deleting")
+                    }
                     if account.snapshot.localTraining == .activeWorkout {
                         notice("A workout is in progress", systemImage: "figure.strengthtraining.traditional",
                                message: AccountModel.message(.activeWorkout), id: "signIn.activeWorkout")
@@ -74,7 +79,8 @@ struct AccountSignInView: View {
             .task { account.reviewSignIn() }
             .onChange(of: account.snapshot.phase) {
                 challenge = nil
-                if account.snapshot.phase != .signedOut { dismiss() }
+                // Signing in to finish a deletion ends signed out.
+                if account.snapshot.phase != .signedOut || account.snapshot.accountDeleted { dismiss() }
             }
             .onChange(of: sent) {
                 // A successful sign-in clears the attempt as the sheet closes.

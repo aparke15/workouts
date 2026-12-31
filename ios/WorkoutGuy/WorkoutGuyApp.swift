@@ -112,6 +112,7 @@ struct WorkoutGuyApp: App {
                     if showBackups { tab = .workout }
                 }
                 .modifier(AccountSpaces())
+                .modifier(AccountDeletion())
                 .modifier(AccountCoaching())
                 .onChange(of: account.switches) {
                     // Stay put if the person has moved on (web Spaces.act).

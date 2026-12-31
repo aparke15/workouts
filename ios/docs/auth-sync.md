@@ -87,9 +87,9 @@ caches rows must drop them when the scope changes:
 ```
 
 `AccountService.isCurrent(_:)` gives the same answer inside async work.
-Leave, delete-space and delete-account are not transitions here. They stay
-gated until a server contract supports exact replay of the original
-operation (S4).
+Leave and delete-space are not transitions here. They stay gated until a
+server contract supports exact replay of the original operation (S4).
+[Deleting the account](#deleting-the-account) is one.
 
 ## What the app does
 
@@ -224,6 +224,7 @@ operation (S4).
   anything is removed, so a killed app finishes it at the next launch. The
   server sign-out is tried once when credentials remain. It isn't offered
   for a failed connection alone.
+- **Deleting the account** is covered [below](#deleting-the-account).
 - **On-device cleanup** includes this database's internal upgrade copies
   on sign-out and account removal. It keeps the current anonymous rows and
   exported files. If cleanup fails, the durable decision stays in place
@@ -231,6 +232,42 @@ operation (S4).
   See [upgrade file handling](store-and-parity.md).
 - Backups, program files and CSV export stay local-only. They use the raw
   writer only while the anonymous local scope is shown (ADR 0010).
+
+## Deleting the account
+
+"Delete account" is at the bottom of the Account tab, and on the first
+screens of a new account. The sheet
+([AccountDeletionView](../WorkoutGuy/AccountDeletionView.swift)) lists what
+goes and what stays, names the client spaces, counts edits that never
+synced, and asks for the word "delete", like web. Opening it reads the
+server, so it needs a connection.
+
+`AccountService.deleteAccount` then works in this order:
+
+1. Get a fresh token, then call `revokeSignIn(for:access:)` on the
+   transport. It does nothing yet. Sign in with Apple revokes its token
+   there. If it throws, nothing has been deleted or recorded.
+2. Record the deletion in `lifecycle_pending`. From here no workout can be
+   read or logged, also after a relaunch.
+3. Call `delete_account()`. It's safe to send again.
+4. Record `clearing`, remove the Keychain session, clear every signed-in
+   row and return to the signed-out app. A killed app resumes here offline,
+   the same way as sign-out.
+
+| What happened | What the phone does |
+| --- | --- |
+| The reply was lost, or the app was closed | "Deleting your account". On each sync it asks `account_deleted(id)`, which needs no session. If the account is gone it finishes. If not, it sends the deletion again. |
+| The session ended first | "Sign in to finish deleting". The same account signing in finishes it. |
+| The server refused | The account opens again with nothing deleted. |
+| Deleted from another device | "This account was deleted". Workouts are closed. "Remove account data" lists what never synced, then clears the phone. |
+
+Only an exact PostgREST error counts as a refusal. Anything else counts as
+no answer. A deleted account's access token keeps working on PostgREST until
+it expires, so `delete_account()` and `push_records` don't rely on it:
+without a membership it can read and write nothing.
+
+For a Debug run, add `-syntheticLostDeletion`, `-syntheticRefuseDeletion` or
+`-syntheticDeletedElsewhere` to `-checkOfflineLaunch -syntheticAccount`.
 
 ## The live gate
 
@@ -258,20 +295,24 @@ The adapter uses only calls the web client already makes. GoTrue:
 `/auth/v1/logout?scope=global` and `/auth/v1/authorize?provider=google`.
 PostgREST: `my_spaces`, `push_records`, `push_account_records`,
 `my_account_type`, `set_account_type`, `create_space`, and GET on
-`records` and `account_records`. A space call always takes its space from
+`records` and `account_records`. Account deletion adds `delete_account`
+and `account_deleted`. A space call always takes its space from
 the pinned binding, never from the payload. Revisions must be exact
-integer tokens. Departures throw `unavailable`. Coaching adds the calls
+integer tokens. Leaving or deleting a space throws `unavailable`. Coaching adds the calls
 listed in [trainer-client.md](trainer-client.md#through-the-signed-in-session).
 Those name a client's or trainer's space in the payload, and the server
 decides whether the account may use it.
 
 Work needed before opening the gate:
 
-1. **Goals that review can't settle.** The iPhone can read existing device
+1. **The production schema.** Run the current `supabase/schema.sql` first.
+   Without `account_deleted`, a deletion that loses its reply can only
+   finish by sending it again or signing in again.
+2. **Goals that review can't settle.** The iPhone can read existing device
    copies. It still needs a way to keep both programs from a blocked
    review (#223). A goal regenerated outside a first load can still
    replace one set by hand on another device (#109, #111).
-2. **Leaving and deleting.** Coaching runs through the session, but a
+3. **Leaving and deleting.** Coaching runs through the session, but a
    signed-in person can't leave a trainer or delete a client's space on
    iPhone until the server contract in
    [trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)

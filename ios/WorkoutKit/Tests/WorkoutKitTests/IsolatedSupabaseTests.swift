@@ -66,6 +66,7 @@ final class IsolatedSupabaseTests: XCTestCase {
         private(set) var cursors: [Int64] = []
         private(set) var logPushes = 0
         private(set) var signOutReplyDropped = false
+        private(set) var deletions = 0
 
         init(base: URL) { self.base = base }
 
@@ -102,6 +103,10 @@ final class IsolatedSupabaseTests: XCTestCase {
                 }
                 if url.path == "/auth/v1/logout", !signOutReplyDropped {
                     signOutReplyDropped = true
+                    throw URLError(.networkConnectionLost)
+                }
+                if url.path == "/rest/v1/rpc/delete_account" {
+                    deletions += 1
                     throw URLError(.networkConnectionLost)
                 }
             }
@@ -260,6 +265,33 @@ final class IsolatedSupabaseTests: XCTestCase {
             XCTAssertTrue(try tx.historyRows(.setLogs).isEmpty)
         }
         try await driver.step("adopted")
+        try await checkDeletion(driver, reopened, http) {
+            AccountService(store: try WorkoutStore(url: url), environment: environment, stamp: { fixtureWrite() })
+        }
+        XCTAssertTrue(try vault.load() == nil, "The deleted account's session stayed on the phone")
+    }
+
+    /// The server deletes the account and the phone never hears back. The
+    /// next launch asks, removes everything and doesn't delete twice.
+    private func checkDeletion(_ driver: Driver, _ phone: AccountService, _ http: InterruptedNetwork,
+                               reopen: () throws -> AccountService) async throws {
+        let current = await phone.snapshot()
+        let scope = try XCTUnwrap(current.context?.scope)
+        let review = try await phone.reviewDeletion(from: scope, online: true)
+        XCTAssertEqual(review.clients.count, 1)
+        let waiting = try await phone.deleteAccount(from: scope, online: true)
+        XCTAssertEqual(waiting.phase, .deleting(.waiting))
+        XCTAssertNil(waiting.trainingScope)
+        let next = try reopen()
+        let offline = await next.start(online: false)
+        XCTAssertEqual(offline.phase, .deleting(.waiting))
+        let gone = await next.sync(online: true)
+        XCTAssertEqual(gone.phase, .signedOut)
+        XCTAssertTrue(gone.accountDeleted)
+        XCTAssertNil(gone.context)
+        let deletions = await http.deletions
+        XCTAssertEqual(deletions, 1)
+        try await driver.step("deleted")
     }
 
     func testBrowserAndSwiftOnFreshSupabase() async throws {

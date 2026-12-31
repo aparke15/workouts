@@ -30,6 +30,12 @@ final class AccountModel {
     var choosingSpace = false
     /// A refused switch, or a space this account lost. Shown by the same root.
     var spaceProblem: AccountProblem?
+    /// The delete-account sheet and how a deletion ended (AccountDeletionView).
+    var deletingAccount = false
+    private(set) var deletionReview: AccountDeletionReview?
+    /// Why the sheet couldn't check or delete. Nothing was deleted.
+    private(set) var deletionProblem: String?
+    var deletionNotice: AccountProblem?
     /// Completed switches. The app then opens Workout, as web opens Today.
     private(set) var switches = 0
     private(set) var online = true
@@ -111,6 +117,12 @@ final class AccountModel {
                                                 now: { TrainingModel.now })
             if arguments.contains("-syntheticServerOffline") { server.setOnline(false) }
             if arguments.contains("-syntheticRevoke") { server.revokeSessions() }
+            if arguments.contains("-syntheticDeletedElsewhere") { server.deleteAccount("a@example.invalid") }
+            for (flag, fault) in [("-syntheticRefuseDeletion", SyntheticAccountServer.DeletionFault.refuse),
+                                  ("-syntheticLostDeletion", .loseReply)] where arguments.contains(flag) {
+                server.failNextDeletion(fault)
+                if fault == .loseReply { server.goOfflineAfterDeletion() }
+            }
             if arguments.contains("-syntheticPeerRename") {
                 server.peerRename(space: "space-a", program: "program-a", name: "Winter training", at: TrainingModel.now)
             }
@@ -357,9 +369,10 @@ final class AccountModel {
     func reviewRemoval() {
         run(user: true) { [weak self] service, _ in
             let losses = try await service.accountLosses()
-            self?.problem = AccountProblem(title: "Remove account data?", message: Self.removalMessage(losses),
-                                           confirmRemoval: true)
-            return await service.snapshot()
+            let state = await service.snapshot()
+            self?.problem = AccountProblem(title: "Remove account data?",
+                                           message: Self.removalMessage(losses, phase: state.phase), confirmRemoval: true)
+            return state
         }
     }
 
@@ -367,7 +380,7 @@ final class AccountModel {
         run(user: true) { service, online in try await service.removeAccountData(online: online) }
     }
 
-    static func removalMessage(_ losses: AccountLosses) -> String {
+    static func removalMessage(_ losses: AccountLosses, phase: AccountSnapshot.Phase) -> String {
         var lost = [String]()
         if losses.changes > 0 {
             lost.append(losses.changes == 1 ? "1 change that never synced" : "\(losses.changes) changes that never synced")
@@ -376,7 +389,63 @@ final class AccountModel {
         let first = lost.isEmpty
             ? "This iPhone has no unsynced changes to lose."
             : "This permanently deletes \(lost.joined(separator: " and "))."
-        return first + " It removes the account’s workouts from this iPhone and doesn’t delete the account itself."
+        let rest = switch phase {
+        case .locked(.deleted): " It removes the deleted account’s workouts from this iPhone."
+        case .deleting: " This iPhone then stops trying to delete the account, and the server hasn’t confirmed that it’s gone."
+        default: " It removes the account’s workouts from this iPhone and doesn’t delete the account itself."
+        }
+        return first + rest
+    }
+
+    // MARK: deleting the account
+
+    static let deletedMessage = "Everything in it was deleted, and nothing from it is left on this iPhone. You can keep using the app signed out."
+
+    func startDeletion() {
+        deletionReview = nil
+        deletionProblem = nil
+        deletingAccount = true
+    }
+
+    /// What deleting means right now. Reads the server, so it also shows
+    /// there is a connection before the person confirms.
+    func reviewDeletion() {
+        deletionProblem = nil
+        guard let scope = snapshot.context?.scope else {
+            deletingAccount = false
+            return
+        }
+        run(user: true, finished: { [weak self] in self?.deletionStopped($0) }) { [weak self] service, online in
+            self?.deletionReview = try await service.reviewDeletion(from: scope, online: online)
+            return await service.snapshot()
+        }
+    }
+
+    /// Only after the typed confirmation. A deletion without an answer yet
+    /// closes the sheet, and AccountGateView takes over.
+    func deleteAccount() {
+        deletionProblem = nil
+        guard deletionReview != nil, let scope = snapshot.context?.scope else { return }
+        run(user: true, finished: { [weak self] in self?.deletionStopped($0) }) { service, online in
+            try await service.deleteAccount(from: scope, online: online)
+        }
+    }
+
+    private func deletionStopped(_ error: Error?) {
+        guard snapshot.phase == .ready else {
+            // The sheet shows a finished deletion. Anything else has a gate.
+            if !snapshot.accountDeleted { deletingAccount = false }
+            return
+        }
+        guard let error, !(error is CancellationError) else { return }
+        // A refusal can come with a new scope. Review it again before retrying.
+        if snapshot.context?.scope.account != deletionReview?.account { deletionReview = nil }
+        deletionProblem = switch error as? AccountError {
+        case .offline?: "Deleting your account needs a connection. Nothing was deleted."
+        case .scopeChanged?, .denied?: "Your spaces changed. Nothing was deleted. Try again."
+        case .busy?: "Still syncing. Nothing was deleted. Try again in a moment."
+        default: "The server couldn’t delete your account. Nothing was deleted. Try again."
+        }
     }
 
     /// The seam for feature views: authorized scoped work under the scope
@@ -443,6 +512,13 @@ final class AccountModel {
             spaceProblem = AccountProblem(title: "Space no longer available",
                                           message: "You no longer have access to “\(lost.title)”. Its workouts were removed from this iPhone.")
         }
+        // The open sheet shows how its own deletion ended.
+        if !deletingAccount, next.accountDeleted, !snapshot.accountDeleted {
+            deletionNotice = AccountProblem(title: "Your account was deleted", message: Self.deletedMessage)
+        } else if !deletingAccount, case .deleting = snapshot.phase, next.phase == .ready {
+            deletionNotice = AccountProblem(title: "Your account wasn’t deleted",
+                                            message: "The server refused, so nothing was deleted. You can try again from Account.")
+        }
         snapshot = next
         await settleTraining(reload: synced)
     }
@@ -465,7 +541,7 @@ final class AccountModel {
             if training.accountScope != nil || training.store?.isLocal == false { training.leaveScope() }
             // Local again after sign-out, or still closed account data: open() decides.
             if training.snapshot == nil { await training.open() }
-        case .ready, .locked, .signingOut:
+        case .ready, .locked, .signingOut, .deleting:
             if let scope = snapshot.trainingScope {
                 if training.accountScope != scope {
                     await training.enterAccount(service, scope: scope)
@@ -482,7 +558,7 @@ final class AccountModel {
     func gatesTraining(_ training: TrainingModel) -> Bool {
         switch snapshot.phase {
         case .ready: snapshot.trainingScope == nil
-        case .locked, .signingOut: true
+        case .locked, .signingOut, .deleting: true
         case .unavailable, .signedOut: training.accountOwned
         }
     }
@@ -539,6 +615,7 @@ final class AccountModel {
         case .scopeChanged?, .denied?: "Your spaces changed. Check the latest and try again."
         case .notConfigured?: "Sync is not set up in this build."
         case .pendingSignOut?: "Sign-out is still finishing. Try again when you’re connected."
+        case .deletionRefused?: "The server couldn’t delete your account. Nothing was deleted. Try again."
         case .removalUnfinished?: "The account is closed, but this iPhone couldn’t finish removing its data. Try again."
         case .storage?: "This iPhone couldn’t read the saved sign-in. Sign in again."
         default: "Something went wrong. Nothing was changed."

@@ -360,8 +360,10 @@ end;
 $$;
 
 -- Deletes this account: its own spaces (personal and client spaces it trains) with everything in
--- them, and in a trainer's space it was a client of, the records it wrote are blanked to
--- deletion markers (so every device drops them). Then the login itself.
+-- them, and in a trainer's space it was a client of, what it wrote is blanked to deletion markers
+-- (so every device drops them): records it created, and sets, workouts and notes it was the last
+-- to write. The trainer's own program stays, and forgets who changed it. The invite code it joined
+-- with stops working, as when it leaves. Then the login itself. Calling it again does nothing.
 drop function if exists public.delete_account();
 create function public.delete_account()
 returns void
@@ -379,8 +381,18 @@ begin
   delete from public.spaces s where s.created_by = auth.uid();
   -- Library suggestions not yet approved go; approved ones stay, with no link to the account.
   delete from public.library_exercises l where l.created_by = auth.uid() and l.status <> 'approved';
-  for v_space in select distinct r.space_id from public.records r where r.created_by = auth.uid() loop
+  for v_space in
+    select m.space_id from public.space_members m where m.user_id = auth.uid()
+    union
+    select r.space_id from public.records r where r.created_by = auth.uid() or r.pushed_by = auth.uid()
+    order by 1
+  loop
+    -- After any push in progress; one that waits for this finds it's no longer a member.
     perform pg_advisory_xact_lock(hashtextextended(v_space::text, 0));
+    delete from public.space_members m where m.space_id = v_space and m.user_id = auth.uid();
+    if found then
+      update public.spaces s set invite_code = public.fresh_invite_code(), invite_expires_at = now() + interval '14 days' where s.id = v_space;
+    end if;
     update public.records r set
       data = jsonb_strip_nulls(jsonb_build_object(
         'id', r.data->'id', 'programId', r.data->'programId', 'dayId', r.data->'dayId', 'exerciseId', r.data->'exerciseId',
@@ -390,13 +402,28 @@ begin
       rev = nextval('public.records_rev'),
       pushed_by = null,
       created_by = null
-    where r.space_id = v_space and r.created_by = auth.uid();
+    where r.space_id = v_space
+      and (r.created_by = auth.uid() or (r.pushed_by = auth.uid() and r.kind in ('setLogs', 'workouts', 'exerciseNotes')));
+    update public.records r set pushed_by = null where r.space_id = v_space and r.pushed_by = auth.uid();
   end loop;
   -- Body weight, settings and shares go with the login (cascade), but say so.
   delete from public.account_records a where a.user_id = auth.uid();
   delete from public.body_shares b where b.user_id = auth.uid();
   delete from auth.users u where u.id = auth.uid();
 end;
+$$;
+
+-- Whether an account is gone, for a phone that asked to delete it and never heard back, or whose
+-- sign-in stopped working: its login can't answer any more, so this needs none. It takes the
+-- account's random id and says nothing else about it. An id that never existed reads as deleted.
+create or replace function public.account_deleted(p_account uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_account is not null and not exists (select 1 from auth.users u where u.id = p_account);
 $$;
 
 -- ---------- personal records ----------
@@ -1001,6 +1028,10 @@ begin
   end if;
   -- One push per space at a time, so revisions commit in order.
   perform pg_advisory_xact_lock(hashtextextended(p_space::text, 0));
+  -- The account may have been deleted while this waited. Nothing it sent may land after that.
+  if public.member_role(p_space) is null then
+    raise exception 'not a member of this space' using errcode = '42501';
+  end if;
 
   create temp table if not exists pg_temp.incoming (kind text, id text, data jsonb, sent jsonb, updated_at bigint, refused text) on commit drop;
   truncate pg_temp.incoming;
@@ -1116,6 +1147,9 @@ begin
     execute format('revoke execute on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);
   end loop;
+  -- Asked without a sign-in: the account in question may no longer have one.
+  revoke execute on function public.account_deleted(uuid) from public;
+  grant execute on function public.account_deleted(uuid) to anon, authenticated;
   -- Helpers, not called by the app.
   revoke execute on function public.now_ms() from public, anon, authenticated;
   revoke execute on function public.fresh_invite_code() from public, anon, authenticated;

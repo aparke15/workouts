@@ -198,6 +198,12 @@ package actor SessionCoordinator {
             try await store.suspendAccount(lease, active.binding)
         }
         guard let saved = try await store.checkAccount(lease) else { return }
+        // A confirmed deletion whose reply was lost. The account can't sign
+        // in any more, so ask about it before trying its session.
+        if online, await deletionPending(), await accountGone() {
+            try await store.confirmDeletion(lease)
+            return try await finishDeletion()
+        }
         guard saved.phase == .active else { throw SessionError.locked }
         guard online else { throw SessionError.offline }
         let previous = try credentials(for: saved)
@@ -250,6 +256,11 @@ package actor SessionCoordinator {
             try Task.checkCancellation()
             guard permit.fresh() else { throw SessionError.expired }
             try await store.confirmMembership(lease, account, save: save, promote: permit.promote, remove: remove)
+        } catch SessionError.deleted {
+            // This sign-in finished a deletion confirmed earlier.
+            permit.revoke()
+            try await finishDeletion()
+            throw SessionError.scopeChanged
         } catch {
             permit.revoke()
             if attemptID == nil, error as? SessionError == .unauthorized {
@@ -426,6 +437,70 @@ package actor SessionCoordinator {
             if error as? SessionError == .unauthorized { try await deny(session.binding) }
             throw error
         }
+    }
+
+    /// The current membership list and what is only on this phone, for the
+    /// account deletion screen. Also proves there is a connection.
+    package func deletionReview() async throws -> (spaces: [Membership], changes: Int, activeWorkout: Bool) {
+        let session = try await authorized()
+        let spaces: [Membership]
+        do { spaces = try await lifecycle(session).readMemberships() }
+        catch {
+            if error as? SessionError == .unauthorized { try await deny(session.binding) }
+            throw error
+        }
+        let losses = try await store.accountLosses(lease)
+        return (spaces, losses.changes, losses.activeWorkout)
+    }
+
+    /// Whether the owner confirmed deletion and the phone hasn't finished it.
+    package func deletionPending() async -> Bool {
+        (try? await store.deletionPending(lease)) ?? false
+    }
+
+    /// True only when the server says so. Not knowing is not a deletion.
+    package func accountGone() async -> Bool {
+        guard case .account(let account)? = try? await store.checkAccount(lease)?.space.owner else { return false }
+        return (try? await remote.accountDeleted(account)) ?? false
+    }
+
+    /// End an open session whose account another device deleted.
+    package func closeIfGone() async -> Bool {
+        guard await accountGone(), let active else { return false }
+        try? await deny(active.binding)
+        return true
+    }
+
+    /// Delete the account and everything of it on this phone. The decision
+    /// is durable, and training closed, before the request leaves. A failure
+    /// after that leaves it recorded (deletionPending) for resume to finish.
+    /// A definite refusal reopens the account and throws LifecycleError.denied.
+    package func deleteAccount() async throws {
+        let session = try await authorized()
+        do { try await remote.revokeSignIn(for: session.binding, access: session.access) }
+        catch {
+            let failure = session.failure(error)
+            if failure as? SessionError == .unauthorized { try await deny(session.binding) }
+            throw failure
+        }
+        await settle()
+        guard !busy, phase == .ready, active?.binding === session.binding else { throw SessionError.locked }
+        busy = true
+        defer { busy = false }
+        do { _ = try await lifecycle(session).depart(.deleteAccount) }
+        catch SessionError.deleted { try await finishDeletion() }
+        catch {
+            if error as? SessionError == .unauthorized { try await deny(session.binding) }
+            throw error
+        }
+    }
+
+    private func finishDeletion() async throws {
+        active?.permit.revoke()
+        active = nil
+        phase = .pendingSignOut
+        guard let saved = try await store.checkAccount(lease), saved.phase == .clearing else { throw SessionError.locked }
+        try await finishSignOut(saved)
     }
 
     package func signOut(discardUnsent: Bool = false) async throws {

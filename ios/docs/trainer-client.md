@@ -235,8 +235,8 @@ settle:
 - Leaving and deleting through a signed-in session, which need the contract
   above.
 - Any run against a hosted service: two real identities and a web peer.
-- Deleting the whole account from coaching (`Departure.deleteAccount`) is
-  left to #120's account screen.
+- Deleting the whole account isn't part of coaching. It's on the
+  [Account tab](auth-sync.md#deleting-the-account).
 - The "stalled" flag: `clients.ts` takes a phase 21 detector, but
   `trainerView.ts` never passes one. Here the case and its text exist
   (`flags(_:now:lastWeek:stalled:)`), and the overview does not raise it,

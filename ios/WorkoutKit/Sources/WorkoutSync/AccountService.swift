@@ -61,6 +61,7 @@ public actor AccountService {
     private var attempt: SignInAttempt?
     private var localTraining = LocalTraining.empty
     private var syncing = false
+    private var accountDeleted = false
     /// Coaching's view of the open grant. Replaced whenever a grant ends.
     private var life = CoachingLife()
     /// A chosen account type never changes, so it is asked for once.
@@ -82,7 +83,7 @@ public actor AccountService {
             pending: pending, refused: refused, lastSyncedAt: lastSyncedAt,
             goalReview: goalReview, attempt: attempt,
             localTraining: phase == .signedOut ? localTraining : .empty, captchaRequired: environment.captchaRequired,
-            googleAvailable: environment.google != nil)
+            googleAvailable: environment.google != nil, accountDeleted: phase == .signedOut && accountDeleted)
     }
 
     public func snapshot() -> AccountSnapshot { publish() }
@@ -120,15 +121,32 @@ public actor AccountService {
         return next
     }
 
-    private func signedOut() async {
+    private func signedOut(deleted: Bool = false) async {
         invalidate()
         phase = .signedOut
+        accountDeleted = deleted
         attempt = nil
         await readLocalTraining()
     }
 
     private func readLocalTraining() async {
         localTraining = (try? await store.localTraining()) ?? .empty
+    }
+
+    /// Close the account and say why. A confirmed deletion stays one until
+    /// the server answers. A refused session may mean another device
+    /// deleted the account.
+    private func close(_ error: Error, _ session: SessionCoordinator?) async {
+        let deleting = await session?.deletionPending() ?? false
+        lock(error)
+        if deleting {
+            // Once the server has answered, only this iPhone's cleanup is left.
+            let answered = (try? await session?.status()) == .pendingSignOut
+            let ended = phase == .locked(.signInAgain) || phase == .locked(.storage)
+            phase = .deleting(ended && !answered ? .signIn : .waiting)
+        } else if phase == .locked(.signInAgain), await session?.accountGone() == true, phase == .locked(.signInAgain) {
+            phase = .locked(.deleted)
+        }
     }
 
     private func lock(_ error: Error) {
@@ -174,19 +192,21 @@ public actor AccountService {
         attempt = nil
         invalidate()
         await previous?.settle()
+        var deleting = false
         for _ in 0..<3 {
             do {
                 let next = try await claim()
+                if await next.deletionPending() { deleting = true }
                 switch try await next.status() {
                 case .signedOut:
-                    await signedOut()
+                    await signedOut(deleted: deleting)
                     return publish()
                 case .pendingSignOut: phase = .signingOut
-                case .locked, .ready: phase = .locked(.checking)
+                case .locked, .ready: phase = deleting ? .deleting(.waiting) : .locked(.checking)
                 }
                 try await next.resume(online: online)
                 if try await next.status() == .signedOut {
-                    await signedOut()
+                    await signedOut(deleted: deleting)
                     return publish()
                 }
                 try await establish(next)
@@ -197,7 +217,7 @@ public actor AccountService {
                     coordinator = nil
                     continue
                 }
-                lock(error)
+                await close(error, coordinator)
                 return publish()
             }
         }
@@ -237,7 +257,7 @@ public actor AccountService {
         case .signedOut:
             await readLocalTraining()
             do { try await store.checkFirstSignIn() } catch { throw AccountError.from(error) }
-        case .locked: break
+        case .locked, .deleting: break
         case .ready: throw AccountError.busy
         case .signingOut: throw AccountError.pendingSignOut
         case .unavailable: throw AccountError.notConfigured
@@ -266,6 +286,7 @@ public actor AccountService {
         }
         do { try await session.verify(id, code: code, captcha: captcha) }
         catch {
+            if let settled = await settledDeletion() { return settled }
             let mapped = signInFailure(error)
             let retryable = [AccountError.invalidCode, .captchaRequired, .offline, .refused]
             if attempt?.id == id, !retryable.contains(where: { $0 == mapped as? AccountError }) { attempt = nil }
@@ -302,9 +323,25 @@ public actor AccountService {
         catch is CancellationError {
             if callback == nil || parsed == .cancelled { throw AccountError.cancelled }
             throw AccountError.unavailable
-        } catch { throw signInFailure(error) }
+        } catch {
+            if let settled = await settledDeletion() { return settled }
+            throw signInFailure(error)
+        }
         do { try await establish(session) } catch { lock(error) }
         return publish()
+    }
+
+    /// Signing in again as the owner of a deletion still waiting for its
+    /// answer sends it first. Show where that ended: signed out, or the
+    /// account open again after a refusal. Nil when this sign-in had none,
+    /// or it is still waiting.
+    private func settledDeletion() async -> AccountSnapshot? {
+        guard case .deleting = phase, let session = coordinator, await !session.deletionPending() else { return nil }
+        if (try? await session.status()) == .signedOut {
+            await signedOut(deleted: true)
+            return publish()
+        }
+        return await reopen(online: true)
     }
 
     public func cancelSignIn() async -> AccountSnapshot {
@@ -328,7 +365,17 @@ public actor AccountService {
         var refreshed = refreshed
         guard environment.isConfigured else { return publish() }
         switch phase {
-        case .locked(let reason) where online && reason != .signInAgain && reason != .storage:
+        case .locked(.signInAgain) where online:
+            // Only the server's word that the account is gone changes this.
+            if attempt == nil, await coordinator?.accountGone() == true, phase == .locked(.signInAgain) {
+                phase = .locked(.deleted)
+            }
+            return publish()
+        case .deleting where online:
+            // Reopening would end a sign-in that is waiting for its code.
+            guard attempt == nil else { return publish() }
+            return await reopen(online: true)
+        case .locked(let reason) where online && reason != .storage && reason != .deleted:
             let reopened = await reopen(online: true)
             guard reopened.phase == .ready else { return reopened }
             refreshed = true
@@ -369,6 +416,11 @@ public actor AccountService {
         } catch {
             guard context?.scope == scope else { return publish() }
             activity = .failed(.unavailable)
+        }
+        // A deleted account's token still works until it expires, and finds
+        // nothing. Don't leave it open that long.
+        if list.isEmpty, await session.closeIfGone(), context?.scope == scope {
+            return await syncFailed(SessionError.unauthorized, session: session, scope: scope, refreshed: true)
         }
         if !scope.hasSpace { return await onboard(session, scope: scope, list: list) }
         return publish()
@@ -438,7 +490,7 @@ public actor AccountService {
         } else if let failure = error as? SessionError {
             switch failure {
             case .unauthorized:
-                lock(failure)
+                await close(failure, session)
                 return publish()
             case .expired:
                 // Renew once, then finish the run. If the server still calls
@@ -619,11 +671,54 @@ public actor AccountService {
         return publish()
     }
 
+    // MARK: deleting the account
+
+    /// Read just before asking the person to confirm. Needs a connection.
+    public func reviewDeletion(from scope: ScopeToken, online: Bool) async throws -> AccountDeletionReview {
+        guard let session = current(scope) else { throw AccountError.scopeChanged }
+        guard online else { throw AccountError.offline }
+        guard !syncing else { throw AccountError.busy }
+        syncing = true
+        defer { syncing = false }
+        do {
+            let review = try await session.deletionReview()
+            guard current(scope) != nil else { throw AccountError.scopeChanged }
+            return AccountDeletionReview(
+                account: scope.account, clients: review.spaces.filter { $0.role == .trainer }.map { AccountSpace($0) },
+                losses: AccountLosses(changes: review.changes, activeWorkout: review.activeWorkout))
+        } catch { throw AccountError.from(error) }
+    }
+
+    /// Call only after the person confirmed `reviewDeletion`. Returns signed
+    /// out with `accountDeleted`, or `deleting` when the answer didn't
+    /// arrive: training stays closed and every online trigger asks again.
+    /// Throws when nothing was deleted and the account is still open.
+    public func deleteAccount(from scope: ScopeToken, online: Bool) async throws -> AccountSnapshot {
+        guard let session = current(scope) else { throw AccountError.scopeChanged }
+        guard online else { throw AccountError.offline }
+        guard !syncing else { throw AccountError.busy }
+        syncing = true
+        do { try await session.deleteAccount() }
+        catch {
+            syncing = false
+            if await session.deletionPending() { return await reopen(online: true) }
+            if error as? LifecycleError == .denied {
+                _ = await reopen(online: true)
+                throw AccountError.deletionRefused
+            }
+            if (try? await session.status()) != .ready { _ = await reopen(online: true) }
+            throw AccountError.from(error)
+        }
+        syncing = false
+        await signedOut(deleted: true)
+        return publish()
+    }
+
     // MARK: removal without a session
 
     private func removable() async throws -> SessionCoordinator {
         switch phase {
-        case .locked(.signInAgain), .locked(.storage), .signingOut: break
+        case .locked(.signInAgain), .locked(.storage), .locked(.deleted), .signingOut, .deleting: break
         default: throw AccountError.locked
         }
         do { return try await claim() } catch { throw AccountError.from(error) }

@@ -105,6 +105,10 @@ async function run() {
           check(assigned.length === 1 && assigned[0] === 'assigned', 'Local training leaked to the trainer space');
           console.log('A different account adopted only its own local training after an interrupted first download');
         },
+        deleted: async () => {
+          await trainer.evaluate(([own, shared]) => window.workoutPeer.checkDeleted(own, shared), [second, client.id] as const);
+          console.log('The phone deleted its account through a lost reply. Another signed-in browser found nothing left');
+        },
       });
       await trainer.evaluate(() => window.workoutPeer.signOut());
       await delay(Math.max(0, expires - Date.now()));
