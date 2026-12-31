@@ -19,8 +19,9 @@ ios/scripts/verify.sh --filter 'testReplayV2|testKillBeforeCommit'
 ios/scripts/verify.sh
 ```
 
-See [verification on Gaius](docs/verification.md) for runtime selection,
-fresh simulators, two-pass checks, result bundles and test isolation.
+See [verification](docs/verification.md) for running the tests on GitHub or
+Gaius, runtime selection, fresh simulators, two-pass checks, result bundles
+and test isolation.
 Use [synthetic fixtures](../fixtures/parity/README.md) for every rehearsal.
 
 ## Find a feature
