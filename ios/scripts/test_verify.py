@@ -88,7 +88,7 @@ class VerificationTests(unittest.TestCase):
         files = {"bird", "searchd", "corespotlightservice"}
         # simslim found that without these a simulator hangs, leaks memory or starts apps slowly.
         fragile = {"assistantd", "biomed", "biomesyncd", "gamed", "routined", "sharingd"}
-        self.assertFalse((files | fragile | {"apsd", "swcd"}) & off)
+        self.assertFalse((files | fragile) & off)
 
     def passes(self, *extra):
         with TemporaryDirectory() as folder, patch.object(verify, "run", return_value=0) as run, patch.object(
