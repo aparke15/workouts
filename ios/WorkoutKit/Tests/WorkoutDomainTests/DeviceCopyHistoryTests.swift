@@ -23,7 +23,8 @@ final class DeviceCopyHistoryTests: XCTestCase {
             "exercises": .array([["id": "e", "dayId": "d", "swapOf": "x", "updatedAt": 3],
                                  ["id": "x", "dayId": "d", "replacedById": "e", "updatedAt": 3]]),
             "setPlans": .array([["id": "old", "exerciseId": "e", "week": 1, "setNumber": 1, "deletedAt": 3, "updatedAt": 3],
-                                ["id": "plan", "exerciseId": "e", "week": 1, "setNumber": 1, "updatedAt": 4]]),
+                                ["id": "plan", "exerciseId": "e", "week": 1, "setNumber": 1, "updatedAt": 4,
+                                 "override": ["weight": 80, "propagate": true], "overrideAt": 3]]),
             "setLogs": .array([["id": "mine", "setPlanId": "plan", "exerciseId": "e", "updatedAt": 5]]),
             "exerciseNotes": .array([["id": "n", "exerciseId": "e", "week": 1, "updatedAt": 6]]),
             "noteReplies": .array([["id": "r", "exerciseId": "e", "week": 1, "updatedAt": 7]]),
@@ -50,6 +51,8 @@ final class DeviceCopyHistoryTests: XCTestCase {
         XCTAssertEqual(copy["exercises"].elements?.first?["swapOf"], "devcopy-ab-x")
         XCTAssertEqual(copy["exercises"].elements?.last?["replacedById"], "devcopy-ab-e")
         XCTAssertEqual(copy["setPlans"].elements?.last?.id, "devcopy-ab-e:w1:s1")
+        XCTAssertEqual(copy["setPlans"].elements?.last?["override"], ["weight": 80, "propagate": true])
+        XCTAssertEqual(copy["setPlans"].elements?.last?["overrideAt"], 3, "a goal keeps the time it was chosen")
         XCTAssertEqual(copy["setPlans"].elements?.first?["deletedAt"], 3)
         XCTAssertEqual(copy["exerciseNotes"].elements?.first?.id, "devcopy-ab-e:w1:note")
         XCTAssertEqual(copy["noteReplies"].elements?.first?.id, "devcopy-ab-e:w1:reply")
