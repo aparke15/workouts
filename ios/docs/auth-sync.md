@@ -229,8 +229,9 @@ operation (S4).
   exported files. If cleanup fails, the durable decision stays in place
   and the next launch retries local cleanup.
   See [upgrade file handling](store-and-parity.md).
-- Backups, program files and CSV export stay local-only. They use the raw
-  writer only while the anonymous local scope is shown (ADR 0010).
+- **Files** work in the shown space through `AccountService.perform`, like
+  other edits (ADR 0010). `AccountService.backup` reads every space the
+  account can see. See [signed-in files](phone-backups.md#signed-in-files-119).
 
 ## The live gate
 

@@ -276,23 +276,27 @@ extension TrainingModel {
 }
 
 extension TrainingModel {
-    /// Backups, program files and CSV stay local-only (ADR 0010): the raw
-    /// writer is handed out only while the local scope is shown.
-    func backupDestination() throws -> (WorkoutStore, ShownSpace) {
-        guard let store, store.isLocal, let writer, let space, !saving else { throw StoreError.wrongSpace }
-        return (writer, space)
+    /// Program files, restores and CSV work on the shown space, signed in or
+    /// out, through the same scoped store as every other edit.
+    func backupDestination() throws -> (TrainingStore, ShownSpace) {
+        guard let store, let space, !saving else { throw StoreError.wrongSpace }
+        return (store, space)
     }
 
     // A change of generation needs a fresh preview. Never carry a preview
     // across an owner or space change, even after a failed confirmation.
     func refreshBackupDestination() async throws {
-        let (store, _) = try backupDestination()
-        let shown = try await store.shownSpace()
-        guard shown.owner == .anonymous, shown.id == ShownSpace.local.id else {
-            throw PhoneBackupError.unsupportedDestination
+        let (store, current) = try backupDestination()
+        var shown = current
+        // A signed-in scope never gets a newer generation. It is replaced.
+        if store.isLocal, let writer {
+            shown = try await writer.shownSpace()
+            guard shown.owner == .anonymous, shown.id == ShownSpace.local.id else {
+                throw PhoneBackupError.unsupportedDestination
+            }
         }
         let latest = try await store.command(in: shown) { try $0.trainingSnapshot() }
-        guard self.store?.isLocal == true else { throw StoreError.wrongSpace }
+        guard self.store === store else { throw StoreError.wrongSpace }
         space = shown
         snapshot = latest
         historyRevision += 1
@@ -473,7 +477,7 @@ extension TrainingModel {
         }
     }
 
-    static let trainerOnly = "Nothing changed. Only your trainer can change programs here."
+    nonisolated static let trainerOnly = "Nothing changed. Only your trainer can change programs here."
 
     static func backupEditMessage(_ problem: PhoneBackupError) -> String {
         if case .rowsWouldBeSkipped(let skipped) = problem, (skipped["future"].int ?? 0) > 0 {

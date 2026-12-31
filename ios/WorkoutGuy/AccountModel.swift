@@ -386,6 +386,27 @@ final class AccountModel {
         return try await service.scoped(request, in: scope)
     }
 
+    /// Where an import or a restore goes, for its review.
+    var restoreDestination: String {
+        snapshot.context?.shownSpace?.title ?? "This iPhone · signed out"
+    }
+
+    /// A backup of the whole account, or of this iPhone when there's no
+    /// connection (AccountBackup.source). BackupExportButton shows and saves it.
+    func backup(in scope: ScopeToken, at: Int64,
+                progress: @escaping @Sendable (AccountBackup.Progress) -> Void) async throws -> AccountBackup {
+        guard let service else { throw AccountError.notConfigured }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-syntheticBackupOffline") { synthetic?.setOnline(false) }
+        #endif
+        do { return try await service.backup(in: scope, online: online, at: at, progress: progress) }
+        catch let error as AccountError {
+            // Show the account as it is now: another space, or signed out.
+            if error == .scopeChanged || error == .signInAgain { sync() }
+            throw error
+        }
+    }
+
     // MARK: coaching (#122)
 
     /// The one coaching coordinator over this account's session. Its switches
@@ -522,7 +543,7 @@ final class AccountModel {
         }
     }
 
-    static func message(_ error: AccountError?) -> String {
+    nonisolated static func message(_ error: AccountError?) -> String {
         switch error {
         case .invalidEmail?: "Enter a valid email address."
         case .invalidCode?: "That code didn’t work. Check the latest email and try again."

@@ -165,7 +165,7 @@ final class TrainingDebug {
 
     var backupClockRewound: Bool { Self.testing && rewoundBackupClock }
 
-    func beforeRestore(_ store: WorkoutStore, in space: ShownSpace, resolution: GoalResolution?) async throws {
+    func beforeRestore(_ store: TrainingStore, in space: ShownSpace, resolution: GoalResolution?) async throws {
         if Self.testing && resolution != nil && staleGoalRestore {
             staleGoalRestore = false
             try await store.command(in: space) { tx in
@@ -192,7 +192,7 @@ final class TrainingDebug {
         }
     }
 
-    func beforeImport(_ store: WorkoutStore, in space: ShownSpace) async throws {
+    func beforeImport(_ store: TrainingStore, in space: ShownSpace) async throws {
         if Self.testing && staleNextImport {
             staleNextImport = false
             try await store.command(in: space) { tx in

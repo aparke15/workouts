@@ -111,6 +111,8 @@ struct WorkoutGuyApp: App {
                     // A committed file restore can replace the entire lineup.
                     if showBackups { tab = .workout }
                 }
+                // A sheet about one account or space must not outlive it.
+                .onChange(of: model.scopeRevision) { showBackups = false }
                 .modifier(AccountSpaces())
                 .modifier(AccountCoaching())
                 .onChange(of: account.switches) {

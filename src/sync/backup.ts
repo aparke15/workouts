@@ -25,8 +25,13 @@ export interface SnapshotOptions {
   signal?: AbortSignal;
 }
 
+interface PhoneRows<K extends SyncKind> {
+  rows: KindRows<K>;
+  pending: Set<string>;
+}
+
 /** Everything of these kinds on this phone, deleted rows and deletion markers included, and which rows haven't reached the server. */
-export async function phoneRows<K extends SyncKind>(d: LiftDB, kinds: readonly K[]): Promise<{ rows: KindRows<K>; pending: Set<string> }> {
+export async function phoneRows<K extends SyncKind>(d: LiftDB, kinds: readonly K[]): Promise<PhoneRows<K>> {
   const rows: KindRows<K> = {};
   const pending = new Set<string>();
   // Refused records are kept only here: they count as not on the server.
@@ -88,6 +93,11 @@ export async function serverSnapshot(
   opts: SnapshotOptions = {},
 ): Promise<Backup> {
   const spaces = [...src.spaces].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  // Read before the first request and again after the server's rows. An edit that reaches the
+  // server after its last page was read isn't waiting any more, so only the first reading has it.
+  const [space, own] = [await phoneRows(d, RECORD_KINDS), await phoneRows(d, ACCOUNT_KINDS)];
+  const over = <K extends SyncKind>(server: KindRows<K>, before: PhoneRows<K>, after: PhoneRows<K>) =>
+    overlay(overlay(server, before.rows, before.pending), after.rows, after.pending);
   let records = 0;
   const progress = (space: number) => (n: number) => {
     records += n;
@@ -97,10 +107,7 @@ export async function serverSnapshot(
   for (const [i, s] of spaces.entries()) {
     opts.onProgress?.({ space: i + 1, spaces: spaces.length, records });
     let rows = await pullAll(src.remote(s.id), RECORD_KINDS, isValidRecord, progress(i + 1), opts.signal);
-    if (s.id === src.shown?.id) {
-      const mine = await phoneRows(d, RECORD_KINDS);
-      rows = overlay(rows, mine.rows, mine.pending);
-    }
+    if (s.id === src.shown?.id) rows = over(rows, space, await phoneRows(d, RECORD_KINDS));
     sections.push(section(info(s), rows));
   }
   // Not in a space the server listed (not entered one yet, or just removed from it): what's here still goes in.
@@ -110,8 +117,8 @@ export async function serverSnapshot(
     if (rowCount(mine.rows) > 0) sections.push(section(src.shown ? info(src.shown) : PHONE_SPACE, mine.rows));
   }
   opts.onProgress?.({ space: spaces.length + 1, spaces: spaces.length, records });
-  const mine = await phoneRows(d, ACCOUNT_KINDS);
-  const account = overlay(await pullAll(src.account, ACCOUNT_KINDS, isValidAccountRecord, progress(spaces.length + 1), opts.signal), mine.rows, mine.pending);
+  const theirs = await pullAll(src.account, ACCOUNT_KINDS, isValidAccountRecord, progress(spaces.length + 1), opts.signal);
+  const account = over(theirs, own, await phoneRows(d, ACCOUNT_KINDS));
   stopIfAborted(opts.signal);
   return buildBackup({ source: 'server', at: Date.now(), spaces: sections, account });
 }

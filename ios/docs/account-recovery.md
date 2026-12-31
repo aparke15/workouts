@@ -206,7 +206,8 @@ models owner writes and rejects divergent equal-time payloads outside
 the fixtures. It does not implement SQL hashing, authentication or a
 hosted service. Two paths present the review screen: an anonymous Files
 restore, below, and the first sync after signing in with a restored
-backup. Signed-in restore remains disabled.
+backup. Signed-in restore is built and tested, and stays off in
+[`SignedInRestore`](../WorkoutKit/Sources/WorkoutStore/PhoneBackup.swift).
 
 ### Signed-in goal review
 

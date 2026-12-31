@@ -140,6 +140,13 @@ public final class SyntheticAccountServer: Sendable {
         return hold
     }
 
+    /// Read the next page of a backup, then keep its reply until `release` opens.
+    func holdNextBackupPage() -> SyntheticHold {
+        let hold = SyntheticHold()
+        holds.withLock { $0["backup"] = hold }
+        return hold
+    }
+
     /// The records the server holds for one space, whoever sent them.
     func rows(in space: String) -> [Row] { state.withLock { $0.rows.filter { $0.set == "space" && $0.space == space } } }
 
@@ -373,6 +380,51 @@ extension SyntheticAccountServer: SessionTransport {
         }
     }
 
+    private func countPull(_ current: inout State) throws {
+        guard let remaining = current.spacePullsBeforeDrop else { return }
+        if remaining == 0 {
+            current.spacePullsBeforeDrop = nil
+            current.online = false
+            throw SessionError.offline
+        }
+        current.spacePullsBeforeDrop = remaining - 1
+    }
+
+    private static func page(_ current: State, _ set: RecordSet, owner: String, space: String?, kinds: [String],
+                             after: Int64, limit: Int64) -> [RecordValue] {
+        current.rows
+            .filter { $0.set == set.rawValue && $0.owner == owner && $0.space == space
+                && $0.rev > after && kinds.contains($0.kind) }
+            .sorted { $0.rev < $1.rev }
+            .prefix(Int(limit))
+            .compactMap { row -> RecordValue? in
+                guard let data = try? RecordValue(json: Data(row.data.utf8)) else { return nil }
+                return ["kind": .string(row.kind), "id": .string(row.id), "data": data,
+                        "updated_at": data["updatedAt"], "rev": .integer(row.rev)]
+            }
+    }
+
+    /// As row-level security: a space the account isn't in reads as empty.
+    package func backupPage(_ page: BackupPage, for binding: SyncBinding, access: String) async throws -> Data {
+        let rows = try mutate("backup") { current -> [RecordValue] in
+            try requireOnline(current)
+            let account = try owner(access, binding, current)
+            if current.expireRecords == true { throw SessionError.expired }
+            if let space = page.space {
+                try countPull(&current)
+                guard current.memberships[account]?.contains(where: { $0.id == space }) == true else { return [] }
+            }
+            return Self.page(current, page.space == nil ? .account : .space, owner: page.space == nil ? account : "",
+                             space: page.space, kinds: page.kinds.map(\.rawValue), after: page.after,
+                             limit: BackupPage.limit)
+        }
+        if let hold = holds.withLock({ $0.removeValue(forKey: "backup") }) {
+            hold.arrived.open()
+            await hold.release.wait()
+        }
+        return try RecordValue.array(rows).jsonData()
+    }
+
     private func reply(_ request: LifecycleRequest, binding: SyncBinding, access: String) async throws -> LifecycleResponse {
         switch request {
         case .membership:
@@ -412,24 +464,8 @@ extension SyntheticAccountServer: SessionTransport {
                 }
                 guard case .integer(let after) = call["after"], case .integer(let limit) = call["limit"],
                       let kinds = call["kinds"].elements?.compactMap(\.text) else { throw SessionError.unavailable }
-                if set == .space, let remaining = current.spacePullsBeforeDrop {
-                    if remaining == 0 {
-                        current.spacePullsBeforeDrop = nil
-                        current.online = false
-                        throw SessionError.offline
-                    }
-                    current.spacePullsBeforeDrop = remaining - 1
-                }
-                return current.rows
-                    .filter { $0.set == set.rawValue && $0.owner == ownerKey && $0.space == space
-                        && $0.rev > after && kinds.contains($0.kind) }
-                    .sorted { $0.rev < $1.rev }
-                    .prefix(Int(limit))
-                    .compactMap { row -> RecordValue? in
-                        guard let data = try? RecordValue(json: Data(row.data.utf8)) else { return nil }
-                        return ["kind": .string(row.kind), "id": .string(row.id), "data": data,
-                                "updated_at": data["updatedAt"], "rev": .integer(row.rev)]
-                    }
+                if set == .space { try countPull(&current) }
+                return Self.page(current, set, owner: ownerKey, space: space, kinds: kinds, after: after, limit: limit)
             }
             if set == .space, call["rpc"].text == nil, let hold = holds.withLock({ $0.removeValue(forKey: "pull") }) {
                 hold.arrived.open()

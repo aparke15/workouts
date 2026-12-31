@@ -103,7 +103,7 @@ package struct SyncLifecycle: Sendable {
         list.first { $0.id.utf8.elementsEqual(space.id.utf8) }?.role
     }
 
-    private static func membershipReply(_ receive: ReceiveReply) async throws -> [Membership] {
+    static func membershipReply(_ receive: ReceiveReply) async throws -> [Membership] {
         guard case .membership(let rows) = try await receive() else { throw ReplicationError.invalidResponse }
         var ids = Set<[UInt8]>()
         for row in rows {

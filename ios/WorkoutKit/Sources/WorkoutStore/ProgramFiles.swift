@@ -5,11 +5,37 @@ public enum ProgramFileError: Error, Equatable {
     case fullBackup, wrongFormat, unsupportedVersion, deletedProgram, unknownRecords, collision
 }
 
-/// Bind each export selection and import preview to one version of a local store.
+/// Bind each export selection and import preview to one store and one visit
+/// to a space. Signed out, also to the version it was read at.
 fileprivate struct ProgramFileContext: Sendable {
-    let store: WorkoutStore
+    let connection: UUID
     let space: ShownSpace
     let revision: Int64
+}
+
+/// A program file that passed every check that doesn't need the store.
+/// Reading one can be slow. Do it off the main actor and outside a transaction.
+public struct ProgramFile: Sendable {
+    let value: RecordValue
+    let count: Int
+
+    public init(_ data: Data) throws {
+        try Task.checkCancellation()
+        guard data.count <= BackupRules.maxFileBytes else { throw PhoneBackupError.fileTooLarge }
+        let raw = try RecordValue(json: data)
+        if raw["format"] == .string(BackupRules.format) { throw ProgramFileError.fullBackup }
+        guard raw["format"] == .string(ProgramImport.format) else { throw ProgramFileError.wrongFormat }
+        guard raw["version"].int == ProgramImport.version else { throw ProgramFileError.unsupportedVersion }
+        let known: Set<RecordKey> = ["format", "version", "exportedAt", "program"]
+        let arrays = ProgramImport.exported.filter { $0 != .programs }.map { RecordKey($0.rawValue) }
+        guard let keys = raw.fields?.keys, known.union(arrays).isSuperset(of: keys)
+        else { throw ProgramFileError.unknownRecords }
+        count = ProgramImport.exported.reduce(0) { $0 + raw.rows($1).count }
+        guard count <= BackupRules.spaceRows else { throw PhoneBackupError.tooManyRows(.space) }
+        value = try ProgramImport.parse(raw)
+        guard value["program"]["deletedAt"] == .null else { throw ProgramFileError.deletedProgram }
+        try value.checkSlotReferences()
+    }
 }
 
 public enum ProgramFileStatus: Sendable, Equatable {
@@ -83,58 +109,75 @@ private extension RecordValue {
     }
 }
 
-extension WorkoutStore {
-    public func programFiles(in space: ShownSpace) throws -> [ProgramFileEntry] {
-        try command(in: space) { tx in
-            try tx.checkBackupReady()
-            return try tx.programEntries(.init(store: self, space: space, revision: tx.version - 1))
-        }
+extension StoreCommand {
+    private var fileContext: ProgramFileContext {
+        .init(connection: db.connectionID, space: space, revision: snapshotRevision)
     }
 
+    /// A sync can change other rows at any moment while signed in. An import
+    /// only adds new records and an export reads the program again, so only
+    /// the space has to be the same. Signed out, nothing else writes.
+    private func check(_ context: ProgramFileContext) throws {
+        guard context.connection == db.connectionID else { throw PhoneBackupError.stalePreview }
+        guard context.space == space else { throw StoreError.wrongSpace }
+        guard space.owner != .anonymous || context.revision == version - 1 else { throw PhoneBackupError.stalePreview }
+    }
+
+    public func programFiles() throws -> [ProgramFileEntry] {
+        try checkBackupReady()
+        return try programEntries(fileContext)
+    }
+
+    /// Anyone who can see a program may export it, a trainer's client too (web Programs).
     public func exportProgram(_ entry: ProgramFileEntry, at: Int64) throws -> Data {
-        guard entry.context.store === self else { throw PhoneBackupError.stalePreview }
-        return try command(in: entry.context.space) { tx in
-            try tx.checkBackupReady()
-            guard entry.context.revision == tx.version - 1 else { throw PhoneBackupError.stalePreview }
-            return try tx.encodeProgram(entry.id, at: at)
+        try checkBackupReady()
+        try check(entry.context)
+        if space.owner != .anonymous {
+            let program = try record(.programs, key: entry.id)
+            guard program != nil, program?.deletedAt == nil else { throw PhoneBackupError.stalePreview }
         }
+        return try encodeProgram(entry.id, at: at)
     }
 
-    public func previewProgramImport(_ data: Data, in space: ShownSpace) throws -> ProgramFilePreview {
-        try Task.checkCancellation()
-        guard data.count <= BackupRules.maxFileBytes else { throw PhoneBackupError.fileTooLarge }
-        let raw = try RecordValue(json: data)
-        if raw["format"] == .string(BackupRules.format) { throw ProgramFileError.fullBackup }
-        guard raw["format"] == .string(ProgramImport.format) else { throw ProgramFileError.wrongFormat }
-        guard raw["version"].int == ProgramImport.version else { throw ProgramFileError.unsupportedVersion }
-        let known: Set<RecordKey> = ["format", "version", "exportedAt", "program"]
-        let arrays = ProgramImport.exported.filter { $0 != .programs }.map { RecordKey($0.rawValue) }
-        guard let keys = raw.fields?.keys, known.union(arrays).isSuperset(of: keys)
-        else { throw ProgramFileError.unknownRecords }
-        let count = ProgramImport.exported.reduce(0) { $0 + raw.rows($1).count }
-        guard count <= BackupRules.spaceRows else { throw PhoneBackupError.tooManyRows(.space) }
-        let file = try ProgramImport.parse(raw)
-        guard file["program"]["deletedAt"] == .null else { throw ProgramFileError.deletedProgram }
-        try file.checkSlotReferences()
-        return try command(in: space) { tx in
-            try tx.checkBackupReady()
-            guard try tx.checkBackupRowCounts() >= count else { throw PhoneBackupError.tooManyRows(.space) }
-            return ProgramFilePreview(count: count, file: file,
-                                      context: .init(store: self, space: space, revision: tx.version - 1))
-        }
+    /// Imports go into the shown space. A client's programs are their
+    /// trainer's to add (web useCanEdit).
+    public func previewProgramImport(_ file: ProgramFile) throws -> ProgramFilePreview {
+        try checkBackupReady()
+        try checkMayEdit()
+        guard try checkBackupRowCounts() >= file.count else { throw PhoneBackupError.tooManyRows(.space) }
+        return ProgramFilePreview(count: file.count, file: file.value, context: fileContext)
     }
 
     public func confirmProgramImport(_ preview: ProgramFilePreview, _ stamp: TrainingWrite) throws -> ProgramImportResult {
-        guard preview.context.store === self else { throw PhoneBackupError.stalePreview }
-        return try command(in: preview.destination) { tx in
-            try tx.checkBackupReady()
-            guard preview.context.revision == tx.version - 1 else { throw PhoneBackupError.stalePreview }
-            let id = try tx.importProgram(preview.file, stamp)
-            // A successful import must still fit in a complete B2 phone backup.
-            _ = try tx.checkedPhoneBackup(at: stamp.at)
-            let context = ProgramFileContext(store: self, space: preview.destination, revision: tx.version)
-            return try ProgramImportResult(id: id, entries: tx.programEntries(context), snapshot: tx.trainingSnapshot())
-        }
+        try checkBackupReady()
+        try checkMayEdit()
+        try check(preview.context)
+        let id = try importProgram(preview.file, stamp)
+        // A successful import must still fit in a complete phone backup.
+        _ = try checkedPhoneBackup(at: stamp.at)
+        return try ProgramImportResult(id: id, entries: programEntries(fileContext), snapshot: trainingSnapshot())
+    }
+}
+
+/// Signed-out calls straight to the writer.
+extension WorkoutStore {
+    public func programFiles(in space: ShownSpace) throws -> [ProgramFileEntry] {
+        try command(in: space) { try $0.programFiles() }
+    }
+
+    public func exportProgram(_ entry: ProgramFileEntry, at: Int64) throws -> Data {
+        guard entry.context.connection == database.connectionID else { throw PhoneBackupError.stalePreview }
+        return try command(in: entry.context.space) { try $0.exportProgram(entry, at: at) }
+    }
+
+    public func previewProgramImport(_ data: Data, in space: ShownSpace) throws -> ProgramFilePreview {
+        let file = try ProgramFile(data)
+        return try command(in: space) { try $0.previewProgramImport(file) }
+    }
+
+    public func confirmProgramImport(_ preview: ProgramFilePreview, _ stamp: TrainingWrite) throws -> ProgramImportResult {
+        guard preview.context.connection == database.connectionID else { throw PhoneBackupError.stalePreview }
+        return try command(in: preview.destination) { try $0.confirmProgramImport(preview, stamp) }
     }
 }
 

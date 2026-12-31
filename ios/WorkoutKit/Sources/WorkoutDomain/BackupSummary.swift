@@ -3,7 +3,7 @@ import Foundation
 func grouped(_ count: Int) -> String { count.formatted(.number.locale(Locale(identifier: "en_US"))) }
 
 extension BackupRules {
-    static func sectionLabel(_ s: RecordValue) -> String {
+    public static func sectionLabel(_ s: RecordValue) -> String {
         let name = s["name"].text ?? ""
         if s["id"] == .null { return name }
         if s["role"] == "client" { return "training with your trainer" }
