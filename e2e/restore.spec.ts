@@ -139,12 +139,16 @@ test("a restore isn't stuck behind another tab whose sync the server never answe
     const response = await route.fetch();
     late = () => route.fulfill({ response }).catch(() => undefined);
   });
+  // This tab's pushes fail until that one is on its way, so only the other tab can send the edit
+  // below. Opening a tab starts a sync in both, and on a slow machine this one's was still running
+  // after the edit, and sent it.
+  await page.route('**/rest/v1/rpc/push_records', (route) => (late ? route.continue() : route.abort()));
   await stuck.getByRole('button', { name: 'program options' }).click();
   await stuck.getByRole('button', { name: 'edit program' }).click();
   await stuck.getByLabel('name').fill('renamed there');
   await stuck.getByLabel('name').blur();
-  // At once: 2 s after the edit, either tab would send it. Not with "sync now": if a sync is under
-  // way already and sends it, the button is disabled until that one gives up.
+  // At once, not 2 s after the edit. Not with "sync now": if a sync is under way already and sends
+  // it, the button is disabled until that one gives up.
   await stuck.goto('/#/sync');
   await stuck.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect.poll(() => late !== undefined).toBe(true);
