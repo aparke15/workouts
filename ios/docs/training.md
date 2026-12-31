@@ -338,12 +338,16 @@ Run `ios/scripts/verify.sh` for these synthetic checks.
 
 The add-exercise and **Swap for today** forms suggest names from the web's
 built-in catalog. It ships inside the app, so it works signed out in
-airplane mode. A name is still any text. The library never renames an
+airplane mode. Signed in, the [shared library](#shared-exercise-library)
+is searched with it. A name is still any text. The library never renames an
 exercise, changes how it is logged or saves anything by itself.
 
 - **Add exercise.** Type part of a name, an alias such as "rdl" or several
   words in any order. Up to five suggestions appear under the field. Tapping
-  one fills in its name. Once the text is a library name, the form shows
+  one fills in its name. Names you have logged before come first, under
+  **Done before**, signed in or not. They match any metric, and picking one
+  also selects how you logged it. A name listed there isn't repeated in the
+  suggestions. Once the text is a library name, the form shows
   what it works and its **Coaching cues**. **Use coaching cues** copies them
   into **Notes** when the notes are empty. It is not offered over notes you
   have written. Suggestions follow the selected metric, **Weight and reps**
@@ -378,6 +382,36 @@ The picker and logger keep their own lightweight cues even if the guide
 resource cannot be loaded. Only a resolved catalog name can be used to
 construct a demo search URL. Lookup itself makes no network request.
 
+### Shared exercise library
+
+Signed in, search, swap suggestions, the muscle map, coaching cues and
+[guides](guides.md) also know the exercises other people suggested and we
+approved, plus your own that are **Waiting for review**. A built-in name
+always wins over a shared one with the same name.
+
+- **Suggesting.** When a new name isn't in the library, the add-exercise
+  form offers **Add to the shared exercise library**. It starts on, as on
+  web, and turning it off keeps the exercise to yourself. Muscles, equipment
+  and a how-to are optional. The name, how it is logged and those choices
+  are sent, never sets, notes or who added it. A how-to that breaks a limit
+  or has a link says so and is left out. Timers are never shared.
+- **Review.** Suggestions are approved, corrected or rejected on the web only, by a
+  library admin. The phone has no review screen. Until one is
+  approved, only its author can see it.
+- **Offline.** The suggestion is saved in the same transaction as the
+  exercise and waits on the phone, up to 50 of them. It is
+  sent with a later sync, only for the account that made it. The last list
+  received stays on the phone, so shared exercises keep working when the
+  connection drops. Signing out sends what is waiting if it can, then clears
+  the saved list and the queue. See [Accounts and sync](auth-sync.md#shared-exercise-library).
+
+`SharedLibrary` in `WorkoutDomain` follows `parseSharedEntry` and
+`combineLibrary` in `src/domain/library.ts`. Everything from the server is
+untrusted text: a row with a bad name, metric or id is dropped, unknown
+muscles and equipment are removed, and a how-to outside the limits of
+`src/domain/howto.ts` is ignored. A shared exercise has no demo or external
+search.
+
 ### Refresh the bundled library
 
 Nothing in the bundled file is typed by hand. After changing the catalog
@@ -390,7 +424,10 @@ pnpm ios:library
 It writes the bundled library, exercise guides and
 `Tests/WorkoutDomainTests/LibraryCases/library-search.json`, the web's
 answers to synthetic searches, exact names, swap suggestions and cues as
-notes. `pnpm test` checks for outdated outputs, reconstructs the full
+notes. It also writes `LibraryCases/shared-library.json`: which server rows
+and how-tos the web accepts, and its search, swap and muscle answers with
+shared exercises added.
+`SharedLibraryTests` replays that file in Swift. `pnpm test` checks for outdated outputs, reconstructs the full
 instructions and checks every animation key against the catalog. It also
 applies the phone's rules to the bundled file for every name, alias and
 related name in the catalog and compares them with the web functions.
@@ -401,8 +438,9 @@ swap suggestions and cues after an offline relaunch in the simulator.
 
 ### Differences from web
 
-- Only the built-in catalog. The shared library, suggestions waiting for
-  review and "done before" names from your history are not on the phone.
+- Library suggestions follow the selected metric. Web searches every metric
+  and switches to the one picked.
+- Reviewing suggestions is on the web only.
 - [Exercise guides](guides.md) include offline instructions and
   [64 native demos](demo-player.md). Tap Play to load a demo.
   The app updates media with the installed build. External searches

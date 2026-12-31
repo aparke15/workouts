@@ -68,6 +68,12 @@ public actor AccountService {
     private var life = CoachingLife()
     /// A chosen account type never changes, so it is asked for once.
     private var chosenType: (account: String, type: AccountType)?
+    /// The grant whose shared library is being refreshed (LibrarySync), and
+    /// whether to go round again when that finishes.
+    var libraryRun: ScopeToken?
+    var libraryAgain = false
+    var openScope: ScopeToken? { phase == .ready ? context?.scope : nil }
+    func time() -> Int64 { environment.now() }
 
     public init(store: WorkoutStore, environment: AccountEnvironment,
                 stamp: @escaping @Sendable () -> TrainingWrite) {
@@ -105,6 +111,8 @@ public actor AccountService {
         epoch &+= 1
         life.end()
         life = CoachingLife()
+        libraryRun = nil
+        libraryAgain = false
         context = nil
         spaceLocked = false
         pending = 0
@@ -676,7 +684,10 @@ public actor AccountService {
     /// workout refuse unless the caller confirmed discarding them.
     public func signOut(discardUnsent: Bool, online: Bool) async throws -> AccountSnapshot {
         guard phase == .ready, coordinator != nil else { throw AccountError.locked }
-        if online && !discardUnsent { _ = await sync(online: true) }
+        if online && !discardUnsent {
+            _ = await sync(online: true)
+            if activity == .idle { await sendWaitingSuggestions() }
+        }
         guard phase == .ready, let session = coordinator, !syncing else { throw AccountError.busy }
         syncing = true
         defer { syncing = false }

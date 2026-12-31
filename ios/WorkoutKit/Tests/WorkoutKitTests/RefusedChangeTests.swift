@@ -283,7 +283,7 @@ final class RefusedChangeTests: XCTestCase {
             (try db.integer("SELECT max(version) FROM migrations"), try db.integer(rows),
              try db.integer("SELECT count(*) FROM active_session"), try db.integer("SELECT count(*) FROM backup_times WHERE synced_at IS NOT NULL"))
         }
-        XCTAssertEqual(after.0, 14)
+        XCTAssertEqual(after.0, 15)
         XCTAssertEqual(after.1, before)
         XCTAssertEqual(after.2, 1)
         XCTAssertEqual(after.3, 0)

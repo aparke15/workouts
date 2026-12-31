@@ -130,6 +130,7 @@ final class AccountModel {
             if arguments.contains("-syntheticRemoved") {
                 server.removeMembership("client@example.invalid", space: "space-coach")
             }
+            if arguments.contains("-syntheticLibrary") { server.seedLibrary() }
             if arguments.contains("-syntheticLoadFails") { server.refuseSpacePulls(.max) }
             if arguments.contains("-syntheticLoadFailsOnce") { server.refuseSpacePulls(1) }
             if arguments.contains("-syntheticRevoke") { server.revokeSessions() }
@@ -609,6 +610,21 @@ final class AccountModel {
         snapshot = next
         scheduleLoadingRetry()
         await settleTraining(reload: synced)
+        if synced, next.lastSyncedAt != nil { refreshLibrary() }
+    }
+
+    /// The last step of a sync (web refreshLibrary). It has its own task, so a
+    /// slow answer never holds up training, a switch or a sign-out.
+    private func refreshLibrary() {
+        guard let service, let scope = snapshot.context?.scope else { return }
+        let online = online
+        Task { [weak self] in
+            let changed = await service.refreshLibrary(in: scope, online: online)
+            guard let self else { return }
+            if changed, let training = self.training, training.accountScope == scope { await training.loadLibrary() }
+            // A session the server no longer accepts closed during the refresh.
+            if await !service.isCurrent(scope) { self.run { service, _ in await service.snapshot() } }
+        }
     }
 
     /// Only a removal changes the space of a signed-in account by itself.

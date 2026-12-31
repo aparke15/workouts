@@ -259,7 +259,7 @@ extension WorkoutStoreTests {
         XCTAssertEqual(try backup.integer("SELECT max(version) FROM migrations"), 11)
         XCTAssertEqual(try backup.integer("SELECT count(*) FROM records"), 1)
         try await store.command(in: .local) { tx in
-            XCTAssertEqual(try tx.db.integer("SELECT max(version) FROM migrations"), 14)
+            XCTAssertEqual(try tx.db.integer("SELECT max(version) FROM migrations"), 15)
             XCTAssertEqual(try tx.timerLibrary().saved.first?.name, "Legacy")
             XCTAssertEqual(try tx.pendingKeys(.timers), ["keep"])
             XCTAssertNil(try tx.resumedTimers())

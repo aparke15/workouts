@@ -312,6 +312,26 @@ without a membership it can read and write nothing.
 For a Debug run, add `-syntheticLostDeletion`, `-syntheticRefuseDeletion` or
 `-syntheticDeletedElsewhere` to `-checkOfflineLaunch -syntheticAccount`.
 
+## Shared exercise library
+
+After a sync, `AccountService.refreshLibrary` sends waiting suggestions
+(`library_submit`), then reads the list (`library_list`) when something was
+sent or the saved copy is an hour old, like web `refreshLibrary`. It runs in
+its own task, and a failure never fails the sync.
+
+- Both calls go through the [seam for feature views](#the-seam-for-feature-views),
+  so a reply for an account that is no longer open is discarded.
+- Migration 14 adds `shared_library`: one row per account with the list, the
+  queue and when the list was read. A suggestion is only sent for the
+  account whose row it is in. A signed-out store has no row.
+- A refusal that will never pass (`22023` invalid, `54000` over a limit)
+  drops the suggestion, as on web. Anything else keeps it for the next sync.
+  A lost reply is safe to repeat: the server keeps one suggestion per name
+  and author.
+- Signing out sends the queue once if the last sync got through, then
+  deletes the row. Removing a closed account's data deletes it too.
+- Reviewing stays on the web, for accounts in `library_admins`.
+
 ## The live gate
 
 `LiveSync.isEnabled` is a reviewed one-line change, never a launch
@@ -512,6 +532,7 @@ for the remaining cases, including refused writes and conflicting goals.
 | `-syntheticRemoved` | The trainer removes `client@example.invalid` from their space |
 | `-syntheticRevoke` | Revokes every session at launch |
 | `-syntheticPeerRename` | Renames Program A to Winter training on the synthetic server at launch. The first foreground sync must bring the new name to the phone. |
+| `-syntheticLibrary` | Two approved exercises in the synthetic shared library, one with a how-to |
 | `-syntheticShortSession` | Access tokens last eight seconds |
 | `-syntheticRefuseSettings` | The server refuses `accountSettings` pushes |
 | `-lateReply <edit>` | In the offline synthetic fixture, open account B after the store reply for A but before the screen handles it. Choose `setting`, `timer`, `skip`, `correction`, `body`, or `theme` with `-failFirstTheme`. |

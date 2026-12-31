@@ -273,6 +273,12 @@ space's role, name, trainer email and member count from the last list the
 server returned, with the generation it belongs to. An offline launch needs
 it. It is cleared when the shown space changes and removed at sign-out.
 
+Version 15 adds `shared_library`, one row per account with the saved
+[shared exercises](training.md#shared-exercise-library), the suggestions
+waiting to be sent and when the list was read. It starts empty and changes
+no existing row. `testSharedLibraryUpgradeFromThirteenKeepsRowsAndRetries`
+forces a failed upgrade, then retries it.
+
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.
 A row is pending or refused, never both. The web keeps an edited refused record

@@ -66,6 +66,8 @@ public final class SyntheticAccountServer: Sendable {
         var shares: [String]?
         var serial: Int?
         var wrongCodes: [String: Int]?
+        /// The shared exercise library (SyntheticLibrary).
+        var library: [SharedExercise]?
         var events: [String] = []
         /// Deleted accounts, their unexpired tokens and a planned fault.
         var deleted: [String]?

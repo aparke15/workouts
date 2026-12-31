@@ -9,9 +9,11 @@ import WorkoutStore
 /// that only the client controls. Debug builds only.
 extension SyntheticAccountServer {
     /// Apply the next call of this operation, then keep its reply until `release` opens.
-    func hold(_ operation: CoachingOperation) -> SyntheticHold {
+    func hold(_ operation: CoachingOperation) -> SyntheticHold { hold(operation.rawValue) }
+
+    func hold(_ operation: String) -> SyntheticHold {
         let hold = SyntheticHold()
-        holds.withLock { $0[operation.rawValue] = hold }
+        holds.withLock { $0[operation] = hold }
         return hold
     }
 
@@ -24,14 +26,17 @@ extension SyntheticAccountServer {
     }
 
     package func scoped(_ request: ScopedRequest, for binding: SyncBinding, access: String) async throws -> Data {
-        guard let operation = CoachingOperation(rawValue: request.operation) else { throw SessionError.unavailable }
+        let library = LibraryOperation(rawValue: request.operation), operation = CoachingOperation(rawValue: request.operation)
+        guard library != nil || operation != nil else { throw SessionError.unavailable }
         let body = try RecordValue(json: request.body)
-        let reply = try mutate(operation.rawValue) { current -> RecordValue in
+        let reply = try mutate(request.operation) { current -> RecordValue in
             try requireOnline(current)
             let account = try owner(access, binding, current)
+            if let library { return self.library(library, body, account, &current) }
+            guard let operation else { throw SessionError.unavailable }
             return try answer(operation, body, account, &current)
         }
-        if let hold = holds.withLock({ $0.removeValue(forKey: operation.rawValue) }) {
+        if let hold = holds.withLock({ $0.removeValue(forKey: request.operation) }) {
             hold.arrived.open()
             await hold.release.wait()
         }
