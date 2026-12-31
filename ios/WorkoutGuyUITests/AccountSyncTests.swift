@@ -124,6 +124,27 @@ final class AccountSyncTests: XCTestCase {
         never("Program A")
     }
 
+    /// On iOS 18, a page that opened in the moment the header's height changed took touches only down to
+    /// the old height. That left a dead strip above the tab bar, but only on the first page opened after a start.
+    func testAccountTakesTouchesDownToTheTabBar() {
+        launch()
+        signIn("a@example.invalid")
+        app.terminate()
+        launch()
+        // Another change of the header would hide the fault.
+        XCTAssertTrue(app.buttons["account.openSync"].firstMatch.wait(for: \.label, toEqual: "Sync: synced", timeout: 12))
+        RunLoop.current.run(until: .now.addingTimeInterval(1))
+        tap("tab.account")
+        let text = app.scrollViews.firstMatch.staticTexts.firstMatch
+        XCTAssertTrue(text.settlesOnScreen())
+        let before = text.frame.minY
+        let start = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.midX, dy: app.buttons["tab.account"].firstMatch.frame.minY - 8))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -150)),
+                    withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertLessThan(text.frame.minY, before - 100, "The page must scroll from just above the tab bar")
+    }
+
     func testProgramsSavedBeforeSignInMoveIntoTheAccount() {
         launch()
         tap("tab.workout")

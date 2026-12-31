@@ -14,6 +14,10 @@ struct WorkoutGuyApp: App {
     @State private var appTheme = AppTheme()
     @State private var clockRevision = 0
     @State private var tab = WorkoutTab.workout
+    /// The page that the header is about. Its height differs between pages. On iOS 18, a page that opens
+    /// in the same moment as its height changes takes touches only down to the old height, so the header
+    /// changes just after the page.
+    @State private var headerTab = WorkoutTab.workout
     @State private var showBackups = false
 
     private struct DeadlineTaskID: Equatable {
@@ -36,9 +40,9 @@ struct WorkoutGuyApp: App {
                         && model.timerLibrary == nil && model.snapshot?.draft == nil
                     if model.snapshot?.session == nil || model.snapshot?.session?.interval?.run != nil {
                         HStack {
-                            if browsing && tab != .workout {
-                                Text(tab.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                                    .accessibilityIdentifier("heading.\(tab.rawValue)")
+                            if browsing && headerTab != .workout {
+                                Text(headerTab.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                                    .accessibilityIdentifier("heading.\(headerTab.rawValue)")
                             } else {
                                 Image(systemName: "dumbbell.fill").foregroundStyle(.themeHit).accessibilityHidden(true)
                                 Text("workout guy")
@@ -57,12 +61,12 @@ struct WorkoutGuyApp: App {
                                 .accessibilityHint("Opens Account")
                                 .accessibilityIdentifier("account.openSync")
                             }
-                            if browsing, tab == .workout, let lineup = model.snapshot?.lineup {
+                            if browsing, headerTab == .workout, let lineup = model.snapshot?.lineup {
                                 WorkoutTools(lineup: lineup, showBackups: $showBackups)
                             }
                         }
                         .padding()
-                        if browsing, tab == .workout { AccountSpaceChip() }
+                        if browsing, headerTab == .workout { AccountSpaceChip() }
                     }
                     if account.gatesTraining(model) {
                         AccountGateView()
@@ -119,6 +123,7 @@ struct WorkoutGuyApp: App {
                 .modifier(AccountSpaces())
                 .modifier(AccountDeletion())
                 .modifier(AccountCoaching())
+                .onChange(of: tab) { DispatchQueue.main.async { headerTab = tab } }
                 .onChange(of: account.switches) {
                     // Stay put if the person has moved on (web Spaces.act).
                     if tab == .account { tab = .workout }
