@@ -117,8 +117,7 @@ for key, style, step, length in [
     ("smith machine reverse lunge", "back", "backward", 80),
     ("kettlebell reverse lunge", "bells", "backward", 78),
     ("kettlebell lunge press", "press", "backward", 99),
-    ("kettlebell offset reverse lunge and press", "offset", "backward", 101),
-    ("curtsey lunges", "pair", "cross", 78),
+    ("curtsy lunge", "pair", "cross", 78),
     ("split squat", "clasp", "split", 69),
     ("isometric split squat", "clasp", "split", 72),
     ("dumbbell split squat", "pair", "split", 73),
@@ -133,5 +132,5 @@ for key, style, step, length in [
     add(key, split, style=style, move=step, guided=guided, twist="rotational" in key, hold=freeze,
         frames=length, side=1, loop=not freeze, az=28 if step == "cross" else 43 if guided else 54,
         bilateral=["front delts"] if style == "press" else (),
-        el=14, variant={"step-back lunge": "bodyweight", "curtsey lunges": "dumbbells",
+        el=14, variant={"step-back lunge": "bodyweight", "curtsy lunge": "dumbbells",
                         "kettlebell lunge press": "double kettlebell"}.get(key))

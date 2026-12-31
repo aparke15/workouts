@@ -92,6 +92,31 @@ final class ExerciseLibraryTests: XCTestCase {
         XCTAssertTrue(cases.swaps.contains { $0.names.count == 5 })
     }
 
+    func testJumpsAreOnlySwappedForJumps() {
+        XCTAssertEqual(library.find("depth jump")?.plyometric, .high)
+        XCTAssertNil(library.find("back squat")?.plyometric)
+        for entry in library.entries {
+            for other in library.similar(to: entry.name) {
+                XCTAssertEqual(entry.plyometric == nil, other.plyometric == nil, "\(entry.name) → \(other.name)")
+            }
+        }
+    }
+
+    func testNewExerciseStarts() {
+        func start(_ metric: PhoneMetric, _ intensity: PlyometricIntensity?) -> [String] {
+            let s = ExerciseStart(metric: metric, plyometric: intensity)
+            return [s.range, s.rest, s.progression]
+        }
+        XCTAssertEqual(start(.weighted, nil), ["8-12", "90", "double_progression"])
+        XCTAssertEqual(start(.repsOnly, nil), ["8-15", "90", "double_progression"])
+        XCTAssertEqual(start(.time, nil), ["30s-45s", "90", "double_progression"])
+        XCTAssertEqual(start(.repsOnly, .low), ["10-15", "60", "none"])
+        XCTAssertEqual(start(.repsOnly, .medium), ["4-6", "120", "none"])
+        XCTAssertEqual(start(.weighted, .high), ["2-3", "180", "none"])
+        XCTAssertEqual(start(.time, .low), ["30s-45s", "60", "none"])
+        XCTAssertEqual(start(.interval, .high), ["8-15", "90", "double_progression"])
+    }
+
     func testCuesAsNotesMatchWeb() throws {
         let cases = try LibraryCases.load()
         XCTAssertGreaterThan(cases.notes.count, 10)

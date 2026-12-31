@@ -111,4 +111,4 @@ def getup(rig, t):
     return f
 
 
-add("kettlebell turkish get ups", getup, side=1, bilateral=["abs", "glutes"], frames=176, az=31, el=18)
+add("kettlebell turkish get-up", getup, side=1, bilateral=["abs", "glutes"], frames=176, az=31, el=18)

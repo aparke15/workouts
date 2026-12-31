@@ -107,7 +107,6 @@ def dead_bug(rig, t):
 
 
 add("lying leg raise", legs, mode="floor", az=66, el=22)
-add("leg raise", legs, mode="bench", az=62, el=20, variant="flat bench")
 add("flutter kicks", legs, mode="flutter", az=45, el=27, frames=68)
 add("scissor kicks", legs, mode="scissor", az=26, el=34, frames=84)
 add("six inch hold", legs, mode="hover", az=68, el=18, frames=91, until=0.6)

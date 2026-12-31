@@ -1,5 +1,6 @@
 import exercisesCsv from '../data/exercises/exercises.json';
 import gridView from '../data/exercises/grid-view.json';
+import plyometrics from '../data/exercises/plyometrics.json';
 import type { LibraryEntry } from './library';
 
 /*
@@ -16,7 +17,7 @@ export interface ExerciseFile {
 }
 
 /** In priority order. */
-export const SOURCES = [exercisesCsv, gridView] as ExerciseFile[];
+export const SOURCES = [exercisesCsv, gridView, plyometrics] as ExerciseFile[];
 
 /**
  * A loose key for spotting the same exercise under slightly different names: no case, spacing,
@@ -37,7 +38,7 @@ export function looseKey(name: string): string {
 /**
  * The imported entries that add something: not the same as a hand-written entry or alias,
  * including with its equipment in front ("barbell deadlift" is "deadlift", done with a barbell),
- * and not the same as an entry from an earlier file.
+ * not the same as an entry from an earlier file, and not another imported entry's alias.
  */
 export function importedEntries(curated: LibraryEntry[], sources: ExerciseFile[] = SOURCES): LibraryEntry[] {
   const taken = new Set<string>();
@@ -47,19 +48,23 @@ export function importedEntries(curated: LibraryEntry[], sources: ExerciseFile[]
       for (const q of c.equipment) taken.add(looseKey(`${q} ${n}`));
     }
   }
+  const aliasOf = new Map(sources.flatMap((f) => f.exercises.flatMap((x) => (x.aliases ?? []).map((a) => [looseKey(a), x.name] as const))));
   const out: LibraryEntry[] = [];
   for (const file of sources) {
     for (const x of file.exercises) {
       const k = looseKey(x.name);
-      if (taken.has(k)) continue;
+      // An old spelling can have the same key as the entry it belongs to ("situp" and "sit-up").
+      if (taken.has(k) || (aliasOf.get(k) ?? x.name) !== x.name) continue;
       taken.add(k);
       out.push({
         name: x.name,
+        ...(x.aliases ? { aliases: x.aliases } : {}),
         metric: x.metric,
         muscles: x.muscles,
         ...(x.mains ? { mains: x.mains } : {}),
         equipment: x.equipment,
         ...(x.stretch ? { stretch: true } : {}),
+        ...(x.plyometric ? { plyometric: x.plyometric } : {}),
       });
     }
   }

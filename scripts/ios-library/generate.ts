@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { importedEntries } from '../../src/domain/catalog';
 import { cuesAsNotes, HOWTO_FORMAT, parseHowTo, type HowTo } from '../../src/domain/howto';
-import { BUILT_IN, findInLibrary, libraryKey, searchLibrary, similarTo, type LibraryEntry } from '../../src/domain/library';
+import { BUILT_IN, CURATED, findInLibrary, libraryKey, searchLibrary, similarTo, type Intensity, type LibraryEntry } from '../../src/domain/library';
 import type { LibraryMetric } from '../../src/domain/types';
 
 /*
@@ -30,6 +29,8 @@ export interface BundledEntry {
   metric: LibraryMetric;
   muscles: string[];
   stretch?: true;
+  /** A jump, hop, bound or throw, and how hard it is. */
+  plyometric?: Intensity;
   /** How many of `muscles` are main ones. 1 when left out. */
   mains?: number;
   equipment: string[];
@@ -62,16 +63,10 @@ export interface Cases {
   notes: [string, string][];
 }
 
-/**
- * How many of the built-ins are hand-written. They come first, and unlike imported entries they
- * always carry an `aliases` key. Checked against the catalog's own split so a change there fails here.
- */
+/** How many of the built-ins are hand-written. They come first. */
 export function curatedCount(): number {
-  const n = BUILT_IN.findIndex((x) => !Object.hasOwn(x, 'aliases'));
-  const count = n < 0 ? BUILT_IN.length : n;
-  const rest = importedEntries(BUILT_IN.slice(0, count));
-  if (JSON.stringify(rest) !== JSON.stringify(BUILT_IN.slice(count))) throw new Error('could not tell hand-written entries from imported ones');
-  return count;
+  if (CURATED.some((x, i) => BUILT_IN[i] !== x)) throw new Error('the hand-written entries no longer come first');
+  return CURATED.length;
 }
 
 function howTos(): Record<string, HowTo> {
@@ -111,6 +106,7 @@ export function bundledEntries(): BundledEntry[] {
     metric: x.metric,
     muscles: x.muscles,
     ...(x.stretch ? { stretch: true as const } : {}),
+    ...(x.plyometric ? { plyometric: x.plyometric } : {}),
     ...(x.mains === undefined || x.mains === 1 ? {} : { mains: x.mains }),
     equipment: x.equipment,
     ...(i < curated ? { curated: true as const } : {}),
@@ -174,7 +170,9 @@ export function cases(): Cases {
     swaps.push({ name, metric, names: names(similarTo(name, BUILT_IN).filter((e) => e.metric === metric).slice(0, 5)) });
   for (const x of hand) swap(x.name, x.metric);
   for (const x of every(imported, 10)) swap(x.name, x.metric);
-  for (const x of every(hand, 6)) for (const a of x.aliases ?? []) swap(a.toUpperCase(), x.metric);
+  for (const x of [...every(hand, 6), ...every(imported.filter((x) => x.aliases), 6)]) for (const a of x.aliases ?? []) swap(a.toUpperCase(), x.metric);
+  // Jumps are only offered for jumps, whichever way round.
+  for (const n of ['depth jump', 'trap bar jump', 'hack squat', 'pistol squat', 'bodyweight calf raise']) swap(n, findInLibrary(n, BUILT_IN)!.metric);
   // Logged another way than the catalog says, a timer, and names that aren't in the catalog.
   swap('plank', 'weight_reps');
   swap('bench press', 'reps_only');
@@ -183,7 +181,7 @@ export function cases(): Cases {
   swap('curl', 'weight_reps');
   swap('', 'weight_reps');
 
-  const lookups = [...TYPED, ...every(hand, 3).flatMap((x) => [x.name, ...(x.aliases ?? []), ...(x.related ?? [])]), ...names(every(imported, 25))];
+  const lookups = [...TYPED, ...every(hand, 3).flatMap((x) => [x.name, ...(x.aliases ?? []), ...(x.related ?? [])]), ...names(every(imported, 25)), ...imported.flatMap((x) => x.aliases ?? [])];
   const how = howTos();
   const noted = [...every(hand, 4), ...every(imported, 60)];
 
