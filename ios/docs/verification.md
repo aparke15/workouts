@@ -38,8 +38,8 @@ The account gets five Macs at once, shared by all runs of all branches.
 GitHub drops a job that has waited 15 minutes for a machine and shows it as
 cancelled. So each Mac has a queue where jobs can wait for hours, and `plan`
 puts every job into the one that will be free first. The parts of a full run
-only use Macs 1 to 4, so one Mac is always left for a few tests. This shows
-the queues:
+only use Macs 1 to 3, so two Macs are always left for shorter jobs. This
+shows the queues:
 
 ```sh
 for mac in 1 2 3 4 5; do gh api "repos/{owner}/{repo}/actions/concurrency_groups/ios-tests-mac-$mac" \
@@ -57,7 +57,7 @@ has these jobs:
 | `plan` | Checks the inputs and [the scripts](../scripts/test_ci.py), then picks the jobs ([ci.py](../scripts/ci.py)) |
 | `swift` | All Swift tests on the Mac itself |
 | `build` | One build for each iOS version, which every part of that version tests |
-| `iOS 27, part 1/4` … | A quarter of the UI tests on a fresh simulator. The first part also has the unit tests |
+| `iOS 27, part 1/3` … | A third of the UI tests on a fresh simulator. The first part also has the unit tests |
 | `report` | Joins the results, lists the failures and is red unless everything passed |
 
 `report` replaces the checks at the end of `verify.sh`. It fails if a test
