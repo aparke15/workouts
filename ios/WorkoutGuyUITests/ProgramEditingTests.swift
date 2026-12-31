@@ -156,7 +156,9 @@ final class ProgramEditingTests: XCTestCase {
         let secondHandle = handles.element(boundBy: 1)
         XCTAssertTrue(firstHandle.wait(for: \.isHittable, toEqual: true, timeout: 4))
         XCTAssertTrue(secondHandle.isHittable)
-        firstHandle.press(forDuration: 0.6, thenDragTo: secondHandle)
+        // Hold at the end: a slow Mac shows the lifted row late, and iOS drops
+        // nothing when the finger is gone before that.
+        firstHandle.press(forDuration: 0.6, thenDragTo: secondHandle, withVelocity: .default, thenHoldForDuration: 1)
         XCTAssertLessThan(press.frame.midY, archive.frame.midY)
         tap("edit.day.done")
         tap("edit.save")
