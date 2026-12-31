@@ -71,7 +71,8 @@ struct AccountDeletionView: View {
                     if account.snapshot.accountDeleted {
                         done
                     } else {
-                        if let problem = account.deletionProblem { failed(problem) }
+                        // Next to the button once there is one, or it can be out of sight.
+                        if account.deletionReview == nil, let problem = account.deletionProblem { failed(problem) }
                         if let review = account.deletionReview {
                             explanation(review)
                             AccountDeletionBackup()
@@ -190,6 +191,7 @@ struct AccountDeletionView: View {
                 .focused($typing)
                 .submitLabel(.done)
                 .accessibilityIdentifier("delete.typed")
+            if let problem = account.deletionProblem { failed(problem) }
             Button("Delete my account", role: .destructive) {
                 typing = false
                 account.deleteAccount()

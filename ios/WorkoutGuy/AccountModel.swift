@@ -123,6 +123,8 @@ final class AccountModel {
             let server = SyntheticAccountServer(options: options, file: directory.appending(path: "server.json"),
                                                 now: { TrainingModel.now })
             if arguments.contains("-syntheticServerOffline") { server.setOnline(false) }
+            // The server file keeps an earlier launch's lost connection.
+            if arguments.contains("-syntheticServerOnline") { server.setOnline(true) }
             if arguments.contains("-syntheticLoadFails") { server.refuseSpacePulls(.max) }
             if arguments.contains("-syntheticLoadFailsOnce") { server.refuseSpacePulls(1) }
             if arguments.contains("-syntheticRevoke") { server.revokeSessions() }
@@ -450,6 +452,9 @@ final class AccountModel {
     func startDeletion() {
         deletionReview = nil
         deletionProblem = nil
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-syntheticOfflineDeletion") { synthetic?.setOnline(false) }
+        #endif
         deletingAccount = true
     }
 

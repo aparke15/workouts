@@ -126,9 +126,9 @@ final class AccountDeletionTests: XCTestCase {
         never("Program A")
         app.terminate()
 
-        launch()
+        launch(["-syntheticServerOnline"])
         let notice = app.alerts["Your account was deleted"]
-        XCTAssertTrue(notice.waitForExistence(timeout: 12))
+        XCTAssertTrue(notice.waitForExistence(timeout: 12), "The deletion finished without saying so")
         notice.buttons["OK"].tap()
         tap("tab.account")
         XCTAssertTrue(app.buttons["account.signIn"].waitForExistence(timeout: 8))
@@ -153,7 +153,7 @@ final class AccountDeletionTests: XCTestCase {
     func testDeletingNeedsAConnection() {
         signInAndSeePrograms()
         app.terminate()
-        launch(["-syntheticServerOffline"])
+        launch(["-syntheticOfflineDeletion"])
         tap("tab.account")
         tap("account.delete")
         XCTAssertTrue(any("delete.problem").waitForExistence(timeout: 12))
