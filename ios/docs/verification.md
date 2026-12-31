@@ -1,6 +1,30 @@
-# Build and verify on Gaius
+# Build and verify on GitHub or Gaius
 
 [Back to the iPhone guide](../README.md)
+
+## Verify on GitHub
+
+[ios-tests.yml](../../.github/workflows/ios-tests.yml) runs this suite on
+GitHub's Macs, on iOS 26 and iOS 27. Pushing a `release/ios-*` branch
+starts it. For any other branch, push it and start the run by hand. The
+branch needs the workflow file, so merge `main` into an older one first.
+
+```sh
+# Everything, on both iOS versions
+gh workflow run ios-tests.yml --ref my-branch
+# Everything, on one of them
+gh workflow run ios-tests.yml --ref my-branch -f ios=27
+# A few tests, with the selectors of verify.sh
+gh workflow run ios-tests.yml --ref my-branch -f ios=27 -f tests="--filter 'testReplayV2|testKillBeforeCommit'"
+gh workflow run ios-tests.yml --ref my-branch -f ios=26 -f tests="-only-testing:WorkoutGuyUITests/GymTrainingTests"
+# Find the run and follow it
+gh run list --workflow ios-tests.yml --branch my-branch
+gh run watch RUN_ID --exit-status
+```
+
+The run's page lists every failed test with its message. Each job with a
+failure also uploads its result bundle, `xcresult-…`, for two weeks:
+`gh run download RUN_ID -p 'xcresult-*'`.
 
 ## Verify from the repository root
 

@@ -13,8 +13,8 @@ UNIT = "WorkoutKitTests/CommandTests/testRetry"
 UI = [f"WorkoutGuyUITests/TrainingTests/test{letter}" for letter in "ABCDEFG"]
 
 
-def case(name, result="Passed", *messages):
-    return {"id": name, "result": result, "seconds": 60, "messages": list(messages)}
+def case(name):
+    return {"id": name, "result": "Passed", "seconds": 60, "messages": []}
 
 
 class PlanTests(unittest.TestCase):
@@ -45,9 +45,9 @@ class ReportTests(unittest.TestCase):
         quiet = patch("builtins.print")
         quiet.start()
         self.addCleanup(quiet.stop)
-        enough = patch.object(verify, "check_inventory")
-        self.inventory = enough.start()
-        self.addCleanup(enough.stop)
+        few = patch.object(verify, "incomplete", return_value=False)
+        self.incomplete = few.start()
+        self.addCleanup(few.stop)
 
     def reports(self, parts=2):
         """What a passing run leaves behind."""
@@ -58,6 +58,10 @@ class ReportTests(unittest.TestCase):
             files[f"ios27-{part}"] = {"part": [part, parts], "runtime": "iOS-27-2", "discovered": sorted(tests),
                                       "expected": sorted(tests - {PURE}), "cases": [case(name) for name in sorted(mine)]}
         return files
+
+    def fail(self, files, name, *messages):
+        found, = (case for file in files.values() for case in file.get("cases", []) if case["id"] == name)
+        found.update(result="Failed", messages=list(messages))
 
     def report(self, files, names=None):
         with TemporaryDirectory() as folder:
@@ -106,14 +110,26 @@ class ReportTests(unittest.TestCase):
         self.assertFalse(self.report(files)[1])
 
     def test_a_shrunken_suite_fails_the_run(self):
-        self.inventory.side_effect = SystemExit("Incomplete test discovery")
-        with self.assertRaises(SystemExit):
-            self.report(self.reports())
+        self.incomplete.return_value = True
+        text, passed, _ = self.report(self.reports())
+        self.assertFalse(passed)
+        self.assertIn("### iOS 27.2: incomplete test discovery", text)
+
+    def test_a_job_that_stopped_does_not_hide_the_failures_of_the_others(self):
+        files = self.reports()
+        files["swift"] = {}
+        self.fail(files, UI[-1])
+        text, passed, _ = self.report(files)
+        self.assertFalse(passed)
+        self.assertIn(f"### iOS 27.2: failed\n\n- `{UI[-1]}`", text)
+        self.assertIn("- swift", text)
 
     def test_failures_are_listed_and_point_at_the_line(self):
         files = self.reports()
-        files["ios27-1"]["cases"][-1] = case(UI[-1], "Failed", "TrainingTests.swift:12: XCTAssertTrue failed - 100%,\nRow")
-        with patch.object(Path, "rglob", return_value=iter([Path("ios/WorkoutGuyUITests/TrainingTests.swift")])):
+        self.fail(files, UI[-1], "TrainingTests.swift:12: XCTAssertTrue failed - 100%,\nRow")
+        same_name = [Path("ios/WorkoutKit/Tests/WorkoutKitTests/TrainingTests.swift"),
+                     Path("ios/WorkoutGuyUITests/TrainingTests.swift")]
+        with patch.object(Path, "rglob", return_value=same_name):
             text, passed, errors = self.report(files)
         self.assertFalse(passed)
         self.assertIn(f"### iOS 27.2: failed\n\n- `{UI[-1]}`\n  - TrainingTests.swift:12: XCTAssertTrue failed - 100%, Row", text)

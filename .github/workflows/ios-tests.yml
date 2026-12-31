@@ -67,11 +67,10 @@ jobs:
       RESULT_BUNDLE: ${{ matrix.name }}.xcresult
     steps:
       - uses: actions/checkout@v4
-      # xargs splits the input into arguments, quotes included, without running any of it.
-      - run: xargs ios/scripts/verify.sh --report "$NAME.json" <<<"$TESTS"
+      - run: ios/scripts/verify.sh --report "$NAME.json"
         env:
           NAME: ${{ matrix.name }}
-          TESTS: ${{ inputs.tests }}
+          VERIFY_ARGS: ${{ inputs.tests }}
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:

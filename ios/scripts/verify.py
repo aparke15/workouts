@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -185,10 +186,9 @@ def count_ui(tests):
     return sum(map(is_ui, tests))
 
 
-def check_inventory(host, discovered):
+def incomplete(host, discovered):
     ui = count_ui(discovered)
-    if ui < 68 or len(host) < 390 or len(discovered) - ui < 386:
-        sys.exit("Incomplete test discovery")
+    return ui < 68 or len(host) < 390 or len(discovered) - ui < 386
 
 
 def split(tests, part, parts):
@@ -252,8 +252,8 @@ def verify(build, results, filters, only, passes=1, products=None, part=None, re
                 report.update(discovered=sorted(discovered), expected=sorted(expected), assigned=sorted(mine))
                 ui = count_ui(mine)
                 print(f"Simulator {len(mine) - ui} units, {ui} UI")
-                if not focused and not part:
-                    check_inventory(host, discovered)
+                if not focused and not part and incomplete(host, discovered):
+                    sys.exit("Incomplete test discovery")
                 selection_flags = only or (["-only-testing:" + t for t in sorted(mine)] if part else
                                            ["-skip-testing:" + t for t in sorted(discovered - expected)])
             code = run("Simulator tests", *test, *selection_flags, "-resultBundlePath", bundle, check=False)
@@ -290,7 +290,8 @@ def parse(argv):
 
 
 if __name__ == "__main__":
-    args, only = parse(sys.argv[1:])
+    # VERIFY_ARGS is what somebody typed on GitHub. It never passes through a shell.
+    args, only = parse(sys.argv[1:] + shlex.split(os.getenv("VERIFY_ARGS", "")))
     take_turn()
     start = time.monotonic()
     results = Path(tempfile.mkdtemp(prefix="WorkoutGuy-"))

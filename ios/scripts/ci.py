@@ -33,27 +33,27 @@ def plan(tests, ios):
 
 
 def join(reports):
-    """The tests each platform had to run and the results from all its jobs, by platform."""
-    suites, discovered = {}, {}
-    for report in reports:
-        if report.get("swift"):
-            suites["Swift on the Mac"] = report["swift"]
-        if report.get("expected"):
-            platform = "iOS " + report["runtime"].split("-", 1)[1].replace("-", ".")
-            suite = suites.setdefault(platform, {"expected": report["expected"], "cases": []})
-            suite["cases"] = suite["cases"] + report.get("cases", [])
-            if report.get("part"):
-                discovered.setdefault(platform, set()).update(report["discovered"])
-    host = {case["id"] for case in suites.get("Swift on the Mac", {"cases": []})["cases"]}
-    for platform, tests in discovered.items():
-        # As on one machine: only tests that ran as Swift tests may be left out of the simulator.
-        suites[platform]["expected"] = verify.selection(tests, host, [])
-        verify.check_inventory(host, tests)
+    """What each platform had to run and what all its jobs ran, by platform."""
+    swift = next((report["swift"] for report in reports if report.get("swift")), None)
+    suites = {"Swift on the Mac": swift} if swift else {}
+    for found in (report for report in reports if report.get("expected")):
+        platform = "iOS " + found["runtime"].split("-", 1)[1].replace("-", ".")
+        suite = suites.setdefault(platform, {"expected": set(), "discovered": set(), "cases": []})
+        suite["expected"] |= set(found["expected"])
+        suite["cases"] += found.get("cases", [])
+        if found.get("part"):
+            suite["discovered"] |= set(found["discovered"])
+    host = {case["id"] for case in swift["cases"]} if swift else set()
+    for suite in suites.values():
+        if suite.get("discovered"):
+            # As on one machine: only what ran as a Swift test may be left out of the simulator.
+            suite["expected"] = verify.selection(suite["discovered"], host, [])
+            suite["incomplete"] = verify.incomplete(host, suite["discovered"])
     return suites
 
 
 def summary(suites, stopped):
-    """A table and the tests to look at, for the run's page. Also whether everything passed."""
+    """A table and the tests to look at, for the run's page. No details means that everything passed."""
     table = ["| | Passed | Failed | Did not run | Time in tests |", "| --- | --- | --- | --- | --- |"]
     details = []
     for platform, suite in suites.items():
@@ -69,28 +69,31 @@ def summary(suites, stopped):
                 details += [f"  - {' '.join(message.split())}" for message in case["messages"]]
         for kind, tests in found.items():
             details += ["", f"### {platform}: {kind}", "", *(f"- `{test}`" for test in tests)]
+        if suite.get("incomplete"):
+            details += ["", f"### {platform}: incomplete test discovery", "", "Fewer tests than verify.py's minimum."]
     if stopped:
         details += ["", "### Jobs without results", "", "Their logs say why.", "", *(f"- {name}" for name in stopped)]
+    if details:
+        details += ["", "The `xcresult-` artifacts have the screenshots and logs of each failure."]
     return "\n".join([*table, *details, ""]), not details
 
 
 def annotations(suites):
-    """Workflow commands that show each failure on the run's page and in the diff."""
+    """Workflow commands that show each failure on the run's page, with its line."""
     def escape(text, more=""):
         for character in "%\r\n" + more:
             text = text.replace(character, f"%{ord(character):02X}")
         return text
 
     for platform, suite in suites.items():
-        for case in suite["cases"]:
-            if case["result"] == "Passed":
-                continue
+        for case in (case for case in suite["cases"] if case["result"] != "Passed"):
+            target, name = case["id"].split("/", 1)
             message = " ".join((case["messages"] or [case["result"]])[0].split())
             source = re.match(r"([\w+]+\.swift):(\d+): ", message)
-            file = next(Path("ios").rglob(source[1]), None) if source else None
+            # Two test targets can have a file of the same name.
+            file = next((path for path in Path("ios").rglob(source[1]) if target in path.parts), None) if source else None
             where = f"file={escape(file.as_posix(), ':,')},line={source[2]}," if file else ""
-            title = escape(f"{case['id'].split('/', 1)[1]} on {platform}", ":,")
-            yield f"::error {where}title={title}::{escape(message)}"
+            yield f"::error {where}title={escape(f'{name} on {platform}', ':,')}::{escape(message)}"
 
 
 def report(folder, names):
@@ -99,9 +102,8 @@ def report(folder, names):
         path = folder / f"{name}.json"
         reports[name] = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     stopped = [name for name, found in reports.items() if not (found.get("cases") or found.get("swift"))]
-    suites = join(reports.values())
-    text, passed = summary(suites, stopped)
-    return text, passed, list(annotations(suites))
+    suites = join(list(reports.values()))
+    return *summary(suites, stopped), list(annotations(suites))
 
 
 if __name__ == "__main__":
