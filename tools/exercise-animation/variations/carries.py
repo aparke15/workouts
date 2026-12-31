@@ -188,9 +188,7 @@ for name, tool, one, overhead in (
     ("kettlebell farmer's walk", "kettlebell", False, False),
     ("suitcase carry", "kettlebell", True, False),
     ("dumbbell overhead carry", "dumbbell", True, True),
-    ("double dumbbell overhead carry", "dumbbell", False, True),
     ("kettlebell overhead carry", "kettlebell", True, True),
-    ("double kettlebell overhead carry", "kettlebell", False, True),
     ("sandbag carry", "bag", False, False),
 ):
     tandem = name == "heel-to-toe walk"
@@ -206,4 +204,3 @@ add("supported single-leg stand", stand, kind="rail", side=1, loop=False, az=41,
 add("front-to-back leg swing", leg_swing, side=1, az=67, el=13, frames=46)
 add("lateral leg swing", leg_swing, side=1, lateral=True, az=29, el=14, frames=48)
 add("halo", halo, bell=False, az=40, el=16, variant="dumbbell", frames=84)
-add("kettlebell halo", halo, bell=True, az=36, el=19, frames=88)

@@ -5,6 +5,37 @@ import Foundation
 // `pnpm ios:library` writes that file and the cases ExerciseLibraryTests checks these rules
 // against. An exercise in a program is still any text. The library only suggests names.
 
+/// How hard a jump, hop, bound or throw lands.
+public enum PlyometricIntensity: String, Decodable, Sendable {
+    case low, medium, high
+}
+
+/// What a new exercise starts with (web library.ts `startFor`).
+public struct ExerciseStart: Equatable, Sendable {
+    public let range: String
+    public let rest: String
+    public let progression: String
+
+    /// A jump gets few reps, a long rest and no added weight. A timed one keeps the usual time range.
+    public init(metric: PhoneMetric, plyometric: PlyometricIntensity? = nil) {
+        let usual = metric == .time ? "30s-45s" : metric == .weighted ? "8-12" : "8-15"
+        guard let plyometric, metric != .interval else {
+            range = usual
+            rest = "90"
+            progression = "double_progression"
+            return
+        }
+        let (reps, seconds): (String, String) = switch plyometric {
+        case .low: ("10-15", "60")
+        case .medium: ("4-6", "120")
+        case .high: ("2-3", "180")
+        }
+        range = metric == .time ? usual : reps
+        rest = seconds
+        progression = "none"
+    }
+}
+
 /// One exercise from the built-in catalog or the shared library.
 public struct LibraryEntry: Decodable, Equatable, Identifiable, Sendable {
     public let name: String
@@ -16,6 +47,8 @@ public struct LibraryEntry: Decodable, Equatable, Identifiable, Sendable {
     /// The muscles it works, main ones first.
     public let muscles: [String]
     public let stretch: Bool
+    /// Set for a jump, hop, bound or throw.
+    public let plyometric: PlyometricIntensity?
     /// How many of `muscles` are main ones.
     public let mains: Int
     public let equipment: [String]
@@ -31,7 +64,8 @@ public struct LibraryEntry: Decodable, Equatable, Identifiable, Sendable {
     public var id: String { name }
 
     public init(name: String, aliases: [String] = [], related: [String] = [], metric: String = "weight_reps",
-                muscles: [String] = [], stretch: Bool = false, mains: Int = 1, equipment: [String] = [], curated: Bool = false,
+                muscles: [String] = [], stretch: Bool = false, plyometric: PlyometricIntensity? = nil,
+                mains: Int = 1, equipment: [String] = [], curated: Bool = false,
                 cues: [String] = [], rank: Int = 0, shared: SharedOrigin? = nil) {
         self.name = name
         self.aliases = aliases
@@ -39,6 +73,7 @@ public struct LibraryEntry: Decodable, Equatable, Identifiable, Sendable {
         self.metric = metric
         self.muscles = muscles
         self.stretch = stretch
+        self.plyometric = plyometric
         self.mains = mains
         self.equipment = equipment
         self.curated = curated
@@ -48,7 +83,7 @@ public struct LibraryEntry: Decodable, Equatable, Identifiable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, aliases, related, metric, muscles, stretch, mains, equipment, curated, cues, rank
+        case name, aliases, related, metric, muscles, stretch, plyometric, mains, equipment, curated, cues, rank
     }
 
     public init(from decoder: any Decoder) throws {
@@ -60,6 +95,7 @@ public struct LibraryEntry: Decodable, Equatable, Identifiable, Sendable {
             metric: c.decode(String.self, forKey: .metric),
             muscles: c.decode([String].self, forKey: .muscles),
             stretch: c.decodeIfPresent(Bool.self, forKey: .stretch) ?? false,
+            plyometric: c.decodeIfPresent(PlyometricIntensity.self, forKey: .plyometric),
             mains: c.decodeIfPresent(Int.self, forKey: .mains) ?? 1,
             equipment: c.decode([String].self, forKey: .equipment),
             curated: c.decodeIfPresent(Bool.self, forKey: .curated) ?? false,
@@ -276,14 +312,15 @@ public struct ExerciseLibrary: Sendable {
     }
 
     /// Exercises that could stand in for `name`: logged the same way, working one of its main
-    /// muscles, ranked by how many main muscles they have in common, then how many muscles and
-    /// pieces of equipment they share. Common exercises come first among equals.
+    /// muscles, jumps only for jumps, ranked by how many main muscles they have in common, then how
+    /// many muscles and pieces of equipment they share. Common exercises come first among equals.
     public func similar(to name: String, limit: Int = 5) -> [LibraryEntry] {
         guard let own = index(of: name), !entries[own].muscles.isEmpty else { return [] }
         let me = entries[own]
         let main = Self.groups(me.mainMuscles), all = Self.groups(me.muscles)
         var scored = [(share: Double, overlap: Int, index: Int)]()
-        for (i, x) in entries.enumerated() where i != own && x.metric == me.metric {
+        for (i, x) in entries.enumerated() where i != own && x.metric == me.metric
+            && (x.plyometric == nil) == (me.plyometric == nil) {
             let theirs = Self.groups(x.muscles)
             guard theirs.contains(where: { main.contains($0) }) else { continue }
             let mains = Self.groups(x.mainMuscles)

@@ -157,7 +157,7 @@ def pack():
         motion = original(entry['track'], entry['trackBytes'])
         raw = motion[2:-4]  # NSData's zlib decoder takes raw DEFLATE.
         assert zlib.decompress(raw, -15) == zlib.decompress(motion)
-        assert json.loads(zlib.decompress(motion))['version'] in (2, 3)
+        assert json.loads(zlib.decompress(motion))['version'] in (2, 3, 4)
         demos[key] = dict(track=store(raw), props=entry['props'], variant=entry.get('variant'),
                           preview=entry.get('preview'))
     data = dict(actor=actor, hardware=hardware, contours=store(outlines()), demos=demos)

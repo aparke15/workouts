@@ -76,6 +76,11 @@ struct ProgramEditor: View {
         model.accountScope != nil && metric != .interval && SharedLibrary.isValidName(name) && library.find(name) == nil
     }
 
+    /// What the exercise being typed starts with, by how it's logged and whether it's a jump.
+    private var start: ExerciseStart {
+        ExerciseStart(metric: metric, plyometric: library.find(name)?.plyometric)
+    }
+
     private func seedUnit() {
         guard !seededUnit else { return }
         seededUnit = true
@@ -197,8 +202,14 @@ struct ProgramEditor: View {
                 .pickerStyle(.segmented)
                 .onChange(of: metric) {
                     if metric == .interval { sets = 1 }
-                    range = metric == .time ? "30s-45s" : metric == .weighted ? "8-12" : "8-15"
+                    range = start.range
                     lastSet = SetRules.lastSetFor(metric.rawValue, lastSet) ?? ""
+                }
+                // Anything already changed by hand stays (web library.ts `restart`).
+                .onChange(of: start) { was, now in
+                    if range == was.range { range = now.range }
+                    if rest == was.rest { rest = now.rest }
+                    if progression == was.progression { progression = now.progression }
                 }
                 TextField("Exercise name", text: $name).autocorrectionDisabled()
                     .loadingHistories($pastNames)
@@ -242,12 +253,15 @@ struct ProgramEditor: View {
                     }.pickerStyle(.segmented)
                     BarPicker(name: name, bar: $bar)
                     Picker("Progression", selection: $progression) {
+                        Text("None").tag("none")
                         Text("Double progression").tag("double_progression")
                         Text("Fixed increment").tag("fixed_increment")
                     }
-                    LabeledContent("Increment") {
-                        TextField("Increment", text: $increment).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                            .accessibilityIdentifier("exercise.increment")
+                    if progression != "none" {
+                        LabeledContent("Increment") {
+                            TextField("Increment", text: $increment).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                                .accessibilityIdentifier("exercise.increment")
+                        }
                     }
                 }
                 if metric != .interval {
