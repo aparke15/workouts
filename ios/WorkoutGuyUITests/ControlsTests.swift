@@ -102,6 +102,21 @@ final class ControlsTests: XCTestCase {
         fixture.enter("actual.weight", "42.5")
         weight.expectText("42.5")
         fixture.tap("Done")
+        // The first tap selects the whole number again, even if nothing was typed the last time.
+        weight.tap()
+        fixture.tap("Done")
+        fixture.enter("actual.weight", "9")
+        weight.expectText("9")
+        fixture.tap("Done")
+        // The first key can leave the text as it was. The second one still goes after it.
+        let reps = fixture.app.textFields["actual.reps"]
+        fixture.enter("actual.reps", "1")
+        reps.expectText("1")
+        fixture.tap("Done")
+        fixture.enter("actual.reps", "1")
+        reps.typeText("2")
+        reps.expectText("12")
+        fixture.tap("Done")
         fixture.tap("actual.reps.fill")
         fixture.tap("actual.reps.decrease")
         XCTAssertEqual(fixture.app.textFields["actual.reps"].value as? String, "11")
