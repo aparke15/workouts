@@ -64,6 +64,8 @@ final class GuideTests: XCTestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         XCTAssertTrue(alert.buttons["Open search"].exists)
         alert.buttons["Cancel"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(search.exists && search.isHittable, "The guide lost its place")
         fixture.tap("guide.done")
         XCTAssertTrue(app.staticTexts["guide.name"].waitForNonExistence(timeout: 5))
         app.swipeDown()
