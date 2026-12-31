@@ -11,13 +11,15 @@ struct LibraryHelp: View {
     let match: LibraryMatch
     /// Offered while nothing is typed, such as exercises similar to the one being swapped.
     var similar: [LibraryEntry] = []
+    /// The form's own metric. A suggestion logged another way says so.
+    var metric: String?
     var headingStyle = AnyShapeStyle(.themeDim)
     @Binding var showCues: Bool
     let pick: (LibraryEntry) -> Void
 
     var body: some View {
         if !match.suggestions.isEmpty {
-            LibrarySuggestions(title: "Suggestions", entries: match.suggestions, headingStyle: headingStyle, pick: pick)
+            LibrarySuggestions(title: "Suggestions", entries: match.suggestions, metric: metric, headingStyle: headingStyle, pick: pick)
         } else if !similar.isEmpty {
             LibrarySuggestions(title: "Similar exercises", entries: similar, headingStyle: headingStyle, pick: pick)
         }
@@ -51,8 +53,20 @@ struct LibrarySuggestions: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let title: String
     let entries: [LibraryEntry]
+    var metric: String?
     let headingStyle: AnyShapeStyle
     let pick: (LibraryEntry) -> Void
+
+    private func caption(_ entry: LibraryEntry) -> String? {
+        if entry.pending { return "Waiting for review" }
+        guard let metric, entry.metric != metric else { return nil }
+        return switch PhoneMetric(rawValue: entry.metric) {
+        case .weighted: "Weight and reps"
+        case .repsOnly: "Reps only"
+        case .time: "Time"
+        default: nil
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -78,14 +92,14 @@ struct LibrarySuggestions: View {
                     // With the bordered style's own padding this is a 44-point target.
                     VStack(spacing: 0) {
                         Text(entry.name)
-                        if entry.pending { Text("Waiting for review").font(.caption) }
+                        if let caption = caption(entry) { Text(caption).font(.caption) }
                     }
                     .frame(minHeight: 30)
                 }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
                 .accessibilityLabel(entry.name)
-                .accessibilityValue([entry.summary, entry.pending ? "Waiting for review" : ""]
+                .accessibilityValue([entry.summary, caption(entry) ?? ""]
                     .filter { !$0.isEmpty }.joined(separator: ". "))
                 .accessibilityHint("Fills in this name")
                 ExerciseGuideButton(name: entry.name, identifier: "guide.suggestion.\(entry.id)", compact: true)

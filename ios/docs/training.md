@@ -340,12 +340,13 @@ exercise, changes how it is logged or saves anything by itself.
   suggestions. Once the text is a library name, the form shows
   what it works and its **Coaching cues**. **Use coaching cues** copies them
   into **Notes** when the notes are empty. It is not offered over notes you
-  have written. Suggestions follow the selected metric, **Weight and reps**
-  or **Reps only**.
+  have written. Suggestions cover every metric. Picking one also selects
+  how it is logged. A new metric gets its own range. Rest and progression
+  follow unless you changed them.
 - **Swap for today.** Before you type, up to five **Similar exercises** to
   the planned one appear, ranked as on web. Typing searches exercises logged
-  the same way. Choosing one fills in the name. Add a starting weight if you
-  want one, then **Save swap**. Any other name still works. As on web, a
+  the same way, or all of them when you swap a timer. Choosing one fills
+  in the name. Add a starting weight if you want one, then **Save swap**. Any other name still works. As on web, a
   replacement starts without the planned exercise's notes.
 - **Logging.** Notes written on the exercise appear below **Log set** and
   **Skip set**. Without notes, an exercise named after a library entry or
@@ -428,8 +429,6 @@ swap suggestions and cues after an offline relaunch in the simulator.
 
 ### Differences from web
 
-- Library suggestions follow the selected metric. Web searches every metric
-  and switches to the one picked.
 - Reviewing suggestions is on the web only.
 - [Exercise guides](guides.md) include offline instructions and
   [64 native demos](demo-player.md). Tap Play to load a demo.

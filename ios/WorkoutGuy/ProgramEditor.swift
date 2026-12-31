@@ -81,6 +81,12 @@ struct ProgramEditor: View {
         ExerciseStart(metric: metric, plyometric: library.find(name)?.plyometric)
     }
 
+    /// Web `pickMetric`. The range, rest and progression follow, as when they are changed by hand.
+    private func pick(_ picked: String, metric logged: String) {
+        name = picked
+        if let logged = PhoneMetric(rawValue: logged), logged != .interval { metric = logged }
+    }
+
     private func seedUnit() {
         guard !seededUnit else { return }
         seededUnit = true
@@ -191,7 +197,8 @@ struct ProgramEditor: View {
                     .listRowSeparator(.hidden)
             case .exercise, .workoutExercise:
                 let done = DoneBefore.names(pastNames, typed: name, metric: metric.rawValue)
-                let match = library.match(name, metric: metric.rawValue).without(done.map(\.name))
+                // However each is logged, as on web. Picking one sets the metric.
+                let match = library.match(name).without(done.map(\.name))
                 Picker("Metric", selection: $metric) {
                     Text("Weight and reps").tag(PhoneMetric.weighted)
                     Text("Reps only").tag(PhoneMetric.repsOnly)
@@ -214,14 +221,10 @@ struct ProgramEditor: View {
                 TextField("Exercise name", text: $name).autocorrectionDisabled()
                     .loadingHistories($pastNames)
                 DoneBeforeNames(name: name, metric: metric.rawValue, histories: pastNames) { history in
-                    name = history.name
-                    if let logged = PhoneMetric(rawValue: history.metric), logged != .interval { metric = logged }
+                    pick(history.name, metric: history.metric)
                 }
-                if metric == .interval {
-                    IntervalEditor(draft: $interval)
-                } else {
-                    LibraryHelp(match: match, showCues: $showCues) { name = $0.name }
-                }
+                LibraryHelp(match: match, metric: metric.rawValue, showCues: $showCues) { pick($0.name, metric: $0.metric) }
+                if metric == .interval { IntervalEditor(draft: $interval) }
                 if metric == .weighted {
                     TextField("Starting weight", text: $weight).keyboardType(.decimalPad)
                     HistoryFills(exercise: ["name": .string(name), "metric": .string(metric.rawValue),
@@ -487,7 +490,8 @@ private struct SwapCard: View {
                             }
                         }
                     }
-                    LibraryHelp(match: library.match(name, metric: metric),
+                    // A timer can be swapped for anything, as on web.
+                    LibraryHelp(match: library.match(name, metric: exercise.phoneMetric == .interval ? nil : metric),
                                 similar: suggestions,
                                 headingStyle: AnyShapeStyle(theme.dim), showCues: $showCues) {
                         name = $0.name
