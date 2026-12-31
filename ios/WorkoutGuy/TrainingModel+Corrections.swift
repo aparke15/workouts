@@ -78,6 +78,7 @@ extension TrainingModel {
         corrections.retry = nil
         #if DEBUG
         let fault = debug.correctionFault(action)
+        let stale = debug.undoIsStale(action)
         #endif
         let stamp = TrainingWrite(at: Self.now, ids: RandomIDs())
         let lineup = snapshot?.lineup
@@ -93,6 +94,7 @@ extension TrainingModel {
                 if let editing, let lineup { try tx.checkDraft(editing, reviewing: lineup) }
                 let receipt = try tx.correct(action, stamp)
                 #if DEBUG
+                if stale { throw CorrectionError.changed }
                 try fault.check()
                 #endif
                 return CorrectionResult(snapshot: try tx.trainingSnapshot(draft: editing), receipt: receipt)
