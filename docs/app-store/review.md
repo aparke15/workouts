@@ -67,7 +67,7 @@ DEMO_SUPABASE_URL=http://localhost:54321 DEMO_SUPABASE_KEY=local \
 
 ## Notes for the reviewer
 
-Put the trainer in the user name and password fields. Fill in the client below, and only in App Store Connect. The limit is 4000 bytes. Check each step against the final build, since parts of it describe work that isn't merged or built yet: account deletion and [some of the reporting and blocking](answers.md#user-generated-content-rules). Remove any line that isn't true.
+Put the trainer in the user name and password fields. Fill in the client below, and only in App Store Connect. The limit is 4000 bytes. Check each step against the final build, since it describes [some reporting and blocking](answers.md#user-generated-content-rules) that isn't merged or built yet. Remove any line that isn't true.
 
 ```text
 This app is a strength training log. It works for one person, or for a trainer and their clients. It is free, with no purchases and no ads.
@@ -102,7 +102,7 @@ OTHER NOTES
 - Reporting: "Report a problem", on shared exercises and by the coaching notes, emails support@integratedsoftware.dev. We answer reports and remove content that breaks our rules.
 - Blocking: a client can leave a trainer, and a trainer can delete a client's space, in Account, "Trainers and clients". After that neither can write to the other. We can also close the account of someone who sends abusive suggestions.
 - Contact details are in Account and on the support page.
-- "Search for a demo" opens a web search in the browser.
+- "Search for a demo" opens the browser or the YouTube app.
 - The app gives general fitness information. It is not a medical device.
 ```
 
