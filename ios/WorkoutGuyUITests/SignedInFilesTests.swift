@@ -55,7 +55,7 @@ final class SignedInFilesTests: XCTestCase {
 
     func testBackupCoversTheAccountAndRestoreStaysOff() {
         open("both@example.invalid")
-        tap("home.backups")
+        tap("account.backups")
         XCTAssertTrue(app.staticTexts["backup.restoreUnavailable"].waitForExistence(timeout: 6))
         XCTAssertFalse(app.buttons["Restore from Files"].exists)
         screenshot("signed-in-backups")
@@ -65,7 +65,7 @@ final class SignedInFilesTests: XCTestCase {
 
     func testNoConnectionOffersWhatThisIPhoneHas() {
         open("both@example.invalid", ["-syntheticBackupOffline"])
-        tap("home.backups")
+        tap("account.backups")
         tap("Export to Files")
         let alert = app.alerts["No connection"]
         XCTAssertTrue(alert.waitForExistence(timeout: 10))
@@ -83,7 +83,7 @@ final class SignedInFilesTests: XCTestCase {
     /// The restore that SignedInRestore turns on, over a file with three spaces.
     func testRestoreOffersOnlyTheShownSpacesSection() {
         open("both@example.invalid", ["-signedInRestore", "-readTestExport"])
-        tap("home.backups")
+        tap("account.backups")
         tap("Export to Files")
         message("Backup saved")
         tap("Restore from Files")
@@ -118,7 +118,7 @@ final class SignedInFilesTests: XCTestCase {
         tap("tab.account")
         tap("workout.files")
         tap("Import from Files")
-        XCTAssertTrue(app.staticTexts["Destination, Casey"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["Destination, Casey (client)"].waitForExistence(timeout: 6))
         tap("Import as inactive")
         message("Program imported")
         XCTAssertTrue(app.buttons["Export Training block"].waitForExistence(timeout: 6)

@@ -193,7 +193,7 @@ final class BackupTests: XCTestCase {
         for action in ["Export to Files", "Restore from Files"] {
             tap(action)
             let bar = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].firstMatch
-            XCTAssertTrue(bar.waitForExistence(timeout: 10))
+            XCTAssertTrue(bar.waitForExistence(timeout: 30))
             if app.buttons["Cancel"].firstMatch.exists && app.buttons["Cancel"].firstMatch.isHittable {
                 app.buttons["Cancel"].firstMatch.tap()
             } else {

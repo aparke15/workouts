@@ -28,9 +28,8 @@ struct BackupExportButton: View {
         let space: String?
     }
 
-    private struct Notice: Identifiable {
+    private struct Notice {
         let title, message: String
-        var id: String { title }
     }
 
     var body: some View {
@@ -56,8 +55,12 @@ struct BackupExportButton: View {
                 }
             }
         }
-        .alert(item: $notice) { notice in
-            Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .default(Text("OK")))
+        // Not alert(item:). Inside a screen that has one too, it never shows.
+        .alert(notice?.title ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
+               presenting: notice) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { notice in
+            Text(notice.message)
         }
         .fileExporter(isPresented: $exporting, item: document, contentTypes: [.json],
                       defaultFilename: document?.filename) { result in
