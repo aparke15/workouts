@@ -982,12 +982,17 @@ picture in the app switcher.
    web. When the phone shows that too, restore the backup on the phone.
 5. Sign out on the phone, restore the same backup and sign in as A. If Account
    shows **Review goals**, close it, force-quit, reopen and then choose.
+6. On the web change that goal once more, and **Sides** for its exercise. On the
+   phone sign out, restore the same backup and sign in as A. In **Review goals**
+   tap **Keep both copies and sync**, cancel once, then do it.
 
 **Expect.** Nothing asks you to choose in steps 1 to 4. Both show the web's goal
 after step 1 and the phone's after step 2. In steps 3 and 4 the goal set on the
 web stays. In step 5 the older goal never comes back by itself: the app keeps the
 web's goal or lets you choose. Both show the same goals in the end, and logged
-sets never change.
+sets never change. After step 6 both have a second program that ends in "(device
+copy" and today's date, with the phone's version. The web's version is still the
+current one, and Calendar and Progress count the shared sets once.
 
 - [ ] Passed. What happened:
 
