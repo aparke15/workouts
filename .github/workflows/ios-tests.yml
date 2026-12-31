@@ -31,11 +31,15 @@ env:
   SIMULATOR_WORKERS: 1
 
 jobs:
-  # Checks the inputs and picks the jobs (ios/scripts/ci.py).
+  # Checks the inputs and picks the jobs (ios/scripts/ci.py). Every job on a Mac waits in the queue of
+  # one of the account's five Macs, whichever branch it is from. GitHub would drop it after 15 minutes.
   plan:
     name: plan
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       focused: ${{ steps.plan.outputs.focused }}
       swift: ${{ steps.plan.outputs.swift }}
@@ -49,6 +53,7 @@ jobs:
         env:
           TESTS: ${{ inputs.tests }}
           IOS: ${{ inputs.ios || 'both' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python3 ios/scripts/ci.py plan | tee -a "$GITHUB_OUTPUT"
@@ -62,6 +67,9 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.focused) }}
+    concurrency:
+      group: ios-tests-mac-${{ matrix.mac }}
+      queue: max
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:
@@ -97,6 +105,9 @@ jobs:
     strategy:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.swift) }}
+    concurrency:
+      group: ios-tests-mac-${{ matrix.mac }}
+      queue: max
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
@@ -119,6 +130,9 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.builds) }}
+    concurrency:
+      group: ios-tests-mac-${{ matrix.mac }}
+      queue: max
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:
@@ -133,7 +147,7 @@ jobs:
           name: products-ios${{ matrix.ios }}
           path: products.tgz
           compression-level: 0
-          retention-days: 1
+          retention-days: 3  # A repeat of the failed jobs needs it again.
 
   part:
     name: iOS ${{ matrix.ios }}, part ${{ matrix.part }}
@@ -143,9 +157,6 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.parts) }}
-    # Full runs, of any branch, take turns on four of the account's five Macs. The fifth stays free for
-    # runs of a few tests. It is also quicker: a job that GitHub creates while all five are busy isn't
-    # looked at again for five minutes.
     concurrency:
       group: ios-tests-mac-${{ matrix.mac }}
       queue: max

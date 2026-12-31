@@ -84,7 +84,8 @@ async function switchTo(page: Page, to: string | RegExp) {
 
 /** A trainer with a program of their own and a client, ann, with "ann block". Shows ann's space. */
 async function trainerWithTwoSpaces(page: Page) {
-  await signIn(page, uniqueEmail('coach'), 'trainer');
+  const email = uniqueEmail('coach');
+  await signIn(page, email, 'trainer');
   await createFromTemplate(page);
   await expect(page.getByText('on week 1 of 6')).toBeVisible();
   await renameProgram(page, 'my block');
@@ -97,6 +98,7 @@ async function trainerWithTwoSpaces(page: Page) {
   await expect(page.getByText('on week 1 of 6')).toBeVisible();
   await renameProgram(page, 'ann block');
   await synced(page);
+  return email;
 }
 
 test.describe.configure({ timeout: 90_000 });
@@ -242,6 +244,68 @@ test("a client's late page cannot follow a sign-out into the next account", asyn
   expect(await onPhone(other, marker)).toBe(false);
   expect(pushes.join('')).not.toContain(marker);
 });
+
+for (const locks of [true, false]) {
+  test(`a client space deleted in another tab while this one loads it leaves nothing in the trainer's own (${locks ? 'queued' : 'without Web Locks'})`, async ({ browser }) => {
+    const context = await browser.newContext();
+    if (!locks) await context.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
+    await stubGoogle(context);
+    const page = await context.newPage();
+    const email = await trainerWithTwoSpaces(page);
+    await switchTo(page, /^my programs/);
+    await expect(program(page, 'my block')).toBeVisible();
+    await synced(page);
+    const other = await context.newPage();
+    await other.goto('/#/sync');
+    await expect(other.getByRole('button', { name: 'sign out' })).toBeEnabled();
+    await expect(other.getByText('nothing waiting')).toBeVisible();
+
+    // Ann's space loads here, its page held after the server has read it.
+    let deliver: (() => Promise<void>) | undefined;
+    await page.route('**/rest/v1/records?*', async (route) => {
+      const response = await route.fetch();
+      if (!deliver && (await response.text()).includes('ann block')) deliver = () => route.fulfill({ response });
+      else await route.fulfill({ response });
+    });
+    await switchTo(page, /^ann/);
+    await expect.poll(() => !!deliver).toBe(true);
+
+    let deleted = false;
+    await other.route('**/rest/v1/rpc/delete_space', (route) => ((deleted = true), route.continue()));
+    other.once('dialog', (d) => void d.accept());
+    await other.getByRole('button', { name: 'delete space' }).click();
+    if (locks) {
+      await expect.poll(() => other.evaluate(async () => (await navigator.locks.query()).pending?.some((l) => l.name === 'workout-guy:sync'))).toBe(true);
+      expect(deleted).toBe(false);
+      await deliver!();
+    }
+    await expect(other.getByRole('status')).toContainText("ann's space deleted");
+    if (!locks) {
+      const late = page.waitForResponse(async (r) => r.url().includes('/rest/v1/records?') && (await r.text()).includes('ann block'));
+      await deliver!();
+      await late;
+    }
+    // Both tabs go on with the trainer's own programs.
+    for (const tab of [page, other]) {
+      await tab.getByRole('button', { name: 'workout', exact: true }).click();
+      await expect(program(tab, 'my block')).toBeVisible();
+      await synced(tab);
+    }
+    expect(await onPhone(page, 'ann block')).toBe(false);
+
+    // So does the server: a new phone gets everything it has.
+    const phone = await (await browser.newContext()).newPage();
+    await stubGoogle(phone);
+    await phone.goto('/');
+    await phone.getByLabel('email').fill(email);
+    await phone.getByRole('button', { name: 'email me a code' }).click();
+    await phone.getByLabel('code from the email').fill('123456');
+    await phone.getByRole('button', { name: 'sign in' }).click();
+    await expect(program(phone, 'my block')).toBeVisible();
+    await synced(phone);
+    expect(await onPhone(phone, 'ann block')).toBe(false);
+  });
+}
 
 test("a space the account was removed from is never stored, though its first page was already on the way", async ({ browser }) => {
   const { trainer, client } = await trainerWithClient(browser);

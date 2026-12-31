@@ -27,11 +27,27 @@ simulator. The log of the `swift` job has the messages of Swift tests. Each
 simulator job with a failure also uploads its result bundle, with
 screenshots, for two weeks: `gh run download RUN_ID -p 'xcresult-*'`.
 
+When GitHub loses a machine, or a test fails that your change can't affect,
+repeat only the failed jobs within three days: `gh run rerun RUN_ID --failed`.
+The report then joins the new results with the ones that passed before.
+A repeat runs the workflow of the same commit. If that commit doesn't have
+the queues below yet, merge `main` into the branch and start a new run.
+Otherwise GitHub can drop its jobs again.
+
 The account gets five Macs at once, shared by all runs of all branches.
-Full runs take turns on four of them, so a few tests rarely have to wait.
+GitHub drops a job that has waited 15 minutes for a machine and shows it as
+cancelled. So each Mac has a queue where jobs can wait for hours, and `plan`
+puts every job into the one that will be free first. The parts of a full run
+only use Macs 1 to 3, so two Macs are always left for shorter jobs. This
+shows the queues:
+
+```sh
+for mac in 1 2 3 4 5; do gh api "repos/{owner}/{repo}/actions/concurrency_groups/ios-tests-mac-$mac" \
+  --jq '.group_name, (.group_members[] | "  \(.status) \(.job_name) \(.run_html_url)")' 2>/dev/null; done
+```
+
 Run a few tests while working, everything on one iOS version before a
-merge, and leave both versions to the release branch. Web test runs count
-too: GitHub starts at most 20 jobs at once, and a pull request uses 18.
+merge, and leave both versions to the release branch.
 
 A focused run builds and tests on one Mac for each iOS version. A full run
 has these jobs:
@@ -41,7 +57,7 @@ has these jobs:
 | `plan` | Checks the inputs and [the scripts](../scripts/test_ci.py), then picks the jobs ([ci.py](../scripts/ci.py)) |
 | `swift` | All Swift tests on the Mac itself |
 | `build` | One build for each iOS version, which every part of that version tests |
-| `iOS 27, part 1/4` … | A quarter of the UI tests on a fresh simulator. The first part also has the unit tests |
+| `iOS 27, part 1/3` … | A third of the UI tests on a fresh simulator. The first part also has the unit tests |
 | `report` | Joins the results, lists the failures and is red unless everything passed |
 
 `report` replaces the checks at the end of `verify.sh`. It fails if a test
