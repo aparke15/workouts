@@ -1,6 +1,5 @@
 """Desktop checks for the plan and the joined report of ios-tests.yml."""
 import json
-import subprocess
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -18,57 +17,30 @@ def case(name):
     return {"id": name, "result": "Passed", "seconds": 60, "messages": []}
 
 
-def plan(tests, ios, number=0, **minutes):
-    return ci.plan(tests, ios, {mac: minutes.get(f"mac{mac}", 0) for mac in range(1, ci.MACS + 1)}, number)
-
-
 class PlanTests(unittest.TestCase):
     def test_everything_is_a_build_and_parts_for_each_version(self):
-        jobs = plan("", "both")
+        jobs = ci.plan("", "both")
         self.assertEqual([leg["ios"] for leg in jobs["builds"]], ["27", "26"])
         self.assertEqual(len(jobs["parts"]), 2 * ci.PARTS)
         self.assertEqual(jobs["focused"], [])
         self.assertEqual(jobs["reports"], ["swift", *(part["name"] for part in jobs["parts"])])
-        self.assertEqual({leg["ios"] for leg in plan("", "26")["parts"]}, {"26"})
+        self.assertEqual({leg["ios"] for leg in ci.plan("", "26")["parts"]}, {"26"})
 
-    def test_every_job_waits_for_the_mac_that_is_free_first(self):
-        jobs = plan("", "27", mac2=60)
-        self.assertEqual([job["mac"] for job in jobs["builds"] + jobs["parts"] + jobs["swift"]], [1, 3, 1, 3, 4])
-        few = plan("-only-testing:WorkoutGuyUITests", "27", mac1=5, mac2=5, mac3=5, mac5=5)
-        self.assertEqual(few["focused"][0]["mac"], 4)
-
-    def test_a_few_tests_never_wait_for_a_full_run(self):
-        for number in range(5):
-            queues = dict.fromkeys(range(1, ci.MACS + 1), 0)
-            for _ in range(3):
-                parts = ci.plan("", "both", queues, number)["parts"]
-                self.assertEqual({part["mac"] for part in parts}, {1, 2, 3})
-            self.assertIn(ci.plan("-only-testing:WorkoutGuyUITests", "27", queues)["focused"][0]["mac"], (4, 5))
-
-    def test_runs_that_start_together_use_different_macs(self):
-        first = [plan("-only-testing:WorkoutGuyUITests", "27", number)["focused"][0]["mac"] for number in range(5)]
-        self.assertEqual(sorted(first), [1, 2, 3, 4, 5])
-
-    def test_the_queues_are_read_from_github(self):
-        def gh(command, **_):
-            jobs = {"3": ["iOS 26, part 2/3", "focused, iOS 27"], "4": ["build, iOS 27"]}.get(command[-1][-1])
-            return subprocess.CompletedProcess(command, 0 if jobs else 1, json.dumps(
-                {"group_members": [{"job_name": name} for name in jobs or []]}) if jobs else "Not Found")
-        with patch.object(ci.subprocess, "run", gh), patch.dict(ci.os.environ, GITHUB_REPOSITORY="o/r"):
-            self.assertEqual(ci.waiting(), {1: 0, 2: 0, 3: 65, 4: 5, 5: 0})
+    def test_full_runs_leave_two_macs_to_a_few_tests(self):
+        self.assertEqual([part["mac"] for part in ci.plan("", "both")["parts"]], [1, 2, 3] * 2)
 
     def test_a_few_tests_take_one_job_for_each_version(self):
-        jobs = plan("--filter 'testA|test B' -only-testing:WorkoutGuyUITests/TrainingTests", "both")
+        jobs = ci.plan("--filter 'testA|test B' -only-testing:WorkoutGuyUITests/TrainingTests", "both")
         self.assertEqual(jobs["reports"], ["focused-ios27", "focused-ios26"])
         self.assertEqual((jobs["builds"], jobs["parts"]), ([], []))
 
     def test_swift_tests_alone_need_one_job(self):
-        self.assertEqual(plan("--filter testReplay", "both")["reports"], ["focused-ios27"])
+        self.assertEqual(ci.plan("--filter testReplay", "both")["reports"], ["focused-ios27"])
 
     def test_other_options_stop_the_run_before_it_needs_a_mac(self):
         for tests in ("--part 1/5", "--passes 2", "--filter x --report y", "-only-testing:", "testReplay"):
             with self.subTest(tests), self.assertRaises(SystemExit), patch("sys.stderr"):
-                plan(tests, "both")
+                ci.plan(tests, "both")
 
 
 class ReportTests(unittest.TestCase):
@@ -125,8 +97,18 @@ class ReportTests(unittest.TestCase):
         del files["ios27-2"]
         text, passed, _ = self.report(files, ["swift", "ios27-1", "ios27-2"])
         self.assertFalse(passed)
-        self.assertIn("### Jobs without results\n\nTheir logs say why.\n\n- ios27-2", text)
+        self.assertIn("### Jobs that stopped early\n\nTheir logs say why.", text)
+        self.assertIn(" --failed`\n\n- ios27-2\n", text)
         self.assertIn(f"- `{UI[1]}`", text)
+
+    def test_simulator_tests_that_a_failed_swift_test_prevented_are_not_forgotten(self):
+        files = {"focused-ios27": {"runtime": "iOS-27-2", **self.reports()["swift"]}}
+        files["focused-ios27"]["swift"]["cases"][1]["result"] = "Failed"
+        text, passed, _ = self.report(files)
+        self.assertFalse(passed)
+        self.assertIn(f"- `{UNIT}`", text)
+        self.assertIn(" --failed`\n\n- focused-ios27\n", text)
+        self.assertNotIn("xcresult", text)
 
     def test_a_test_left_out_of_the_simulator_must_run_on_the_mac(self):
         files = self.reports()

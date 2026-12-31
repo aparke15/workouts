@@ -1523,7 +1523,9 @@ extension TimerTrainingTests {
         XCTAssertTrue(handle.waitForExistence(timeout: 3))
         let target = handles.element(boundBy: 1)
         XCTAssertTrue(target.isHittable)
-        handle.press(forDuration: 0.6, thenDragTo: target)
+        // Hold at the end: a slow Mac shows the lifted row late, and iOS drops
+        // nothing when the finger is gone before that.
+        handle.press(forDuration: 0.6, thenDragTo: target, withVelocity: .default, thenHoldForDuration: 1)
         see("Block 1 · Rest")
         see("Block 2 · Work")
         XCTAssertEqual(second.value as? String, "Cycle")

@@ -27,30 +27,27 @@ simulator. The log of the `swift` job has the messages of Swift tests. Each
 simulator job with a failure also uploads its result bundle, with
 screenshots, for two weeks: `gh run download RUN_ID -p 'xcresult-*'`.
 
-When GitHub loses a machine, or a test fails that your change can't affect,
-repeat only the failed jobs within three days: `gh run rerun RUN_ID --failed`.
+When GitHub drops a job, or a test fails that your change can't affect,
+repeat only those jobs within three days: `gh run rerun RUN_ID --failed`.
 The report then joins the new results with the ones that passed before.
-A repeat runs the workflow of the same commit. If that commit doesn't have
-the queues below yet, merge `main` into the branch and start a new run.
-Otherwise GitHub can drop its jobs again.
+A repeat runs the workflow of the same commit. For a newer workflow, merge
+`main` into the branch and start a new run.
 
-The account gets five Macs at once, shared by all runs of all branches.
-GitHub drops a job that has waited 15 minutes for a machine and shows it as
-cancelled. So each Mac has a queue where jobs can wait for hours, and `plan`
-puts every job into the one that will be free first. The parts of a full run
-only use Macs 1 to 3, so two Macs are always left for shorter jobs. This
-shows the queues:
+The account gets five Macs at once, shared by all runs of all branches. The
+parts of full runs take turns on three of them, so two are always left for
+shorter jobs. Those take the next free Mac.
 
-```sh
-for mac in 1 2 3 4 5; do gh api "repos/{owner}/{repo}/actions/concurrency_groups/ios-tests-mac-$mac" \
-  --jq '.group_name, (.group_members[] | "  \(.status) \(.job_name) \(.run_html_url)")' 2>/dev/null; done
-```
+Sometimes it is a job's turn, but GitHub has no machine for it. On December
+31, 2026 such jobs started 4 to 10 minutes late, and two were dropped after
+about 15 minutes. A dropped job is shown as cancelled, has no log, and
+`report` lists it as a job that stopped early. Jobs that only waited for
+their turn weren't dropped, even after 47 minutes.
 
 Run a few tests while working, everything on one iOS version before a
 merge, and leave both versions to the release branch.
 
-A focused run builds and tests on one Mac for each iOS version. A full run
-has these jobs:
+A focused run builds and tests on one Mac for each iOS version. If a Swift
+test fails there, the simulator tests don't start. A full run has these jobs:
 
 | Job | What it does |
 | --- | --- |
