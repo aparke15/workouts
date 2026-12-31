@@ -332,8 +332,14 @@ final class AccountModel {
         // A sign-in that ended on the way shows its own screen instead.
         guard let shown = snapshot.context?.shownSpace,
               space.map({ $0.id.utf8.elementsEqual(shown.id.utf8) }) ?? (shown.role == .personal) else { return }
+        opened(shown.title)
+    }
+
+    /// A space is open: the app goes to its Workout tab. Coaching's client
+    /// cards report theirs here too.
+    func opened(_ title: String) {
         switches += 1
-        UIAccessibility.post(notification: .announcement, argument: "Switched to \(shown.title)")
+        UIAccessibility.post(notification: .announcement, argument: "Switched to \(title)")
     }
 
     static func refusedBeforeSwitch(_ count: Int) -> String {

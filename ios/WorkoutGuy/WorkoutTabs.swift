@@ -45,6 +45,19 @@ struct WorkoutTabs: View {
     let lineup: ProgramLineup
     let programs: [TrainingProgram]
     @State private var history = HistoryView.Cache()
+    @State private var calendarDay = Self.today
+    @State private var loggingWeight = false
+
+    private static var today: Date { Date(timeIntervalSince1970: Double(TrainingModel.now) / 1000) }
+
+    private var week: WorkoutWeek {
+        WorkoutWeek {
+            calendarDay = Self.today
+            tab = .calendar
+        } logWeight: {
+            loggingWeight = true
+        }
+    }
 
     private var pages: some View {
         // Use the system tab containers to retain scroll and editor state.
@@ -57,17 +70,18 @@ struct WorkoutTabs: View {
                     ProgramRecoveryNotice(notice: notice, lineup: lineup)
                 }
                 if lineup.schedule.entries.isEmpty {
-                    NewProgramView(lineup: lineup)
+                    NewProgramView(lineup: lineup, week: week)
                 } else {
-                    ProgramView(lineup: lineup, programs: programs)
+                    ProgramView(lineup: lineup, programs: programs, week: week)
                 }
             }
             .scrollContentBackground(.hidden)
             .background(theme.base)
+            .modifier(QuickWeightLog(presented: $loggingWeight))
             .tag(WorkoutTab.workout)
             .toolbar(.hidden, for: .tabBar)
             ForEach([WorkoutTab.progress, .calendar], id: \.self) { page in
-                HistoryView(tab: page, cache: history)
+                HistoryView(tab: page, selected: $calendarDay, cache: history)
                     #if DEBUG
                     .transformEnvironment(\.timeZone) { [zone = model.testHistoryZone] value in
                         if let zone { value = zone }

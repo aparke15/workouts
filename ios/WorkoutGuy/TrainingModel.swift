@@ -303,6 +303,14 @@ extension TrainingModel {
         guard let store, let space else { throw StoreError.wrongSpace }
         return try await store.command(in: space) { try $0.workoutHistory(dates) }
     }
+
+    /// The Workout tab's week: workouts on each day, Sunday first, and the calendar's mark.
+    func week(at now: Int64, _ dates: LocalDates) async throws -> (workouts: [Int], mark: CalendarMark?) {
+        guard let store, let space else { throw StoreError.wrongSpace }
+        return try await store.command(in: space) {
+            (try $0.weekWorkouts(at: now, dates), try $0.accountPreferences().storedMark)
+        }
+    }
 }
 
 extension TrainingModel {

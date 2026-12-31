@@ -5,6 +5,7 @@ import WorkoutStore
 struct NewProgramView: View {
     @Environment(TrainingModel.self) private var model
     let lineup: ProgramLineup
+    let week: WorkoutWeek
     @State private var creating = false
     @State private var inputs = ProgramCreation.Inputs()
     @State private var scroll = ScrollPosition()
@@ -21,6 +22,7 @@ struct NewProgramView: View {
                         }
                     }
                 } else {
+                    week
                     OneOffButton()
                     if model.canEditPrograms {
                         Button("New Program", systemImage: "plus") { creating = true }
@@ -71,6 +73,7 @@ struct ProgramView: View {
     @State private var selection: WeekSelection?
     let lineup: ProgramLineup
     let programs: [TrainingProgram]
+    let week: WorkoutWeek
 
     private var pin: WeekSelection? {
         guard let selection, programs.contains(where: { selection.applies(to: $0) }) else { return nil }
@@ -81,13 +84,22 @@ struct ProgramView: View {
         let browsing = pin
         let combined = programs.count > 1 && lineup.view == .combined
         programContainer(combined: combined) {
+            week
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             if let notice = model.copyNotice {
                 Label(notice, systemImage: "checkmark.circle")
             } else if let id = model.createdInactive, let entry = lineup.schedule.entry(id), entry.status == .inactive {
                 Label("\(entry.name) created. Find it under Inactive in Programs.", systemImage: "checkmark.circle")
             }
             RecentlyDeleted(lineup: lineup)
-            if programs.isEmpty {
+            if programs.isEmpty, let ended = lineup.schedule.justEnded(at: model.recoveryClock) {
+                FinishedProgramCard(entry: ended, lineup: lineup)
+                    .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 12, trailing: 0))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            } else if programs.isEmpty {
                 ThemedSection("No current program") {
                     Button(model.canEditPrograms ? "Choose or create a program" : "Choose a program") { model.editor = .programs(lineup) }
                 }
