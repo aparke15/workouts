@@ -470,7 +470,7 @@ extension ProgramLineupTests {
         tap("Start next program")
         let field = "next.weight.Lift.1"
         app.swipeUp()
-        replaceField(field, "22.5", "42")
+        replaceField(field, "25", "42")
         tap("Cancel")
         tap("workout.programs")
         tap("New program")
@@ -481,7 +481,7 @@ extension ProgramLineupTests {
         tap("Routine · Template · 6 weeks")
         replaceField("Program name", "Block (next)", "Summer")
         app.swipeUp()
-        replaceField(field, "22.5", "33")
+        replaceField(field, "25", "33")
         tap("Next: edit program")
         XCTAssertTrue(app.alerts["Couldn’t save"].waitForExistence(timeout: 5))
         tap("Retry")

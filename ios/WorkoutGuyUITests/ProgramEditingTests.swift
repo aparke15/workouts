@@ -267,18 +267,24 @@ final class ProgramEditingTests: XCTestCase {
             let day = choose("edit.day.", "Edit pull")
             tap(day.exists ? day.identifier : choose("edit.day.", "Edit Pull").identifier)
         }
+        func editRow() {
+            // By identifier: the Workout tab behind this sheet has an "Edit Row" too.
+            let edit = choose("edit.change.", "Edit Row")
+            reveal(edit)
+            edit.tap()
+        }
         func change(from old: String, to new: String) {
-            tap("Edit Row")
+            editRow()
             replace("Starting weight", old, with: new)
             tap("exercise.stage")
         }
         openPull()
         change(from: "20", to: "30")
         // Cancel in the form keeps what was staged before it.
-        tap("Edit Row")
+        editRow()
         replace("Starting weight", "30", with: "99")
         tap("Cancel")
-        tap("Edit Row")
+        editRow()
         XCTAssertEqual(app.textFields["Starting weight"].value as? String, "30")
         tap("Cancel")
         tap("edit.day.done")
