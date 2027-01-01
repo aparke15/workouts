@@ -86,6 +86,8 @@ extension XCUIApplication {
     func typeLines(_ count: Int, into field: XCUIElement, line: UInt = #line) {
         for _ in 0..<20 where !field.exists || !field.isHittable || field.isUnderHomeBar { swipeUp() }
         XCTAssertTrue(field.isHittable, line: line)
+        // What is behind the pinned Log set button or the tab bar counts as hittable too.
+        for _ in 0..<4 where field.frame.midY > frame.height * 0.6 { swipeUp(velocity: .slow) }
         field.focus(atEnd: true)
         XCTAssertTrue(buttons["keyboard.done"].firstMatch.waitForExistence(timeout: 5), line: line)
         field.typeText((1...count).map { "\nLine \($0)" }.joined())
