@@ -178,7 +178,7 @@ session, so it accepts it until then.
 | --- | --- | --- |
 | Open, online | Reads and sends until the access token runs out, then locks | The same |
 | Open, offline | Training stays open, also past that time. Locks at the first sync after it | Not tested separately. It is the same code |
-| Closed | Training opens offline, where the phone can't know. With a connection it locks at once | The same. A correct email code is refused until the account is unblocked |
+| Closed | Training opens, as the phone can't know yet. It locks at the first sync, which a launch with a connection starts at once | The same. A correct email code is refused until the account is unblocked |
 
 Locked means that no workout can be read, nothing is sent, and the unsent
 changes are kept. After the owner signs in again each set goes up once, and

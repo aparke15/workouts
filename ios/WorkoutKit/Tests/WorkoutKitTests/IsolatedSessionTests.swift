@@ -313,8 +313,9 @@ extension IsolatedSupabaseTests {
         try await Task.sleep(for: Self.reuse + .seconds(1))
         phone.vault.dead.withLock { $0 = false }
         account = try phone.open()
-        let ended = await account.start(online: true)
-        try await closed(account, ended)
+        // The launch opens what was saved. The first sync finds out.
+        _ = await account.start(online: true)
+        try await closed(account, account.sync(online: true))
         XCTAssertTrue(try phone.vault.load() == nil)
 
         // Neither the browser nor the second phone of this account notices.
@@ -376,8 +377,8 @@ extension IsolatedSupabaseTests {
         try await log("blocked-sent", 250_000, on: account)
         await settled(account)
         try await log("blocked-kept", 260_000, on: account)
-        // Closed: training opens offline, where the phone can't know. With a
-        // connection it asks Auth at once, whatever is left of the token.
+        // Closed: training opens offline, where the phone can't know. The
+        // first sync asks Auth, whatever is left of the access token.
         let relaunched = try phone.open()
         let offline = await relaunched.start(online: false)
         XCTAssertEqual(offline.activity, .offline)

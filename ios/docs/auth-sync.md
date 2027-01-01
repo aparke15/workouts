@@ -270,7 +270,7 @@ server contract supports exact replay of the original operation (S4).
   Revocation locks the store and keeps unsent edits for the same owner.
   The server's records don't ask Auth, so a phone that is open when its
   session ends keeps syncing until its access token runs out, an hour at most
-  with the hosted default. A relaunch locks at once.
+  with the hosted default. After a relaunch the first sync locks it.
   Another account cannot take them over (`otherAccount`).
 - **Sign-out** syncs first. Unsent or refused edits, or an active
   workout, need an explicit "Sign out and discard". If the server step
