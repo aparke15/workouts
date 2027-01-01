@@ -44,7 +44,7 @@ async function up(url: string) {
   throw new Error(`${url} didn't start`);
 }
 
-const env = { ...process.env, VITE_SUPABASE_URL: API, VITE_SUPABASE_ANON_KEY: 'fake-anon-key', VITE_CONTACT_EMAIL: 'privacy@example.test', VITE_GOOGLE_SIGN_IN: '', VITE_GOOGLE_CLIENT_ID: '' };
+const env = { ...process.env, VITE_SUPABASE_URL: API, VITE_SUPABASE_ANON_KEY: 'fake-anon-key', VITE_GOOGLE_SIGN_IN: '', VITE_GOOGLE_CLIENT_ID: '' };
 const vite = `${ROOT}node_modules/vite/bin/vite.js`;
 if (!process.argv.includes('--no-build')) execFileSync('node', [vite, 'build', '--config', 'perf/vite.config.ts'], { cwd: ROOT, env, stdio: ['ignore', 'ignore', 'inherit'] });
 for (const port of Object.values(PORTS)) {

@@ -118,6 +118,10 @@ export default function Welcome() {
         <a className="underline underline-offset-2" href="/privacy.html">
           privacy policy
         </a>
+        {' · '}
+        <a className="underline underline-offset-2" href="/support.html">
+          support
+        </a>
       </p>
       {siteKey && <Turnstile siteKey={siteKey} resetKey={used} onToken={setToken} />}
     </main>
