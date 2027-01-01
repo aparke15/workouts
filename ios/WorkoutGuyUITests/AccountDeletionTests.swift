@@ -119,10 +119,10 @@ final class AccountDeletionTests: XCTestCase {
         type("delete\n", into: "delete.typed")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
         let confirm = app.buttons["delete.confirm"].firstMatch
-        for _ in 0..<6 where !confirm.settlesOnScreen() { app.swipeUp() }
-        XCTAssertTrue(confirm.isEnabled)
         for (distance, rest) in [(-20, 0.05), (25, 0.35), (-120, 0.35), (120, 0.05)] as [(CGFloat, TimeInterval)] {
-            XCTAssertTrue(confirm.settlesOnScreen(), "The next scroll wouldn’t start on the button")
+            // On iOS 18 a scroll down by 25 points already moves the button off the screen.
+            for _ in 0..<6 where !confirm.settlesOnScreen() || confirm.isUnderHomeBar { app.swipeUp() }
+            XCTAssertTrue(confirm.isHittable && confirm.isEnabled, "The next scroll wouldn’t start on the button")
             confirm.drag(by: distance, after: rest)
             RunLoop.current.run(until: .now.addingTimeInterval(1))
             XCTAssertTrue(confirm.exists && confirm.isEnabled, "Scrolling by \(distance) points after \(rest) seconds deleted the account")
