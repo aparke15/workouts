@@ -143,6 +143,7 @@ struct WorkoutGuyApp: App {
                 // Read the bundled exercise library off the main thread before a name is typed.
                 .task { await Task.detached(priority: .utility) { _ = ExerciseLibrary.builtIn }.value }
                 .workoutAppTheme(appTheme, model: model)
+                .scrollingEndsPresses()
             }
             .environment(model)
             .environment(account)

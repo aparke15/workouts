@@ -57,6 +57,16 @@ extension XCUIElement {
 }
 
 @MainActor
+extension XCUIElement {
+    /// Scrolls with a finger that rests on this element first, and lifts while it still moves.
+    func drag(by distance: CGFloat, after rest: TimeInterval = 0.05) {
+        let middle = coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: rest, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: distance)),
+                     withVelocity: .default, thenHoldForDuration: 0)
+    }
+}
+
+@MainActor
 extension XCUIApplication {
     func expandWorkoutDay(_ name: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
         let previews = buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'workout.preview.'"))
