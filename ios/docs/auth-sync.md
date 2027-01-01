@@ -454,14 +454,17 @@ rotation is on and the reuse interval, without a sign-in.
 
 Settings to change, in this order:
 
-1. Allow `dev.integratedsoftware.workoutguy://auth-callback` in the
-   production Supabase project's redirect list. It only allows the old
-   `com.aparke15.workoutguy://auth-callback` so far.
-2. Repeat the Google sign-in check with a build that uses the new address.
-3. Remove the old address once the new one works.
+1. Repeat the Google sign-in check with a build that uses the new return
+   address, `dev.integratedsoftware.workoutguy://auth-callback`.
+2. Once that works, remove the old `com.aparke15.workoutguy://auth-callback`
+   from the production Supabase project's redirect list.
 
 Done:
 
+- **New return address, 2027-01-01.** The production project's redirect list
+  allows `dev.integratedsoftware.workoutguy://auth-callback`. Cancelled
+  Google sign-ins, sent without the app, returned to the new address and
+  still to the old one.
 - **Manual check, 2026-12-30.** Signing in with an emailed code and with
   both Google sign-in options worked. Google used the old return address,
   `com.aparke15.workoutguy://auth-callback`. This check didn't cover
