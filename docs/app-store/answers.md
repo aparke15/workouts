@@ -4,7 +4,7 @@ Answers for version 1 with accounts, sync and coaching on. Apple's pages were re
 
 ## App Privacy
 
-Apple's [definitions](https://developer.apple.com/app-store/app-privacy-details/) and [form](https://developer.apple.com/help/app-store-connect/reference/app-information/app-privacy/). These match the policy, the privacy manifest and the table in [#267](https://github.com/aparke15/workouts/pull/267), read at commit `c335850`. **Compare them again before submitting**, since sign-in, account and library work is still being merged.
+Apple's [definitions](https://developer.apple.com/app-store/app-privacy-details/) and [form](https://developer.apple.com/help/app-store-connect/reference/app-information/app-privacy/). These match the [privacy manifest](../../ios/WorkoutGuy/PrivacyInfo.xcprivacy), and the policy and the table in [#267](https://github.com/aparke15/workouts/pull/267), read at commit `c335850`. **Compare them again before submitting**, since sign-in, account and library work is still being merged.
 
 - Do you or your partners collect data from this app? **Yes**
 - Every type below: linked to the person **yes**, used for tracking **no**, purpose **App Functionality** only
@@ -69,7 +69,7 @@ Compare this table with the final build before submitting.
 
 - Does the app use encryption? **Yes, only what Apple's system provides**: HTTPS through URLSession, the Keychain, and SHA-256 from CryptoKit.
 - Documents to upload: **none** ([Apple's table](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/)).
-- `ITSAppUsesNonExemptEncryption` is set to `NO` in #267, so App Store Connect won't ask on each upload.
+- `ITSAppUsesNonExemptEncryption` is set to `NO` in the Xcode project, so App Store Connect won't ask on each upload.
 
 A search of `ios/` found no other encryption and no third-party packages. Check again before adding any.
 
