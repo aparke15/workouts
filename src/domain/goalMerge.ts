@@ -44,6 +44,27 @@ export function mergePlans(base: SetPlan, other: SetPlan): SetPlan {
   return { ...rest, ...(goal ? { override: goal } : {}), overrideAt: theirsIsLater ? theirs : Math.max(newest, at + 1), updatedAt: newest + 1 };
 }
 
+/** Negative when `a`'s goal was chosen before `b`'s. A tie goes to the newer row, then to the later id, so every app picks the same one. */
+const byChoice = (a: SetPlan, b: SetPlan): number => goalTime(a) - goalTime(b) || a.updatedAt - b.updatedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/**
+ * For each set (exercise, week, set number) where someone set or cleared the goal by hand, the plan
+ * with the choice made last. A program can have several live plans for one set, from phones that were
+ * offline, but a copy has one (domain/programCopy.ts). The source itself doesn't go by the choice:
+ * it lists them all, and planning it again keeps the first id. The iPhone app picks the same way
+ * (GoalMerge.swift): fixtures/replication/copied-goals.json has the cases.
+ */
+export function choicePerSet(plans: SetPlan[]): SetPlan[] {
+  const kept = new Map<string, SetPlan>();
+  for (const p of plans) {
+    if (!p.override && goalTime(p) === 0) continue;
+    const set = JSON.stringify([p.exerciseId, p.week, p.setNumber]);
+    const other = kept.get(set);
+    if (!other || byChoice(p, other) > 0) kept.set(set, p);
+  }
+  return [...kept.values()];
+}
+
 /** `picked` over `other`, as someone decided at `t`: newer than both, and a choice of goal if the goals differ. */
 export function pickPlan(picked: SetPlan, other: SetPlan, t: number): SetPlan {
   const at = sameGoal(picked, other) ? Math.max(goalTime(picked), goalTime(other)) : chosenAt(t, picked, other);

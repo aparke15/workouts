@@ -112,6 +112,36 @@ describe('copyProgram', () => {
       expect(squatPlan(c, 2).override).toEqual({ weight: 70, reps: 8, propagate: false });
     });
 
+    describe('two goals set by hand for one set', () => {
+      const later: SetPlan = { ...override, id: 'extra', override: { weight: 80, reps: 6, propagate: true }, overrideAt: 900, updatedAt: 200 };
+      const earlier: SetPlan = { ...override, overrideAt: 500, updatedAt: 5_000 };
+
+      it('keeps the one chosen last, in one plan for the set', () => {
+        for (const plans of [[earlier, later], [later, earlier]])
+          for (const into of ['library', 'client'] as const) {
+            const c = copy({ ...src, plans }, { into });
+            expect(plansOf(c, 'squat').map((p) => `${p.week}/${p.setNumber}`)).toEqual(['1/1', '1/2', '1/3', '2/1', '2/2', '2/3', '3/1', '3/2', '3/3']);
+            expect(squatPlan(c, 2)).toMatchObject({ goalWeight: 65, override: { weight: 80, reps: 6, propagate: true }, overrideAt: 900 });
+            expect(squatPlan(c, 3).goalWeight).toBe(85); // It carries on into later weeks.
+          }
+      });
+
+      it('has no goal by hand when the last choice was to clear it', () => {
+        const { override: _o, ...cleared } = later;
+        const p = squatPlan(copy({ ...src, plans: [earlier, cleared] }), 2);
+        expect(p.goalWeight).toBe(65);
+        expect(p.override).toBeUndefined();
+      });
+
+      it('brings neither along without weights', () => {
+        for (const weights of ['clear', { startWeights: {} }] as const) {
+          const c = copy({ ...src, plans: [earlier, later] }, { weights });
+          expect(plansOf(c, 'squat')).toHaveLength(9);
+          expect(c.setPlans.some((p) => p.override)).toBe(false);
+        }
+      });
+    });
+
     it('clear: no start weights and no goal changes', () => {
       const c = copy(src, { weights: 'clear' });
       expect(c.exercises.map((e) => e.startWeight)).toEqual([undefined, undefined, undefined]);

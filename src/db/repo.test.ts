@@ -6,6 +6,7 @@ import { TEST_TEMPLATE } from './testFixtures';
 import { createFromTemplate } from './templates';
 import {
   regenerate,
+  addDay,
   addExercise,
   archiveExercise,
   copyProgram,
@@ -42,6 +43,7 @@ import { swap } from './swap';
 import { startOneOff } from './oneOff';
 import { ONE_OFFS_ID } from '../domain/oneOff';
 import { exportProgram, importProgram, parseExport } from './io';
+import { planIdFor } from '../domain/ids';
 import { effectiveGoal } from '../domain/goals';
 import { nextDay } from '../domain/progress';
 import { undoable } from './undo';
@@ -173,6 +175,98 @@ describe('ending a program and starting the next', () => {
     expect(rec('dumbbell back squat')).toMatchObject({ kind: 'bump', weight: 70 });
     expect(rec('overhead press')).toMatchObject({ kind: 'back_off', weight: 40 });
     expect(rec('romanian deadlift')).toMatchObject({ kind: 'none' });
+  });
+
+  describe('recommendations across units and ways of counting', () => {
+    type Extra = Partial<Parameters<typeof addExercise>[1]>;
+    const lift = (name: string, unit: 'kg' | 'lb', extra: Extra = {}) => ({
+      name, metric: 'weight_reps' as const, repRange: '8-12', defaultSets: 1, restSeconds: 60,
+      progression: { type: 'double_progression' as const, increment: 2.5, unit }, ...extra,
+    });
+    let days: Record<'old' | 'next', string>;
+    let ids: Record<'old' | 'next', string>;
+    beforeEach(async () => {
+      ids = { old: await createProgram({ name: 'old', weeks: 2, isTemplate: false }), next: await createProgram({ name: 'next', weeks: 2, isTemplate: true }) };
+      days = { old: await addDay(ids.old, 'gym', 'strength'), next: await addDay(ids.next, 'gym', 'strength') };
+      // Never logged, so the old program stays on week 1 and each lift added below is planned from there.
+      await addExercise(days.old, lift('untouched', 'kg'));
+    });
+    const logged = async (input: ReturnType<typeof lift>, week: number, weight: number, actual: { reps?: number; type?: 'warmup' } = { reps: 12 }) => {
+      const id = await addExercise(days.old, input);
+      await logSet(planIdFor(id, week, 1), { weight, ...actual });
+      expect(await db.setLogs.where('exerciseId').equals(id).count()).toBe(1);
+    };
+    const suggested = async (input: ReturnType<typeof lift>) => {
+      const id = await addExercise(days.next, input);
+      const { exercise, rec, matched, ...notes } = (await recommendationsFor(ids.next, ids.old)).find((r) => r.exercise.id === id)!;
+      return { weight: rec.weight, matched: matched !== undefined, ...notes };
+    };
+
+    it('converts to the next program\'s unit before adding its increment', async () => {
+      await logged(lift('pull', 'lb'), 1, 100);
+      await logged(lift('push', 'kg'), 1, 50);
+      expect(await suggested(lift('pull', 'kg'))).toEqual({ weight: 48, matched: true, converted: true }); // 45.5 + 2.5
+      expect(await suggested(lift('push', 'lb'))).toEqual({ weight: 112.5, matched: true, converted: true }); // 110 + 2.5
+      expect(await suggested(lift('pull', 'lb'))).toEqual({ weight: 102.5, matched: true });
+    });
+
+    it('says so only when the week it used has a converted set', async () => {
+      await logged(lift('raise', 'kg'), 1, 20);
+      await logged(lift('raise', 'lb'), 2, 60);
+      expect(await suggested(lift('raise', 'lb'))).toEqual({ weight: 62.5, matched: true });
+    });
+
+    it('leaves out sets whose weight or reps were counted differently, and says which', async () => {
+      const total = lift('press', 'kg', { perSide: {} });
+      await logged(total, 1, 40);
+      expect(await suggested(lift('press', 'kg', { perSide: { weight: true } }))).toEqual({ weight: undefined, matched: false, excluded: 'weight' });
+      expect(await suggested(lift('press', 'kg', { perSide: { amount: true } }))).toEqual({ weight: undefined, matched: false, excluded: 'amount' });
+      expect(await suggested(lift('press', 'kg', { perSide: { weight: true, amount: true } }))).toEqual({ weight: undefined, matched: false, excluded: 'both' });
+      expect(await suggested(lift('press', 'kg', { perSide: { weight: false } }))).toEqual({ weight: 42.5, matched: true });
+    });
+
+    it('goes by the name when nobody chose what is per side', async () => {
+      await logged(lift('bent-over dumbbell row', 'kg'), 1, 16);
+      expect(await suggested(lift('bent-over dumbbell row', 'kg', { perSide: { weight: true } }))).toEqual({ weight: 18.5, matched: true });
+      expect(await suggested(lift('bent-over dumbbell row', 'kg', { perSide: {} }))).toEqual({ weight: undefined, matched: false, excluded: 'weight' });
+    });
+
+    it('uses an older week that counts the same way, and ignores sets that never count', async () => {
+      await logged(lift('bench', 'kg', { perSide: { weight: true } }), 1, 20);
+      await logged(lift('bench', 'kg', { perSide: {} }), 2, 60);
+      expect(await suggested(lift('bench', 'kg', { perSide: { weight: true } }))).toEqual({ weight: 22.5, matched: true, excluded: 'weight' });
+      // A warm-up, a set without reps and one that rounds to nothing leave no note.
+      await logged(lift('curl', 'kg', { perSide: { weight: true } }), 1, 20, { reps: 12, type: 'warmup' });
+      await logged(lift('curl', 'kg', { perSide: { weight: true } }), 1, 20, {});
+      await logged(lift('curl', 'lb', { perSide: {} }), 1, 0.1);
+      expect(await suggested(lift('curl', 'kg', { perSide: {} }))).toEqual({ weight: undefined, matched: true });
+    });
+  });
+
+  it('copies a program with two goals set by hand for one set: the one chosen last', async () => {
+    const p = await active();
+    const squat = byName(p, 'dumbbell back squat');
+    const plan = plansOf(p, squat.id, 2)[0]!;
+    await db.setPlans.update(plan.id, { override: { weight: 70, reps: 8, propagate: false }, overrideAt: 500 });
+    await db.setPlans.add({ ...plan, id: 'extra', override: { weight: 80, reps: 8, propagate: false }, overrideAt: 900 });
+    for (const isTemplate of [false, true]) {
+      const copy = (await loadProgram(await copyProgram(p.program.id, { name: 'copy', isTemplate })))!;
+      const plans = plansOf(copy, byName(copy, 'dumbbell back squat').id, 2).sort((a, b) => a.setNumber - b.setNumber);
+      expect(plans.map((x) => [x.setNumber, x.override?.weight])).toEqual([[1, 80], [2, undefined], [3, undefined]]);
+    }
+  });
+
+  // What the source itself does with two such goals (neither follows overrideAt): see choicePerSet.
+  it('shows both goals in the source until it is replanned, which keeps the first id', async () => {
+    const p = await active();
+    const squat = byName(p, 'dumbbell back squat');
+    const plan = plansOf(p, squat.id, 2)[0]!;
+    await db.setPlans.update(plan.id, { override: { weight: 70, reps: 8, propagate: false }, overrideAt: 500 });
+    await db.setPlans.add({ ...plan, id: 'zzz', override: { weight: 80, reps: 8, propagate: false }, overrideAt: 900 });
+    const weights = async () => plansOf(await active(), squat.id, 2).filter((x) => x.setNumber === 1).map((x) => x.override?.weight);
+    expect(await weights()).toEqual([70, 80]);
+    await regenerate(p.program.id);
+    expect(await weights()).toEqual([70]);
   });
 
   it('tags a program (cleaned, none removes them)', async () => {

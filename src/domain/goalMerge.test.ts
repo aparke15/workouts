@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import goalMerge from '../../fixtures/replication/goal-merge.json' with { type: 'json' };
-import { chosenAt, goalTime, mergeAnswer, mergePlans, pickPlan, sameGoal } from './goalMerge';
+import copiedGoals from '../../fixtures/replication/copied-goals.json' with { type: 'json' };
+import { chosenAt, choicePerSet, goalTime, mergeAnswer, mergePlans, pickPlan, sameGoal } from './goalMerge';
 import type { SetPlan } from './types';
 
 /** The two versions of a case, the one that wins as a whole row first. The database runs the same cases (schema.test.ts). */
@@ -87,4 +88,17 @@ it('compares goals by what they ask for', () => {
   expect(sameGoal(plan(goal(80)), plan({ override: { propagate: false, reps: 5, weight: 80, time: undefined } }))).toBe(true);
   expect(sameGoal(plan(goal(80)), plan({ override: { weight: 80, reps: 5, propagate: true } }))).toBe(false);
   expect(sameGoal(plan(goal(80)), plan({}))).toBe(false);
+});
+
+describe('several live plans for one set', () => {
+  it.each(copiedGoals.cases.map((c) => [c.name, c] as const))('keeps %s', (_name, { versions, kept }) => {
+    const plans = versions.map((v) => ({ ...copiedGoals.plan, ...v }) as SetPlan);
+    for (const order of [plans, [...plans].reverse()]) expect(choicePerSet(order).map((p) => p.id)).toEqual(kept === null ? [] : [kept]);
+  });
+
+  it('chooses per exercise, week and set', () => {
+    const at = (id: string, fields: Partial<SetPlan>) => plan({ id, ...goal(80), ...fields });
+    const all = [at('a', { week: 1, setNumber: 1 }), at('b', { week: 1, setNumber: 2 }), at('c', { week: 2, setNumber: 1 }), at('d', { exerciseId: 'press', week: 1, setNumber: 1 })];
+    expect(choicePerSet(all)).toEqual(all);
+  });
 });
