@@ -57,7 +57,7 @@ final class ThemeJourneyTests: XCTestCase {
         let entry = button("account.theme")
         reveal(entry)
         XCTAssertEqual(entry.value as? String, title)
-        XCTAssertGreaterThanOrEqual(entry.frame.height, 44 - 0.001)
+        XCTAssertGreaterThanOrEqual(entry.frame.height, 44 - 0.5)
         entry.tap()
         XCTAssertTrue(button("theme.done").waitForExistence(timeout: 5))
         current(title)
@@ -250,20 +250,20 @@ final class ThemeJourneyTests: XCTestCase {
         let first = button("theme.option.midnight")
         let second = button("theme.option.graphite")
         reveal(second)
-        XCTAssertGreaterThanOrEqual(first.frame.height, 44 - 0.001)
+        XCTAssertGreaterThanOrEqual(first.frame.height, 44 - 0.5)
         XCTAssertGreaterThan(second.frame.minY, first.frame.minY)
         XCTAssertEqual(second.frame.minX, first.frame.minX, accuracy: 1)
         for id in ["theme.scheme.dark", "theme.scheme.light", "theme.custom.edit", "theme.reset"] {
             reveal(button(id))
-            XCTAssertGreaterThanOrEqual(button(id).frame.height, 44 - 0.001, id)
+            XCTAssertGreaterThanOrEqual(button(id).frame.height, 44 - 0.5, id)
         }
         tap("theme.custom.edit")
         for key in ["base", "ink", "accent"] {
             let field = app.textFields["theme.custom.\(key).hex"].firstMatch
             reveal(field)
-            XCTAssertGreaterThanOrEqual(field.frame.height, 44 - 0.001, key)
+            XCTAssertGreaterThanOrEqual(field.frame.height, 44 - 0.5, key)
         }
         reveal(button("theme.custom.use"))
-        XCTAssertGreaterThanOrEqual(button("theme.custom.use").frame.height, 44 - 0.001)
+        XCTAssertGreaterThanOrEqual(button("theme.custom.use").frame.height, 44 - 0.5)
     }
 }

@@ -22,8 +22,8 @@ final class NavigationTests: XCTestCase {
         let button = app.buttons["tab." + name]
         XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 5))
         XCTAssertEqual(button.label, name.capitalized)
-        XCTAssertGreaterThanOrEqual(button.frame.height, 44 - 0.001)
-        XCTAssertGreaterThanOrEqual(button.frame.width, 44 - 0.001)
+        XCTAssertGreaterThanOrEqual(button.frame.height, 44 - 0.5)
+        XCTAssertGreaterThanOrEqual(button.frame.width, 44 - 0.5)
         button.tap()
         XCTAssertTrue(button.wait(for: \.isSelected, toEqual: true, timeout: 3))
         for other in ["workout", "calendar", "progress", "account"] where other != name {

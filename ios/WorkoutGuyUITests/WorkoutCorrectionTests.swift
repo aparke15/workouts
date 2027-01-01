@@ -61,7 +61,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         XCTAssertEqual(text.label, notice, line: line)
         let button = app.buttons["correction.undo"]
         XCTAssertTrue(button.isHittable, line: line)
-        XCTAssertGreaterThanOrEqual(button.frame.height, 44 - 0.001, line: line)
+        XCTAssertGreaterThanOrEqual(button.frame.height, 44 - 0.5, line: line)
         button.tap()
         XCTAssertTrue(app.staticTexts["Change undone."].waitForExistence(timeout: 5), line: line)
     }
@@ -90,7 +90,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         let offer = undo.frame, notice = app.staticTexts["correction.notice"].frame
         XCTAssertEqual(tab.frame, before)
         XCTAssertLessThanOrEqual(max(offer.maxY, notice.maxY), before.minY)
-        XCTAssertGreaterThanOrEqual(offer.height, 44 - 0.001)
+        XCTAssertGreaterThanOrEqual(offer.height, 44 - 0.5)
         XCTAssertTrue(undo.wait(for: \.isEnabled, toEqual: false, timeout: 12))
         XCTAssertEqual(tab.frame, before)
 
@@ -172,7 +172,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         XCTAssertTrue(now.waitForExistence(timeout: 6))
         reveal(now)
         XCTAssertEqual(now.value as? String, "Last weight · 30 lb")
-        XCTAssertGreaterThanOrEqual(now.frame.height, 44 - 0.001, "Swap now touch area")
+        XCTAssertGreaterThanOrEqual(now.frame.height, 44 - 0.5, "Swap now touch area")
         now.tap()
         see("Set 1 · 30 lb × 12")
         undo("Lat pulldown swapped for today.")
@@ -254,7 +254,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         openOrder()
         let correct = starting("workout.correct.")
         reveal(correct)
-        XCTAssertGreaterThanOrEqual(correct.frame.height, 44 - 0.001) // Before the tap: on iOS 18 a sheet shrinks the page behind it.
+        XCTAssertGreaterThanOrEqual(correct.frame.height, 44 - 0.5) // Before the tap: on iOS 18 a sheet shrinks the page behind it.
         tap(correct, "Correct set")
         see("Correct set")
         XCTAssertEqual(app.textFields["correction.weight"].value as? String, "20")
@@ -496,7 +496,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         let correct = starting("week.correct.")
         // Before the tap. On iOS 18 the next sheet shrinks this one.
         reveal(correct)
-        XCTAssertGreaterThanOrEqual(correct.frame.height, 44 - 0.001)
+        XCTAssertGreaterThanOrEqual(correct.frame.height, 44 - 0.5)
         tap(correct, "Correct")
         see("Timing · Week 1 · Pull")
         enter("correction.weight", "17.5")

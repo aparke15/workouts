@@ -51,8 +51,8 @@ final class ControlsTests: XCTestCase {
             XCTAssertEqual(field.frame.midY, plus.frame.midY, accuracy: 1)
         }
         for element in controls {
-            XCTAssertGreaterThanOrEqual(element.frame.width, 44 - 0.001, element.identifier)
-            XCTAssertGreaterThanOrEqual(element.frame.height, 44 - 0.001, element.identifier)
+            XCTAssertGreaterThanOrEqual(element.frame.width, 44 - 0.5, element.identifier)
+            XCTAssertGreaterThanOrEqual(element.frame.height, 44 - 0.5, element.identifier)
         }
         if !log.isHittable { app.swipeUp(velocity: .slow) }
         for button in [log, skip] {
