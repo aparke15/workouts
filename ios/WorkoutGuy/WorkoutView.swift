@@ -414,6 +414,9 @@ struct WorkoutView: View {
                 .font(.title2).frame(minWidth: 44, minHeight: 44)
         }
         .buttonStyle(.plain)
+        // On iOS 18 the menu forgets its icon's name when this row has been far
+        // off the screen.
+        .accessibilityLabel("Workout options")
     }
 
     @ViewBuilder private var orderRows: some View {
