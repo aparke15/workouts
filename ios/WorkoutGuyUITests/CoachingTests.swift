@@ -392,6 +392,8 @@ final class CoachingTests: XCTestCase {
         tap(app, "tab.account")
         tap(app, "account.coaching")
         XCTAssertTrue(element(app, "coaching.gate").waitForExistence(timeout: 5), "signed out")
+        XCTAssertTrue(app.staticTexts["Sign in to use coaching"].exists)
+        XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 2), "Nothing went wrong")
         app.backButton.tap()
         signInToCoaching(app)
         let shown = app.staticTexts["coaching.shown"]
@@ -436,6 +438,7 @@ final class CoachingTests: XCTestCase {
         row.tap()
         XCTAssertTrue(element(app, "coaching.gate").waitForExistence(timeout: 5))
         XCTAssertTrue(app.navigationBars["Trainers and clients"].exists)
+        XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 2), "Nothing went wrong")
         app.backButton.tap()
         XCTAssertTrue(app.buttons["account.backups"].waitForExistence(timeout: 5))
     }

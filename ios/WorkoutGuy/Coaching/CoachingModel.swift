@@ -175,6 +175,8 @@ final class CoachingModel {
     // MARK: Spaces
 
     func refresh() async {
+        // Without an account the screen only says how to get one.
+        guard available else { return }
         guard let fresh = await run({ try await $0.refresh() }) else {
             loadFailed = state == nil
             return
