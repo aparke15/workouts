@@ -4,7 +4,8 @@ import XCTest
 /// No network, accounts or personal data.
 @MainActor
 final class CoachingTests: XCTestCase {
-    private func launch(_ scenario: String, large: Bool = false, failRiley: Bool = false) throws -> XCUIApplication {
+    private func launch(_ scenario: String, large: Bool = false, largest: Bool = false,
+                        failRiley: Bool = false) throws -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
@@ -14,6 +15,9 @@ final class CoachingTests: XCTestCase {
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if large {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        }
+        if largest {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
         if failRiley { app.launchArguments.append("-coachingFailRileyOnce") }
         app.launch()
@@ -121,6 +125,23 @@ final class CoachingTests: XCTestCase {
         let reply = element(app, "note.reply.text")
         XCTAssertTrue(reply.waitForExistence(timeout: 10))
         XCTAssertTrue(reply.label.contains("Drop the weight 5% next time"), reply.label)
+    }
+
+    func testTheCheckInLineBeingTypedStaysInView() throws { try checkIn(largest: false) }
+    func testTheCheckInLineBeingTypedStaysInViewAtTheLargestText() throws { try checkIn(largest: true) }
+
+    private func checkIn(largest: Bool) throws {
+        let app = try launch("client", largest: largest)
+        let open = element(app, "checkin.open")
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        reveal(app, open)
+        open.tap()
+        XCTAssertTrue(app.buttons["checkin.save"].waitForExistence(timeout: 5))
+        app.typeLines(8, into: app.textFields["checkin.text"].firstMatch)
+        keep(app, "check-in" + (largest ? ", largest" : ""))
+        app.checkLineAboveDone(app.textFields["checkin.text"].firstMatch)
+        app.buttons["checkin.save"].tap()
+        XCTAssertTrue(app.buttons["checkin.save"].waitForNonExistence(timeout: 10))
     }
 
     func testLeavingAsksFirstWithTheWebWording() throws {

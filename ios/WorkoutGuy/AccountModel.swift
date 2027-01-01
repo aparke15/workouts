@@ -140,6 +140,7 @@ final class AccountModel {
             if arguments.contains("-syntheticRemoved") {
                 server.removeMembership("client@example.invalid", space: "space-coach")
             }
+            if arguments.contains("-syntheticClientNote") { server.seedClientNote() }
             if arguments.contains("-syntheticLibrary") { server.seedLibrary() }
             if let at = arguments.firstIndex(of: "-syntheticDeparture"), arguments.indices.contains(at + 1),
                let how = SyntheticAccountServer.Disruption(rawValue: arguments[at + 1]) {
