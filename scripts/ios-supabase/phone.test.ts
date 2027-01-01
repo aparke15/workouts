@@ -71,3 +71,28 @@ it('only reports the failed stage and Swift locations when XCTest logs private d
   await expect(runPhone(stack, 'scratch', undefined, owner, other, { code: vi.fn() }))
     .rejects.toThrow(/^Isolated test failed at Swift before code IsolatedSupabaseTests\.swift:89: error:$/);
 });
+
+it("reads a simulator's failed lines from the result bundle, because Xcode's quiet output has none", async () => {
+  // As xcresulttool of Xcode 27.3 gives it.
+  const failure = (name: string, lineNumber?: number) => ({
+    name, nodeType: 'Failure Message',
+    ...(lineNumber && { sourceLocation: { filePath: '/private/IsolatedSessionTests.swift', lineNumber } }),
+  });
+  const tests = { testNodes: [{ name: 'IsolatedSync', nodeType: 'Test Plan', children: [{
+    name: 'testSessionsTheServerEnds()', nodeType: 'Test Case', result: 'Failed',
+    children: [failure('XCTAssertNil failed: "private account"', 317), failure('failed: caught error: "private reply"')],
+  }] }] };
+  execute.mockImplementation((file, _args, _options, done) => file === 'xcrun'
+    ? done(null, { stdout: JSON.stringify(tests), stderr: '' })
+    : done(Object.assign(new Error('private failure'), { stdout: 'Testing started', stderr: '' })));
+  await expect(runPhone(stack, 'scratch', simulator, owner, other, { code: vi.fn() }))
+    .rejects.toThrow(/^Isolated test failed at Swift before code IsolatedSessionTests\.swift:317: error: testSessionsTheServerEnds\(\) error:$/);
+  expect(execute.mock.calls[1]![1]).toContain('scratch/Isolated.xcresult');
+});
+
+it("still names a compile error when the result bundle can't be read", async () => {
+  execute.mockImplementation((file, _args, _options, done) => done(Object.assign(new Error('private failure'),
+    file === 'xcrun' ? {} : { stdout: '/private/IsolatedSupabaseTests.swift:400:13: error: private', stderr: '' })));
+  await expect(runPhone(stack, 'scratch', simulator, owner, other, { code: vi.fn() }))
+    .rejects.toThrow(/^Isolated test failed at Swift before code IsolatedSupabaseTests\.swift:400:13: error:$/);
+});
