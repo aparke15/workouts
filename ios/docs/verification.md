@@ -28,6 +28,10 @@ simulator. The log of the `swift` job has the messages of Swift tests. Each
 simulator job with a failure also uploads its result bundle, with
 screenshots, for two weeks: `gh run download RUN_ID -p 'xcresult-*'`.
 
+A green run can name tests that ran twice. The simulator sometimes loses a
+touch ([below](#lost-touches)). The run's page shows the line in the log that
+proves it and how the first try failed. Its result bundle is uploaded too.
+
 When GitHub drops a job, or a test fails that your change can't affect,
 repeat only those jobs within three days: `gh run rerun RUN_ID --failed`.
 The report then joins the new results with the ones that passed before.
@@ -90,6 +94,50 @@ Some taps that work on iOS 26 miss on iOS 18:
   (`isUnderHomeBar`). Scroll first.
 - An alert ignores taps for about half a second while it opens. Call
   `letAlertOpen()` first. The helpers that tap a button by its name do.
+
+### Lost touches
+
+Now and then the simulator loses a touch. The button lights up, but the app
+never hears that the finger was lifted, so the test fails at its next step.
+This failed three tests in the first five full runs, which made about 33,000
+touches. A run on all three versions makes about 15,000, so most of them would
+fail for this alone.
+
+XCTest makes a new virtual finger for each touch. Sometimes its first event
+arrives before the system knows that finger. The system then makes two records
+of it. One gets the start of the touch, and the other gets the rest and skips
+it. The simulator's log says so, here without thread and process numbers:
+
+```text
+2027-01-01 01:56:19.248563 [com.apple.BackBoard:HID] unknown senderID: 0x102C22A4000C7
+2027-01-01 01:56:19.250596 [com.apple.BackBoard:HID] we already have a service for senderID:102C22A4000C7
+2027-01-01 01:56:19.251483 [com.apple.BackBoard:TouchEvents] *** unknown digitizer <BKIOHIDService: 0x600002c39580; …>
+2027-01-01 01:56:19.252093 [com.apple.BackBoard:TouchEvents] didn't see a previous touch down or range-in event for pathIndex:2; skipping event
+```
+
+The last line comes once for every event that was skipped. In 44,000 touches it
+only appeared when one was lost. The other lines can also appear when nothing
+was lost.
+
+After a failure `verify.sh` reads that log, which takes one or two seconds for
+each failed test:
+
+- A UI test that failed while the system skipped a touch runs once more on the
+  same simulator. The second result counts.
+- Without that line, or if the log can't be read, the test has failed.
+- If more than three tests of a run needed a repeat, the run is red. That is
+  unlikely to be chance, and a real fault must not hide behind repeats. Look
+  for what these tests have in common. If there is nothing, repeat one of their
+  jobs: `gh run rerun --job JOB_ID`.
+
+This only works with one simulator at a time (`SIMULATOR_WORKERS=1`), as on
+GitHub. To look for the line in a result bundle, on a Mac:
+
+```sh
+xcrun xcresulttool export diagnostics --path ios18-5of5.xcresult --output-path logs
+log show --archive "$(find logs -name system.logarchive | head -1)" \
+  --predicate 'subsystem == "com.apple.BackBoard" AND eventMessage CONTAINS "skipping event"'
+```
 
 ### GitHub's Macs
 

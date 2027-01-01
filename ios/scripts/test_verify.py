@@ -2,10 +2,10 @@
 import json
 import plistlib
 import unittest
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stdout
 from io import StringIO
 from pathlib import Path
-from subprocess import TimeoutExpired
+from subprocess import CalledProcessError, TimeoutExpired
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -164,6 +164,99 @@ class VerificationTests(unittest.TestCase):
     def test_a_second_pass_only_on_request(self):
         self.assertEqual(self.passes(), 1)
         self.assertEqual(self.passes(2), 2)
+
+
+class LostTouchTests(unittest.TestCase):
+    """Six UI tests run, and some fail. What the simulator logged meanwhile decides whether they run again."""
+    TESTS = [f"WorkoutGuyUITests/TrainingTests/test{letter}" for letter in "ABCDEF"]
+    LOST = "backboardd: [com.apple.BackBoard:TouchEvents] didn't see a previous touch down or range-in event for pathIndex:2; skipping event"
+
+    def run_tests(self, *failed, log, again=(), simulators="1"):
+        """`log` has what `log show` prints about the time of each test, or the error it ends with. `again` fail twice."""
+        bundles, prints = [], StringIO()
+
+        def run(label, *command, check):
+            first = not bundles
+            tests = self.TESTS if first else [part.split(":", 1)[1] for part in command if str(part).startswith("-only-testing:")]
+            bad = failed if first else again
+            bundles.append((command[-1].name, tests, [{
+                "nodeType": "Test Case", "nodeIdentifierURL": "test://com.apple.xcode/WorkoutGuy/" + test, "durationInSeconds": 50.5,
+                "result": "Failed" if test[-1] in bad else "Passed", "children": [
+                    {"nodeType": "Failure Message", "name": f"{'first' if first else 'second'} try"}] if test[-1] in bad else []}
+                for test in tests]))
+            return 65 if set(bad) & {test[-1] for test in tests} else 0
+
+        def output(*command, timeout=None):
+            if "tests" in command:
+                return json.dumps({"testNodes": next(nodes for name, _, nodes in bundles if name == command[-1].name)})
+            self.assertIsNotNone(timeout, "This could hang")
+            if "test-details" in command:
+                self.assertEqual(command[command.index("--path") + 1].name, "WorkoutGuy.xcresult")
+                return json.dumps({"startTime": 1000.25 * (1 + self.TESTS.index(command[-1].split("WorkoutGuy/", 1)[1])),
+                                   "durationInSeconds": 50.5})
+            self.assertEqual(command[:6], ("xcrun", "simctl", "spawn", "A", "log", "show"))
+            start, end = (int(command[command.index(key) + 1].removeprefix("@")) for key in ("--start", "--end"))
+            self.assertIn(end - start, (50, 51))
+            answer = log.get(self.TESTS[start // 1000 - 1][-1], "")
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        report = {}
+        with TemporaryDirectory() as folder, patch.object(verify, "run", run), patch.object(
+                verify, "output", output), patch.object(verify, "template", return_value=("A", "type", "iOS-27-2")), patch.object(
+                verify, "discover", return_value=set(self.TESTS)), patch.object(
+                verify, "simulator", return_value=nullcontext("A")), patch.dict(
+                verify.os.environ, RESULT_BUNDLE="WorkoutGuy.xcresult", SIMULATOR_WORKERS=simulators), redirect_stdout(prints):
+            products = Path(folder)
+            (products / "App.xctestrun").touch()
+            try:
+                verify.verify(products, products, [], ["-only-testing:WorkoutGuyUITests"], products=products, report=report)
+                red = None
+            except SystemExit as end:
+                red = end.code
+        self.assertEqual([case["id"] for case in report["cases"]], self.TESTS)
+        repeated = {case["id"][-1]: case for case in report["cases"] if "first_try" in case}
+        self.assertEqual([test[-1] for test in bundles[1][1]] if bundles[1:] else [], list(repeated))
+        return red, repeated, prints.getvalue()
+
+    def test_a_test_that_lost_a_touch_runs_once_more(self):
+        red, repeated, log = self.run_tests("B", log={"B": f"Timestamp\n2027-01-01   {self.LOST}\n" * 2})
+        self.assertIsNone(red)
+        self.assertEqual(repeated["B"]["lost_touch"], f"2027-01-01 {self.LOST}")
+        self.assertEqual((repeated["B"]["result"], repeated["B"]["first_try"]), ("Passed", ["first try"]))
+        self.assertIn(f"REPEATED {self.TESTS[1]}, because the simulator lost a touch\n    2027-01-01 {self.LOST}\n    first try\n", log)
+
+    def test_a_test_that_fails_again_has_failed(self):
+        red, repeated, _ = self.run_tests("B", "C", log={"B": self.LOST, "C": self.LOST}, again="C")
+        self.assertIn(f"1 failed: {self.TESTS[2]}", red)
+        self.assertEqual((repeated["C"]["result"], repeated["C"]["messages"]), ("Failed", ["second try"]))
+        self.assertEqual(repeated["B"]["result"], "Passed")
+
+    def test_a_failure_without_a_lost_touch_is_not_repeated(self):
+        red, repeated, log = self.run_tests("B", "C", log={"A": self.LOST, "C": self.LOST, "D": self.LOST})
+        self.assertIn(f"1 failed: {self.TESTS[1]}", red)
+        self.assertEqual(list(repeated), ["C"])
+        self.assertIn(f"{self.TESTS[1]} failed. The simulator lost no touch meanwhile.", log)
+
+    def test_a_log_that_cant_be_read_repeats_nothing(self):
+        for error in (TimeoutExpired("log", 300), CalledProcessError(1, "log")):
+            red, repeated, log = self.run_tests("B", log={"B": error})
+            self.assertIn(f"1 failed: {self.TESTS[1]}", red)
+            self.assertEqual(repeated, {})
+            self.assertIn("the simulator's log can't be read", log)
+
+    def test_simulators_in_parallel_repeat_nothing(self):
+        red, repeated, _ = self.run_tests("B", log={"B": self.LOST}, simulators="3")
+        self.assertIn(f"1 failed: {self.TESTS[1]}", red)
+        self.assertEqual(repeated, {})
+
+    def test_more_than_three_lost_touches_repeat_nothing(self):
+        self.assertIsNone(self.run_tests(*"ABC", log=dict.fromkeys("ABC", self.LOST))[0])
+        red, repeated, log = self.run_tests(*"ABCD", log=dict.fromkeys("ABCD", self.LOST))
+        self.assertIn("4 failed", red)
+        self.assertEqual(repeated, {})
+        self.assertIn("4 tests stay failed, although the simulator lost a touch in each", log)
 
 
 if __name__ == "__main__":

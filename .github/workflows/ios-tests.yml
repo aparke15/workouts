@@ -83,11 +83,14 @@ jobs:
           name: report-${{ matrix.name }}
           path: ${{ matrix.name }}.json
           if-no-files-found: ignore
-      - if: failure()
+      # Also if a test passed when it ran again: the first try has to show that the simulator was to blame.
+      - if: ${{ failure() || hashFiles(format('{0}-repeat.xcresult/Info.plist', matrix.name)) != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: xcresult-${{ matrix.name }}
-          path: ${{ matrix.name }}.xcresult
+          path: |
+            ${{ matrix.name }}.xcresult
+            ${{ matrix.name }}-repeat.xcresult
           if-no-files-found: ignore
           retention-days: 14
 
@@ -173,11 +176,14 @@ jobs:
           name: report-${{ matrix.name }}
           path: ${{ matrix.name }}.json
           if-no-files-found: ignore
-      - if: failure()
+      # Also if a test passed when it ran again: the first try has to show that the simulator was to blame.
+      - if: ${{ failure() || hashFiles(format('{0}-repeat.xcresult/Info.plist', matrix.name)) != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: xcresult-${{ matrix.name }}
-          path: ${{ matrix.name }}.xcresult
+          path: |
+            ${{ matrix.name }}.xcresult
+            ${{ matrix.name }}-repeat.xcresult
           if-no-files-found: ignore
           retention-days: 14
 
