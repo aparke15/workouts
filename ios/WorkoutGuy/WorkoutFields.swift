@@ -116,6 +116,8 @@ private struct EditOnTap: ViewModifier {
         content
             .focused($editing)
             .contentShape(Rectangle().inset(by: -reach))
+            // Only taps reach that far. VoiceOver's frame would cover the rows above and below.
+            .contentShape(.accessibility, Rectangle())
             .onTapGesture { editing = true }
     }
 }

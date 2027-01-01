@@ -67,7 +67,7 @@ final class ThemeJourneyTests: XCTestCase {
         let field = app.textFields["theme.custom.\(key).hex"].firstMatch
         reveal(field)
         let old = field.value as? String ?? ""
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+        field.focus(atEnd: true)
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + value)
         field.expectText(value)
     }
@@ -106,6 +106,32 @@ final class ThemeJourneyTests: XCTestCase {
         XCTAssertEqual(increment.value as? String, "5")
         selected("lb")
         XCTAssertFalse(button("kg").isSelected)
+    }
+
+    /// iOS alone would press the button that such a drag starts on (ScrollingEndsPresses.swift).
+    func testScrollingOrClosingTheSheetPressesNothing() {
+        launch()
+        openThemes(showing: "Midnight")
+        let system = button("theme.option.system")
+        XCTAssertTrue(system.settlesOnScreen())
+        system.drag(by: 500, after: 0.35)
+        XCTAssertTrue(button("theme.done").waitForNonExistence(timeout: 5), "The drag didn’t close the sheet")
+        XCTAssertEqual(button("account.theme").value as? String, "Midnight")
+
+        tap("account.theme")
+        let plum = button("theme.option.plum"), navy = button("theme.option.navy")
+        for (distance, rest) in [(-20, 0.05), (25, 0.35), (-120, 0.35), (120, 0.05)] as [(CGFloat, TimeInterval)] {
+            XCTAssertTrue(plum.settlesOnScreen(), "The next scroll wouldn’t start on the button")
+            plum.drag(by: distance, after: rest)
+            RunLoop.current.run(until: .now.addingTimeInterval(1))
+            XCTAssertFalse(plum.isSelected, "Scrolling by \(distance) points after \(rest) seconds picked a theme")
+        }
+
+        // A tap can last, and the finger can slip a little.
+        plum.press(forDuration: 0.5)
+        selected("theme.option.plum")
+        navy.drag(by: 5)
+        selected("theme.option.navy")
     }
 
     func testBuiltInSystemCustomResetAndOfflineRelaunch() {

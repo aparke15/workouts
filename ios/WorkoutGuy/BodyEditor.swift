@@ -154,7 +154,11 @@ struct BodyEditor: View {
                 .keyboardType(.decimalPad).focused($focused)
                 .frame(minHeight: 44)
                 .accessibilityLabel(label).accessibilityIdentifier("body." + id)
-        }.editsOnTap()
+        }
+        // As the only element, the text field would get the frame of both lines. Then its middle
+        // could be under the keyboard while its top still shows.
+        .accessibilityElement(children: .contain)
+        .editsOnTap()
     }
 
     private func commit() {
