@@ -108,6 +108,15 @@
     {"main":false,"muscle":"biceps","muscles":["chest"],"mains":1},
     {"main":false,"muscle":"chest","muscles":[],"mains":1}
   ],
+  "reports": [
+    {"raw":null,"url":"mailto:support@integratedsoftware.dev?subject=workout%20guy%3A%20report%20a%20problem&body=what%20happened%3A%0A%0A"},
+    {"raw":{"id":"00000000-0000-4000-8000-0000000000aa","name":"Synthetic corner twist","metric":"weight_reps","muscles":["obliques","abs"],"equipment":["barbell"],"status":"approved","mine":false,"mains":1,"howto":null},"url":"mailto:support@integratedsoftware.dev?subject=workout%20guy%3A%20report%20a%20problem&body=exercise%3A%20Synthetic%20corner%20twist%0Alibrary%20id%3A%2000000000-0000-4000-8000-0000000000aa%0A%0Awhat%20happened%3A%0A%0A"},
+    {"raw":{"id":"00000000-0000-4000-8000-0000000000aa","name":"Dog's (left/right) & 1.5, +5-up","metric":"weight_reps","muscles":["obliques","abs"],"equipment":["barbell"],"status":"approved","mine":false,"mains":1,"howto":null},"url":"mailto:support@integratedsoftware.dev?subject=workout%20guy%3A%20report%20a%20problem&body=exercise%3A%20Dog's%20(left%2Fright)%20%26%201.5%2C%20%2B5-up%0Alibrary%20id%3A%2000000000-0000-4000-8000-0000000000aa%0A%0Awhat%20happened%3A%0A%0A"},
+    {"raw":{"id":"00000000-0000-4000-8000-0000000000aa","name":"Приседания 2","metric":"weight_reps","muscles":["obliques","abs"],"equipment":["barbell"],"status":"approved","mine":false,"mains":1,"howto":null},"url":"mailto:support@integratedsoftware.dev?subject=workout%20guy%3A%20report%20a%20problem&body=exercise%3A%20%D0%9F%D1%80%D0%B8%D1%81%D0%B5%D0%B4%D0%B0%D0%BD%D0%B8%D1%8F%202%0Alibrary%20id%3A%2000000000-0000-4000-8000-0000000000aa%0A%0Awhat%20happened%3A%0A%0A"},
+    {"raw":{"id":"x&cc=a@example.invalid","name":"odd id","metric":"weight_reps","muscles":["obliques","abs"],"equipment":["barbell"],"status":"approved","mine":false,"mains":1,"howto":null},"url":"mailto:support@integratedsoftware.dev?subject=workout%20guy%3A%20report%20a%20problem&body=exercise%3A%20odd%20id%0A%0Awhat%20happened%3A%0A%0A"},
+    {"raw":{"id":"00000000-0000-4000-8000-0000000000aa","name":"yours","metric":"weight_reps","muscles":["obliques","abs"],"equipment":["barbell"],"status":"approved","mine":true,"mains":1,"howto":null},"url":null},
+    {"raw":{"id":"00000000-0000-4000-8000-0000000000aa","name":"waiting","metric":"weight_reps","muscles":["obliques","abs"],"equipment":["barbell"],"status":"pending","mine":true,"mains":1,"howto":null},"url":null}
+  ],
   "list": [
     {"id":"id-Synthetic corner twist","name":"Synthetic corner twist","metric":"weight_reps","muscles":["obliques","abs"],"equipment":["barbell"],"status":"approved","mine":false,"mains":1,"howto":{"setup":["Wedge the bar in a corner."],"steps":["Turn to one hip.","Come back over your head."],"cues":["long arms"],"mistakes":["Rounding your back."]}},
     {"id":"id-  Synthetic \t sled   row ","name":"  Synthetic \t sled   row ","metric":"weight_reps","muscles":["upper back","lats","biceps"],"equipment":["other"],"status":"approved","mine":false,"mains":2,"howto":null},

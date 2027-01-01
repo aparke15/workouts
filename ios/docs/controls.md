@@ -72,6 +72,10 @@ iOS scrolls only the text of an edited field into view. The bar keeps 24
 points clear above it for the field's box and its − and + buttons. If the page
 has another bar in between, that bar has to do it: pass `room: 0`.
 
+iOS doesn't scroll when a field with several lines grows or its cursor moves
+to another line. The modifier does, on iOS 18 too. It follows the cursor's
+line, because a long note can be taller than the space above the keyboard.
+
 ## Verification on Gaius
 
 Run from a committed checkout. Use the pinned Xcode 26.3 (17C529), Swift

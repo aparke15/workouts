@@ -605,6 +605,21 @@ describe('shared exercise library', () => {
     expect((await submit(B, 'Cossack squat')).status).toBe('approved');
   });
 
+  it('lets an admin withdraw an approved exercise, by the id everyone has', async () => {
+    const made = await submit(A, 'Withdrawn row', 'weight_reps', ['lats']);
+    await review(ADMIN, made.id, true);
+    const waiting = await submit(B, 'Withdrawn row again');
+    const seen = (await list(B)).find((e) => e.name === 'Withdrawn row')!;
+    expect(seen.id).toBe(made.id);
+    await expect(review(B, seen.id, false)).rejects.toThrow(/only library admins/);
+    await review(ADMIN, seen.id, false);
+    // Gone for everyone, its author included. Nothing else is touched.
+    for (const user of [A, B, ADMIN]) expect((await list(user)).map((e) => e.name)).not.toContain('Withdrawn row');
+    expect((await list(B)).find((e) => e.id === waiting.id)?.status).toBe('pending');
+    // The name can be suggested again, and waits for review.
+    expect(await submit(B, 'withdrawn row')).toMatchObject({ status: 'pending', mine: true });
+  });
+
   it('keeps how many muscles are main ones, through review', async () => {
     const send = (name: string, muscles: string[], mains: number | null) =>
       as(A, () => pg.query<Entry & { mains: number }>('select * from public.library_submit($1, $2, $3, $4, $5)', [name, 'weight_reps', muscles, [], mains])).then((r) => r.rows[0]!);

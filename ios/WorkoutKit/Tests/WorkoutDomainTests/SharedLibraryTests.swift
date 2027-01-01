@@ -146,6 +146,18 @@ final class SharedLibraryTests: XCTestCase {
         }
     }
 
+    func testReportLinkMatchesWeb() throws {
+        let reports = try rows(cases()["reports"])
+        XCTAssertGreaterThan(reports.count, 5)
+        for c in reports {
+            let url: URL? = if c["raw"] == .null { ProblemReport.url() } else {
+                SharedLibrary.parse(c["raw"]).flatMap { $0.canReport ? ProblemReport.url(about: $0) : nil }
+            }
+            XCTAssertEqual(url?.absoluteString, c["url"].text, c["raw"]["name"].text ?? "no exercise")
+        }
+        XCTAssertEqual(ExerciseLibrary.builtIn.find("bench press")?.canReport, false)
+    }
+
     func testSharedHowToHasNoDemoOrSearch() throws {
         let library = try library(cases())
         let guide = try XCTUnwrap(ExerciseGuide.find("SYNTHETIC corner  twist", in: library))

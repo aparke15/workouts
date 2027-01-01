@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { howToToDraft, parseHowToDraft, type HowToDraft } from '../../domain/howto';
-import { EQUIPMENT, LIBRARY_LIMITS, isValidLibraryName, parseSuggestion, type Suggestion } from '../../domain/library';
+import { EQUIPMENT, LIBRARY_LIMITS, isValidLibraryName, libraryKey, parseSuggestion, type SharedEntry, type Suggestion } from '../../domain/library';
 import type { LibraryMetric } from '../../domain/types';
 import * as sync from '../../sync/runner';
-import { Chips, MusclePicker } from '../components/LibraryPicker';
+import { Chips, MusclePicker, describeEntry } from '../components/LibraryPicker';
 import { BottomSheet, Button, Segmented, inputCls } from '../components/ui';
 import { HowToFields } from '../howto';
 import { showToast } from '../toast';
@@ -11,6 +11,7 @@ import { showToast } from '../toast';
 /*
  * For library admins only (the server decides who; see library_admins in schema.sql): the
  * queue of suggested exercises. Fix a name, metric, muscles or equipment, then approve, or reject.
+ * An approved one can be withdrawn later (docs/shared-library-moderation.md).
  */
 
 export function LibraryAdmin() {
@@ -49,7 +50,85 @@ export function LibraryAdmin() {
           <ReviewItem key={p.id} item={p} onDone={() => setQueue((q) => q?.filter((x) => x.id !== p.id) ?? null)} />
         ))}
       </BottomSheet>
+      <Withdraw />
     </section>
+  );
+}
+
+// What withdrawing does on each phone: its copy of the library is replaced by the next refresh
+// (runner.refreshLibrary, at most hourly). Programs and logs hold only the name, so they stay.
+const confirmText = (name: string) =>
+  `withdraw “${name}” from the shared library? each phone drops it at a sync, up to about an hour later: it leaves search and swaps, its how-to goes, and its sets stop counting toward muscles. ` +
+  'exercises already in programs, and every logged set, stay. bringing it back needs a new suggestion.';
+
+/** Finds an approved exercise by name, or by the id in a report, and takes it back from everyone. */
+function Withdraw() {
+  const [open, setOpen] = useState(false);
+  const [approved, setApproved] = useState<SharedEntry[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [query, setQuery] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = () => {
+    setApproved(null);
+    setFailed(false);
+    sync.libraryApproved().then(setApproved, () => setFailed(true));
+  };
+  const q = libraryKey(query);
+  const found = q ? (approved ?? []).filter((e) => libraryKey(e.name).includes(q) || e.id.toLowerCase() === q) : [];
+  const withdraw = async (e: SharedEntry) => {
+    if (!confirm(confirmText(e.name))) return;
+    setBusy(true);
+    try {
+      await sync.libraryReview(e.id, false);
+      setApproved((all) => all?.filter((x) => x.id !== e.id) ?? null);
+      showToast(`“${e.name}” withdrawn`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <Button
+        onClick={() => {
+          setQuery('');
+          setOpen(true);
+          load();
+        }}
+      >
+        withdraw an exercise
+      </Button>
+      <BottomSheet open={open} onClose={() => setOpen(false)} title="withdraw an exercise">
+        <input className={inputCls} aria-label="find an approved exercise" placeholder="name, or the library id from a report" value={query} onChange={(e) => setQuery(e.target.value)} />
+        {failed && (
+          <div className="flex flex-col gap-2">
+            <p className="text-dim">couldn&apos;t load the shared library.</p>
+            <Button size="sm" onClick={load}>
+              try again
+            </Button>
+          </div>
+        )}
+        {!failed && approved === null && <p className="text-dim">loading…</p>}
+        {approved && !q && <p className="text-dim">{approved.length} approved.</p>}
+        {approved && q && found.length === 0 && <p className="text-dim">no approved exercise matches.</p>}
+        {found.length > 0 && (
+          <ul aria-label="approved exercises" className="flex flex-col gap-2">
+            {found.slice(0, 20).map((e) => (
+              <li key={e.id} className="flex items-center justify-between gap-2 rounded-xl border border-line p-3">
+                <span className="min-w-0 break-words">
+                  <span className="block font-semibold">{e.name}</span>
+                  <span className="text-sm text-dim">{describeEntry(e)}</span>
+                </span>
+                <Button size="sm" variant="danger" label={`withdraw ${e.name}`} disabled={busy} onClick={() => void withdraw(e)}>
+                  withdraw
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </BottomSheet>
+    </>
   );
 }
 

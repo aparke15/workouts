@@ -111,6 +111,7 @@ private struct ExerciseGuideView: View {
                     Text("General guidance. Your trainer’s notes come first.")
                         .font(.footnote).foregroundStyle(theme.dim)
                         .accessibilityIdentifier("guide.notice")
+                    if guide.entry.canReport { ReportProblemLink(about: guide.entry) }
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                 .listRowBackground(theme.base)

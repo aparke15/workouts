@@ -42,6 +42,8 @@ struct LibraryHelp: View {
                     ExerciseGuideButton(name: entry.name, identifier: "guide.library")
                         .fixedSize(horizontal: true, vertical: false)
                 }
+                // With a how-to, the link is under it.
+                if match.exact, entry.canReport, entry.shared?.howTo == nil { ReportProblemLink(about: entry) }
             }
         }
     }
