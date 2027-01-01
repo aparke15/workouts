@@ -433,7 +433,7 @@ function SetTimer({ goal, onStop }: { goal?: number; onStop: (seconds: number) =
   if (toGo > 0) {
     return (
       <button type="button" onClick={() => setStartsAt(null)} className="h-20 rounded-xl border-2 border-line bg-raised text-4xl font-bold tabular-nums" aria-label={`get ready, ${toGo}. tap to cancel`}>
-        {toGo} <span className="text-base font-semibold">get ready</span>
+        {toGo} <span className="text-md font-semibold">get ready</span>
       </button>
     );
   }
@@ -446,7 +446,7 @@ function SetTimer({ goal, onStop }: { goal?: number; onStop: (seconds: number) =
       }}
       className={cx('h-20 rounded-xl border-2 text-4xl font-bold tabular-nums', goal !== undefined && elapsed >= goal ? 'border-hit text-hit' : 'border-ink')}
     >
-      {clock(elapsed)} <span className="text-base font-semibold">tap to stop</span>
+      {clock(elapsed)} <span className="text-md font-semibold">tap to stop</span>
     </button>
   );
 }
