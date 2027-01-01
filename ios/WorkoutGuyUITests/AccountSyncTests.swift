@@ -24,13 +24,21 @@ final class AccountSyncTests: XCTestCase {
         let button = app.buttons[id].firstMatch
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 8), id, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 6), id, line: line)
+        app.letAlertOpen()
         button.tap()
+    }
+
+    /// Taps a button of the page that checks for a person. iOS 27 once took more than eight seconds to
+    /// load it on GitHub's Macs. The app waits 30.
+    private func tapInCheck(_ name: String, line: UInt = #line) {
+        XCTAssertTrue(app.buttons[name].firstMatch.waitForExistence(timeout: 30), name, line: line)
+        tap(name, line: line)
     }
 
     private func type(_ text: String, into id: String, line: UInt = #line) {
         let field = app.textFields[id].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 6), id, line: line)
-        field.tap()
+        field.focus()
         field.typeText(text)
     }
 
@@ -42,6 +50,40 @@ final class AccountSyncTests: XCTestCase {
     private func never(_ label: String, line: UInt = #line) {
         let match = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
         XCTAssertFalse(match.exists, label, line: line)
+    }
+
+    /// Runs every accessibility check on what's on screen. Contrast goes first:
+    /// the other checks change the text size, which can move a scrolled page.
+    /// It also fails text that's cut off where the page meets the title bar or
+    /// the footer, so on a page with a `footer` that text is left out.
+    private func audit(_ screen: String, footer: [XCUIElement] = [], line: UInt = #line) throws {
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = screen
+        add(picture)
+        // On a scrolling page, the text that never moves.
+        var fixed = [String](), top = CGFloat.zero, bottom = app.frame.maxY
+        for element in footer {
+            fixed.append(element.label)
+            bottom = min(bottom, element.frame.minY - 16)
+        }
+        if !footer.isEmpty {
+            let bar = app.navigationBars["Review goals"]
+            fixed += ["Review goals", bar.buttons.firstMatch.label]
+            top = bar.frame.maxY + 32 // The page fades out below the bar too, from iOS 26 on.
+        }
+        var found = [String]()
+        for checks in [XCUIAccessibilityAuditType.contrast, .all.subtracting(.contrast)] {
+            try app.performAccessibilityAudit(for: checks) { issue in
+                // Read here: Xcode 26 won't let the `??` below hold on to the issue.
+                let problem = issue.compactDescription, details = issue.detailedDescription
+                let element = issue.element.flatMap { $0.exists ? $0 : nil }
+                if checks == .contrast, let element, !fixed.contains(element.label),
+                   element.frame.minY < top || element.frame.maxY > bottom { return true }
+                found.append("\(problem): \(element?.label ?? details)")
+                return true
+            }
+        }
+        XCTAssertEqual(found, [], screen, line: line)
     }
 
     private func signIn(_ email: String) {
@@ -74,7 +116,13 @@ final class AccountSyncTests: XCTestCase {
                       "The sign-in keyboard must leave with the sheet")
         tap("tab.workout")
         see("Program A", timeout: 12)
-        tap("tab.account")
+        // All 44 points of the shortcut take taps, not only its text.
+        let shortcut = app.buttons["account.openSync"].firstMatch
+        XCTAssertTrue(shortcut.waitForExistence(timeout: 6))
+        XCTAssertGreaterThanOrEqual(shortcut.frame.height, 44 - 0.001)
+        XCTAssertGreaterThanOrEqual(shortcut.frame.width, 44 - 0.001)
+        shortcut.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
+        XCTAssertTrue(app.buttons["tab.account"].wait(for: \.isSelected, toEqual: true, timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["account.syncStatus"].waitForExistence(timeout: 6))
         XCTAssertEqual(app.descendants(matching: .any)["account.space"].label.contains("My programs"), true)
         tap("account.signOut")
@@ -82,6 +130,27 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(app.buttons["account.signIn"].waitForExistence(timeout: 10))
         tap("tab.workout")
         never("Program A")
+    }
+
+    /// On iOS 18, a page that opened in the moment the header's height changed took touches only down to
+    /// the old height. That left a dead strip above the tab bar, but only on the first page opened after a start.
+    func testAccountTakesTouchesDownToTheTabBar() {
+        launch()
+        signIn("a@example.invalid")
+        app.terminate()
+        launch()
+        // Another change of the header would hide the fault.
+        XCTAssertTrue(app.buttons["account.openSync"].firstMatch.wait(for: \.label, toEqual: "Sync: synced", timeout: 12))
+        RunLoop.current.run(until: .now.addingTimeInterval(1))
+        tap("tab.account")
+        let text = app.scrollViews.firstMatch.staticTexts.firstMatch
+        XCTAssertTrue(text.settlesOnScreen())
+        let before = text.frame.minY
+        let start = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.midX, dy: app.buttons["tab.account"].firstMatch.frame.minY - 8))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -150)),
+                    withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertLessThan(text.frame.minY, before - 100, "The page must scroll from just above the tab bar")
     }
 
     func testProgramsSavedBeforeSignInMoveIntoTheAccount() {
@@ -131,13 +200,21 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["Set 3 · 40 kg × 8"].exists, !merged, "logged in the account")
     }
 
-    func testRestoredGoalsCancelRelaunchRefreshAndFinishSync() {
+    func testRestoredGoalsCancelRelaunchRefreshAndFinishSync() throws {
         signInWithRestoredGoals()
         XCTAssertTrue(app.buttons["account.reviewGoals"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.descendants(matching: .any)["account.syncStatus"].firstMatch.label, "Sync: review goals")
+        tap("tab.workout")
+        let shortcut = app.buttons["account.openSync"].firstMatch, name = app.staticTexts["home.title"]
+        XCTAssertTrue(name.waitForExistence(timeout: 6))
+        XCTAssertEqual(shortcut.frame.height, 44, accuracy: 1, "The status must fit on one line")
+        XCTAssertLessThan(name.frame.height, 30, "The name must fit on one line")
+        tap("tab.account")
         tap("account.reviewGoals")
         let confirm = app.buttons["account.goals.confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        try audit("choosing goals", footer: [app.staticTexts["0 of 1 chosen"], confirm])
+        XCTAssertFalse(app.buttons["account.goals.keepBoth"].exists)
         XCTAssertFalse(confirm.isEnabled)
         for (side, weight) in [("local", "60 kg"), ("incoming", "80 kg")] {
             _ = goalRow(side, above: confirm)
@@ -147,6 +224,7 @@ final class AccountSyncTests: XCTestCase {
         }
         chooseAccountGoals(confirm)
         XCTAssertTrue(confirm.isEnabled)
+        XCTAssertEqual(app.buttons["account.goals.close"].label, "Cancel")
         tap("account.goals.close")
         checkRestoredGoal(weight: 60, merged: false)
         app.terminate()
@@ -196,7 +274,8 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(message.waitForExistence(timeout: 6))
         XCTAssertTrue(message.label.contains("Per-side settings differ"), message.label)
         see("make Sides match")
-        never("Keep both copies")
+        XCTAssertEqual(app.buttons["account.goals.close"].label, "Close")
+        XCTAssertTrue(app.buttons["account.goals.keepBoth"].exists)
         XCTAssertFalse(app.buttons["account.goals.confirm"].exists)
         XCTAssertFalse(app.buttons["account.goals.0.local"].exists)
         tap("account.goals.checkAgain")
@@ -206,6 +285,104 @@ final class AccountSyncTests: XCTestCase {
         checkRestoredGoal(weight: 60, merged: false)
         tap("tab.account")
         XCTAssertTrue(app.buttons["account.reviewGoals"].waitForExistence(timeout: 6))
+    }
+
+    /// Opens the review from the sync shortcut in the header.
+    private func openGoalReviewWithLargeText(_ flags: [String]) {
+        signInWithRestoredGoals(flags)
+        let review = app.buttons["account.reviewGoals"]
+        XCTAssertTrue(review.waitForExistence(timeout: 8))
+        app.terminate()
+        launch(["-syntheticRestoredGoals", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"] + flags)
+        let shortcut = app.buttons["account.openSync"].firstMatch
+        XCTAssertTrue(shortcut.wait(for: \.label, toEqual: "Sync: review goals", timeout: 10))
+        XCTAssertEqual(shortcut.frame.height, 44, accuracy: 1, "The status must fit on one line")
+        XCTAssertGreaterThanOrEqual(shortcut.frame.minY, app.staticTexts["home.title"].frame.maxY)
+        shortcut.tap()
+        XCTAssertTrue(review.waitForExistence(timeout: 6))
+        for _ in 0..<3 where !review.settlesOnScreen() { app.swipeUp(velocity: .slow) }
+        review.tap()
+    }
+
+    func testChoosingGoalsWithLargeText() throws {
+        openGoalReviewWithLargeText([])
+        let confirm = app.buttons["account.goals.confirm"], count = app.staticTexts["0 of 1 chosen"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        try audit("choosing goals", footer: [count, confirm])
+        for side in ["local", "incoming"] {
+            XCTAssertGreaterThanOrEqual(goalRow(side, above: count).frame.height, 44 - 0.001)
+        }
+        try audit("choosing goals, further down", footer: [count, confirm])
+    }
+
+    @discardableResult private func showKeepBoth(above check: XCUIElement) -> XCUIElement {
+        let copy = app.buttons["account.goals.keepBoth"]
+        for _ in 0..<6 where !copy.settlesOnScreen() || copy.frame.maxY > check.frame.minY { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(copy.isHittable)
+        XCTAssertLessThanOrEqual(copy.frame.maxY, check.frame.minY + 0.01)
+        return copy
+    }
+
+    func testKeepingBothCopiesWithLargeText() throws {
+        openGoalReviewWithLargeText(["-changedCounting"])
+        let check = app.buttons["account.goals.checkAgain"]
+        XCTAssertTrue(check.waitForExistence(timeout: 6))
+        try audit("a review that choosing can't settle", footer: [check])
+        showKeepBoth(above: check)
+        try audit("keeping both copies", footer: [check])
+        showKeepBoth(above: check).tap()
+        XCTAssertTrue(app.staticTexts["account.goals.copyQuestion"].waitForExistence(timeout: 5))
+        try audit("the question before copying")
+    }
+
+    func testBlockedRestoredGoalsKeepBothAndSyncAfterRelaunch() throws {
+        signInWithRestoredGoals(["-changedCounting"])
+        tap("account.reviewGoals")
+        let name = app.staticTexts["account.goals.copy.0"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 6))
+        let expected = name.label
+        XCTAssertTrue(expected.contains(" (device copy "), expected)
+        let check = app.buttons["account.goals.checkAgain"]
+        let copy = showKeepBoth(above: check)
+        XCTAssertGreaterThanOrEqual(copy.frame.height, 44 - 0.01)
+        try audit("keeping both copies", footer: [check])
+        showKeepBoth(above: check).tap()
+        let question = app.staticTexts["account.goals.copyQuestion"]
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        XCTAssertEqual(question.label, "Keep both copies and sync?")
+        try audit("the question before copying")
+        let cancel = app.buttons["account.goals.cancelCopy"]
+        XCTAssertEqual(cancel.label, "Cancel")
+        XCTAssertGreaterThanOrEqual(cancel.frame.height, 44 - 0.001)
+        cancel.tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(copy.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(name.label, expected)
+        XCTAssertTrue(check.isEnabled)
+        copy.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        // Use the full sheet height for the downward swipe from the title.
+        let start = question.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(copy.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(name.label, expected)
+        copy.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        let accept = app.buttons["account.goals.confirmCopy"]
+        XCTAssertEqual(accept.label, "Create copies and sync")
+        XCTAssertGreaterThanOrEqual(accept.frame.height, 44 - 0.001)
+        accept.tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(copy.waitForNonExistence(timeout: 10))
+        let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
+        XCTAssertTrue(status.wait(for: \.label, toEqual: "Sync: synced", timeout: 12), status.label)
+        XCTAssertFalse(app.buttons["account.reviewGoals"].exists)
+        app.terminate()
+        launch(["-syntheticRestoredGoals", "-changedCounting"])
+        tap("workout.programs")
+        see(expected)
     }
 
     func testSwitchingAccountsNeverShowsThePreviousAccount() {
@@ -304,6 +481,10 @@ final class AccountSyncTests: XCTestCase {
         alert.buttons["Discard"].tap()
         undo("Workout discarded.")
         see("1 of 2 sets logged")
+        // Tabs are hidden during a workout.
+        tap("Workout options")
+        tap("Finish early")
+        tap("Finish and skip")
         tap("tab.account")
         tap("account.syncNow")
         let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
@@ -561,6 +742,7 @@ final class AccountSyncTests: XCTestCase {
         tap("gate.signIn")
         finishSignIn("b@example.invalid")
         XCTAssertTrue(app.alerts["Can’t sign in here yet"].waitForExistence(timeout: 8))
+        app.letAlertOpen()
         app.alerts.buttons["OK"].tap()
         never("sets logged")
         finishSignIn("a@example.invalid")
@@ -579,6 +761,7 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@",
             "including any changes that hadn’t synced")).firstMatch.exists)
         keepScreenshot("offline-removed")
+        app.letAlertOpen()
         alert.buttons["OK"].tap()
         never("Coach plan")
     }
@@ -587,7 +770,7 @@ final class AccountSyncTests: XCTestCase {
         let field = app.textFields["signIn.email"]
         XCTAssertTrue(field.waitForExistence(timeout: 6))
         if let old = field.value as? String, old.contains("@example.invalid") {
-            field.tap()
+            field.focus(atEnd: true)
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
         }
         type(email, into: "signIn.email")
@@ -671,10 +854,132 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(app.textFields["signIn.code"].waitForNonExistence(timeout: 6))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4))
         email.typeText("7")
-        XCTAssertTrue((email.value as? String)?.contains("7") == true)
+        email.expectText("a@example.invalid7")
         tap("signIn.close")
         XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 6))
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
+    }
+
+    private func typePassword(_ text: String, line: UInt = #line) {
+        let field = app.secureTextFields["signIn.password"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 6), line: line)
+        field.tap()
+        field.typeText(text)
+    }
+
+    private func dismissAlert(_ text: String, line: UInt = #line) {
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 6), text, line: line)
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.exists, text, line: line)
+        alert.buttons["OK"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 4), line: line)
+    }
+
+    func testPasswordSignsInAfterAWrongOneAndGoingBackToACode() {
+        launch()
+        tap("tab.account")
+        tap("account.signIn")
+        see("We email you a code, so you don’t need a password.")
+        type("coach@example.invalid", into: "signIn.email")
+        tap("signIn.usePassword")
+        XCTAssertTrue(app.staticTexts["signIn.passwordNote"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["signIn.send"].exists)
+        XCTAssertFalse(app.buttons["signIn.withPassword"].isEnabled)
+        typePassword("wrong")
+        tap("signIn.withPassword")
+        dismissAlert("That email and password don’t match.")
+
+        // The email stays and the password doesn't.
+        tap("signIn.useCode")
+        XCTAssertTrue(app.buttons["signIn.send"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.secureTextFields["signIn.password"].exists)
+        XCTAssertEqual(app.textFields["signIn.email"].value as? String, "coach@example.invalid")
+        tap("signIn.usePassword")
+        XCTAssertTrue(app.secureTextFields["signIn.password"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["signIn.withPassword"].isEnabled, "the wrong password was cleared")
+        XCTAssertEqual(app.textFields["signIn.email"].value as? String, "coach@example.invalid")
+        typePassword("synthetic-password")
+        tap("signIn.withPassword")
+        XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
+        tap("tab.workout")
+        see("Own plan", timeout: 12)
+    }
+
+    func testBlockedAccountSaysSoForAPasswordAndACode() {
+        launch()
+        tap("tab.account")
+        tap("account.signIn")
+        type("blocked@example.invalid", into: "signIn.email")
+        tap("signIn.usePassword")
+        typePassword("anything")
+        tap("signIn.withPassword")
+        let text = "This account is blocked. Write to support@integratedsoftware.dev"
+        dismissAlert(text)
+        tap("signIn.useCode")
+        tap("signIn.send")
+        type("000000", into: "signIn.code")
+        tap("signIn.verify")
+        dismissAlert(text)
+        XCTAssertTrue(app.buttons["signIn.send"].waitForExistence(timeout: 6))
+    }
+
+    func testPasswordTakesAFreshCheckForEachTry() {
+        launch(["-syntheticCaptcha", "-syntheticVerificationPage"])
+        tap("tab.account")
+        tap("account.signIn")
+        type("coach@example.invalid", into: "signIn.email")
+        tap("signIn.usePassword")
+        typePassword("wrong")
+        tap("signIn.withPassword")
+        tapInCheck("Complete check")
+        dismissAlert("That email and password don’t match.")
+        tap("signIn.useCode")
+        tap("signIn.usePassword")
+        typePassword("synthetic-password")
+        tap("signIn.withPassword")
+        tapInCheck("Complete check")
+        XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
+        tap("tab.workout")
+        see("Own plan", timeout: 12)
+    }
+
+    /// Scrolls the sheet until the whole button is above the keyboard. A tap
+    /// on a covered button counts as hittable, and lands on the keyboard.
+    private func aboveKeyboard(_ id: String, line: UInt = #line) -> XCUIElement {
+        let button = app.buttons[id].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 6), id, line: line)
+        let keyboard = app.keyboards.firstMatch, screen = app.windows.firstMatch.frame
+        let top = app.navigationBars["Sign in"].frame.maxY
+        func gap() -> CGFloat {
+            // At its end, the page leaves 16 points below its last button.
+            let bottom = (keyboard.exists ? keyboard.frame.minY - 12 : screen.maxY - 40), frame = button.frame
+            return frame.maxY > bottom ? frame.maxY - bottom : min(0, frame.minY - top)
+        }
+        for _ in 0..<8 where gap() != 0 {
+            let move = max(-250, min(250, gap())), from = move > 0 ? top + 270 : top + 20
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            origin.withOffset(CGVector(dx: screen.midX, dy: from))
+                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: screen.midX, dy: from - move - (move > 0 ? 15 : -15))),
+                       withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTAssertEqual(gap(), 0, id, line: line)
+        XCTAssertGreaterThanOrEqual(button.frame.minX, screen.minX, id, line: line)
+        XCTAssertLessThanOrEqual(button.frame.maxX, screen.maxX, id, line: line)
+        return button
+    }
+
+    func testPasswordSignInFitsTheLargestText() {
+        launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        tap("tab.account")
+        revealEdit("account.signIn").tap()
+        type("coach@example.invalid", into: "signIn.email")
+        aboveKeyboard("signIn.usePassword").tap()
+        typePassword("synthetic-password")
+        let note = app.staticTexts["signIn.passwordNote"].frame, screen = app.windows.firstMatch.frame
+        XCTAssertTrue(note.minX >= screen.minX && note.maxX <= screen.maxX)
+        _ = aboveKeyboard("signIn.useCode")
+        aboveKeyboard("signIn.withPassword").tap()
+        XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
     }
 
     func testCaptchaBuildsUseAFreshSyntheticTokenPerStep() {
@@ -696,11 +1001,11 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["signIn.sent"].exists)
 
         tap("signIn.send")
-        tap("Expire check")
+        tapInCheck("Expire check")
         XCTAssertTrue(app.staticTexts["verification.failed"].waitForExistence(timeout: 6))
         XCTAssertFalse(app.staticTexts["signIn.sent"].exists)
         tap("verification.retry")
-        tap("Complete check")
+        tapInCheck("Complete check")
         XCTAssertTrue(app.staticTexts["signIn.sent"].waitForExistence(timeout: 6))
         type("000000", into: "signIn.code")
         tap("signIn.verify")
@@ -708,7 +1013,7 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(app.buttons["verification.cancel"].waitForNonExistence(timeout: 5))
         XCTAssertEqual(app.textFields["signIn.code"].value as? String, "000000")
         tap("signIn.verify")
-        tap("Complete check")
+        tapInCheck("Complete check")
         XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
         tap("tab.workout")
         see("Program A", timeout: 12)
@@ -744,7 +1049,7 @@ extension AccountSyncTests {
 
     private func revealEdit(_ id: String, line: UInt = #line) -> XCUIElement {
         let button = app.buttons[id].firstMatch
-        for _ in 0..<6 where !button.settlesOnScreen() {
+        for _ in 0..<6 where !button.settlesOnScreen() || button.isUnderHomeBar {
             let surface = editSurface(for: id)
             if button.exists, let frame = try? button.snapshot().frame,
                !frame.isEmpty, frame.midY < app.frame.midY {

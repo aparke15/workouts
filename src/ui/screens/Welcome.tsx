@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { googleSignIn } from '../../sync/config';
 import * as sync from '../../sync/runner';
+import { ACCOUNT_BLOCKED } from '../../sync/supabase';
 import { GoogleButton, googleClientId } from '../components/GoogleButton';
 import { Turnstile, captchaSiteKey } from '../components/Turnstile';
 import { Button, Field, inputCls } from '../components/ui';
@@ -32,7 +33,8 @@ export default function Welcome() {
     const q = new URLSearchParams(location.search);
     const err = q.get('error_description') ?? q.get('error');
     if (!err) return;
-    showToast(/denied|cancel/i.test(err) ? 'google sign-in was cancelled' : `google sign-in failed: ${err}`);
+    if (q.get('error_code') === 'user_banned') showToast(ACCOUNT_BLOCKED);
+    else showToast(/denied|cancel/i.test(err) ? 'google sign-in was cancelled' : `google sign-in failed: ${err}`);
     history.replaceState(null, '', `${location.pathname}${location.hash}`);
   }, []);
   const go = async (p: Promise<unknown>) => {

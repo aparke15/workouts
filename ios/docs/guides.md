@@ -17,6 +17,11 @@ playback and resource cleanup. See [Offline exercise demo player](demo-player.md
   history in Progress use the same sheet. Timers are excluded. Notes keep
   priority over inline cues. The guide sits below Log and Skip and owns no
   session, editor, timer or field state.
+- The buttons only name a guide. `exerciseGuides()` shows it from outside
+  the lists: at the app's root, in the editor and in the exercise history.
+  A new sheet with such a button needs its own. On iOS 26, a sheet attached
+  to a list row starts over when an alert above it closes, and the guide
+  jumped back to the top.
 - The sheet uses the order from src/ui/howto.tsx. Empty sections disappear.
   Steps have spoken numbers. Works uses the main muscle count and lists
   all remaining muscles. The external search needs a supplied HTTPS URL

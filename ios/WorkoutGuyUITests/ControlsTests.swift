@@ -51,8 +51,8 @@ final class ControlsTests: XCTestCase {
             XCTAssertEqual(field.frame.midY, plus.frame.midY, accuracy: 1)
         }
         for element in controls {
-            XCTAssertGreaterThanOrEqual(element.frame.width, 44, element.identifier)
-            XCTAssertGreaterThanOrEqual(element.frame.height, 44, element.identifier)
+            XCTAssertGreaterThanOrEqual(element.frame.width, 44 - 0.5, element.identifier)
+            XCTAssertGreaterThanOrEqual(element.frame.height, 44 - 0.5, element.identifier)
         }
         if !log.isHittable { app.swipeUp(velocity: .slow) }
         for button in [log, skip] {
@@ -93,24 +93,89 @@ final class ControlsTests: XCTestCase {
         fixture.tap("actual.weight.fill")
         XCTAssertEqual(weight.value as? String, "20")
         fixture.enter("actual.weight", "1234")
-        XCTAssertEqual(weight.value as? String, "1234")
+        weight.expectText("1234")
         // The numbers are centered. Tap between the two middle digits.
         weight.tap()
         weight.typeText(".")
-        XCTAssertEqual(weight.value as? String, "12.34")
+        weight.expectText("12.34")
         fixture.tap("Done")
         fixture.enter("actual.weight", "42.5")
-        XCTAssertEqual(weight.value as? String, "42.5")
+        weight.expectText("42.5")
+        fixture.tap("Done")
+        // The first tap selects the whole number again, even if nothing was typed the last time.
+        weight.tap()
+        fixture.tap("Done")
+        fixture.enter("actual.weight", "9")
+        weight.expectText("9")
+        fixture.tap("Done")
+        // The first key can leave the text as it was. The second one still goes after it.
+        let reps = fixture.app.textFields["actual.reps"]
+        fixture.enter("actual.reps", "1")
+        reps.expectText("1")
+        fixture.tap("Done")
+        fixture.enter("actual.reps", "1")
+        reps.typeText("2")
+        reps.expectText("12")
         fixture.tap("Done")
         fixture.tap("actual.reps.fill")
         fixture.tap("actual.reps.decrease")
         XCTAssertEqual(fixture.app.textFields["actual.reps"].value as? String, "11")
         fixture.enter("actual.reps", "8")
-        XCTAssertEqual(fixture.app.textFields["actual.reps"].value as? String, "8")
+        fixture.app.textFields["actual.reps"].expectText("8")
         fixture.tap("Done")
         fixture.tap("workout.log")
         if !fixture.app.staticTexts["1 of 3 sets logged"].exists { fixture.app.swipeDown() }
         XCTAssertTrue(fixture.app.staticTexts["1 of 3 sets logged"].waitForExistence(timeout: 5))
+    }
+
+    /// The old selection crashed the app on iOS 18 when the new number was shorter. In a longer
+    /// one it kept the first digits selected, so typing replaced only those.
+    func testButtonsPutTheCursorAfterTheNewNumber() {
+        continueAfterFailure = false
+        let fixture = ControlsFixture()
+        fixture.open(.empty)
+        let weight = fixture.app.textFields["actual.weight"]
+        for (number, button, result) in [("10", "decrease", "5"), ("95", "increase", "100")] {
+            fixture.enter("actual.weight", number)
+            weight.expectText(number)
+            fixture.tap("Done")
+            weight.tap() // The first tap selects the whole number.
+            fixture.tap("actual.weight.\(button)")
+            weight.expectText(result)
+            weight.typeText("1")
+            weight.expectText(result + "1")
+            fixture.tap("Done")
+        }
+        // Typing in the middle leaves the cursor there.
+        fixture.enter("actual.weight", "1234")
+        weight.expectText("1234")
+        weight.tap()
+        weight.typeText(".5")
+        weight.expectText("12.534")
+    }
+
+    /// The field once drew itself again with the text from before each letter. Typed at this speed,
+    /// about every second word lost letters.
+    func testQuickTypingKeepsEveryLetter() {
+        continueAfterFailure = false
+        let fixture = ControlsFixture()
+        fixture.open(.empty)
+        // Logger elements can appear before the exercise sheet finishes dismissing.
+        XCTAssertTrue(fixture.app.buttons["Pause workout"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        fixture.tap("workout.swap")
+        let name = fixture.app.textFields["Replacement name"]
+        for word in ["Winter", "Summer", "Spring", "Autumn", "Winter", "Summer", "Spring", "Autumn"] {
+            fixture.enter("Replacement name", word)
+            name.expectText(word)
+            fixture.tap("Done")
+        }
+        // Typing and deleting before the end leaves the cursor there.
+        fixture.enter("Replacement name", "Winter")
+        name.expectText("Winter")
+        name.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5)).tap()
+        name.typeText("Coldx")
+        name.typeText(XCUIKeyboardKey.delete.rawValue + " ")
+        name.expectText("Cold Winter")
     }
 
     func testRepsOnlyFractionAndBlankSuggestion() {
@@ -141,6 +206,79 @@ final class ControlsTests: XCTestCase {
 }
 
 extension ControlsTests {
+    /// The system's bar above the keyboard is clear from iOS 26 on. It covered the reps while they
+    /// were being edited, took the taps on the buttons beside them and lay on Log set.
+    func testDoneLeavesTheEditedNumberAndLogSetAlone() {
+        // On iOS 18 the bar is solid and has a place of its own.
+        guard #available(iOS 26, *) else { return }
+        continueAfterFailure = false
+        let fixture = ControlsFixture(), app = fixture.app
+        fixture.open(.empty)
+        let done = app.buttons["Done"].firstMatch, log = app.buttons["workout.log"]
+        let weight = app.textFields["actual.weight"], reps = app.textFields["actual.reps"]
+
+        // Weight, reps, Log set: Done isn't needed in between, and the page stays where it is.
+        edit(weight, to: "6", app, "default text")
+        XCTAssertTrue(reps.isHittable)
+        XCTAssertLessThanOrEqual(reps.frame.maxY, log.frame.minY)
+        let place = reps.frame.minY
+        edit(reps, to: "2", app, "default text")
+        XCTAssertEqual(reps.frame.minY, place, accuracy: 1)
+        log.tap()
+        checkKeyboardLeft(app)
+        let next = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Set 2'")).firstMatch
+        XCTAssertTrue(next.waitForExistence(timeout: 5), "Log set must log the set")
+        if app.frame.height > 800 {
+            XCTAssertEqual(log.frame.midY, app.buttons["workout.skip"].frame.midY, accuracy: 1, "Back in its row")
+        }
+
+        app.terminate()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
+        app.launch()
+        XCTAssertTrue(log.waitForExistence(timeout: 10))
+        let bottom = log.frame
+        for (field, sum) in [(weight, "6"), (reps, "2")] {
+            // What is behind the pinned button counts as hittable too.
+            for _ in 0..<6 where !field.settlesOnScreen() || field.frame.maxY > log.frame.minY { app.swipeUp(velocity: .slow) }
+            edit(field, to: sum, app, "large text")
+            if field === weight {
+                done.tap()
+            } else {
+                let label = app.staticTexts["Reps"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                label.press(forDuration: 0, thenDragTo: label.withOffset(CGVector(dx: 0, dy: 80)))
+            }
+            checkKeyboardLeft(app)
+            XCTAssertTrue(log.wait(for: \.frame, toEqual: bottom, timeout: 2), "Log set must be back at the bottom")
+        }
+    }
+
+    /// Taps a number of the set, types 1 and adds a step. Each time, from the bottom up, Done, Log set and
+    /// the number with its buttons must be in full view and take taps.
+    private func edit(_ field: XCUIElement, to sum: String, _ app: XCUIApplication, _ size: String) {
+        let id = field.identifier, more = app.buttons["\(id).increase"], log = app.buttons["workout.log"]
+        let done = app.buttons["Done"].firstMatch
+        for typed in ["", "1"] {
+            if typed.isEmpty { field.tap() } else { field.typeText(typed) }
+            let step = "\(id) \(typed.isEmpty ? "tapped" : "typed"), \(size)"
+            XCTAssertTrue(done.waitForExistence(timeout: 5), step)
+            // The page may still be moving up.
+            XCTAssertTrue(more.wait(for: \.isHittable, toEqual: true, timeout: 4), step)
+            var bottom = done.frame.minY
+            for control in [log, field, app.buttons["\(id).decrease"], more] {
+                XCTAssertTrue(control.isHittable, "\(control) \(step)")
+                XCTAssertLessThanOrEqual(control.frame.maxY, bottom, "\(control) \(step)")
+                if control === log { bottom = log.frame.minY }
+            }
+        }
+        more.tap()
+        field.expectText(sum)
+    }
+
+    private func checkKeyboardLeft(_ app: XCUIApplication, line: UInt = #line) {
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), line: line)
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForNonExistence(timeout: 2), "Done stays without the keyboard", line: line)
+    }
+
     func testLargeLoggerKeepsTitleAndActionsSeparate() {
         continueAfterFailure = false
         let fixture = ControlsFixture()

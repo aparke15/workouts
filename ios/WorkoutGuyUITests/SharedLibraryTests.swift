@@ -28,7 +28,7 @@ final class SharedLibraryTests: XCTestCase {
 
     /// Scrolls the form down until the element is on screen. Rows are created lazily.
     private func reveal(_ element: XCUIElement, line: UInt = #line) {
-        for _ in 0..<8 where !element.settlesOnScreen() { app.swipeUp(velocity: .slow) }
+        for _ in 0..<8 where !element.settlesOnScreen() || element.isUnderHomeBar { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(element.isHittable, element.description, line: line)
     }
 
@@ -42,7 +42,7 @@ final class SharedLibraryTests: XCTestCase {
     private func type(_ text: String, into id: String, line: UInt = #line) {
         let field = app.textFields[id].firstMatch
         see(field, line: line)
-        field.tap()
+        field.focus()
         field.typeText(text)
     }
 
@@ -117,12 +117,16 @@ final class SharedLibraryTests: XCTestCase {
         tap("share.howTo")
         let steps = any("share.howTo.steps")
         reveal(steps)
-        steps.tap()
+        steps.focus()
         steps.typeText("See www.example.invalid")
+        steps.expectText("See www.example.invalid")
+        tap("Done")
         let problem = any("share.howTo.problem")
         reveal(problem)
         XCTAssertTrue(problem.label.hasPrefix("Leave out links."), problem.label)
         let typed = (steps.value as? String ?? "").count
+        for _ in 0..<4 where !steps.settlesOnScreen() { app.swipeDown(velocity: .slow) }
+        steps.focus(atEnd: true)
         steps.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: typed) + "Draw a slow loop with the hips")
         XCTAssertTrue(problem.waitForNonExistence(timeout: 4))
         if app.buttons["Done"].exists { tap("Done") }
@@ -174,7 +178,7 @@ final class SharedLibraryTests: XCTestCase {
         see(app.staticTexts["Done before"])
         capture("done-before")
         tap("Zorb press")
-        XCTAssertEqual(app.textFields["Exercise name"].value as? String, "Zorb press")
+        app.textFields["Exercise name"].expectText("Zorb press")
         see(app.textFields["Starting weight"])
         see(any("doneBefore.note"))
     }

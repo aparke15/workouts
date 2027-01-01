@@ -36,7 +36,7 @@ struct AssignProgramView: View {
                         ForEach(programs) { Text($0.name).tag(Optional($0.id)) }
                     }
                     .accessibilityIdentifier("assign.program")
-                    TextField("Name for the copy", text: $name).accessibilityIdentifier("assign.name")
+                    TextField("Name for the copy", text: $name).accessibilityIdentifier("assign.name").editsOnTap()
                     Toggle("Keep weights", isOn: $keepWeights).accessibilityIdentifier("assign.keepWeights")
                 }
                 Section {

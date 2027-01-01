@@ -56,6 +56,8 @@ struct AccountSyncCard: View {
     @ViewBuilder private var ready: some View {
         let snapshot = account.snapshot
         SyncStatusRow()
+            .accessibilityAddTraits(.isStaticText)
+            .accessibilityIdentifier("account.syncStatus")
         if let at = snapshot.lastSyncedAt {
             Text("Last synced " + LocalDates(calendar: .current).whenSynced(at, TrainingModel.now))
                 .font(.footnote).foregroundStyle(theme.dim)
@@ -151,6 +153,8 @@ extension AccountSyncCard {
 /// Web SyncBadge wording: synced, saving…, syncing, offline, sync error.
 /// Restored goals that wait for a choice are not an error.
 struct SyncStatusRow: View {
+    /// Whether to show how many changes wait. The header leaves that to the Account page, as on the web.
+    var counts = true
     @Environment(AccountModel.self) private var account
     @Environment(\.workoutTheme) private var theme
 
@@ -186,14 +190,14 @@ struct SyncStatusRow: View {
                 .foregroundStyle(label == "synced" ? theme.hit : label == "sync error" ? theme.bad : theme.dim)
                 .accessibilityHidden(true)
             Text(label.prefix(1).uppercased() + label.dropFirst())
-            if account.snapshot.pending > 0 {
+            if counts, account.snapshot.pending > 0 {
                 Text("· \(account.snapshot.pending) waiting").foregroundStyle(theme.dim)
             }
         }
         .font(.subheadline.weight(.semibold))
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Sync: \(label)")
         .accessibilityValue(account.snapshot.pending > 0 ? "\(account.snapshot.pending) changes waiting" : "")
-        .accessibilityIdentifier("account.syncStatus")
     }
 }

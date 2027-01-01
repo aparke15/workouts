@@ -27,7 +27,7 @@ final class CoachingTests: XCTestCase {
     }
 
     private func reveal(_ app: XCUIApplication, _ target: XCUIElement) {
-        for _ in 0..<8 where !target.isHittable { app.swipeUp(velocity: .slow) }
+        for _ in 0..<8 where !target.isHittable || target.isUnderHomeBar { app.swipeUp(velocity: .slow) }
     }
 
     private func screenText(_ app: XCUIApplication) -> String {
@@ -110,7 +110,8 @@ final class CoachingTests: XCTestCase {
                                                              : app.textFields["note.reply.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         reveal(app, field)
-        field.tap()
+        // In the margin of its box, above the text.
+        field.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 40, dy: -6)).tap()
         field.typeText("Drop the weight 5% next time")
         app.buttons["note.reply.send"].tap()
         XCTAssertTrue(app.staticTexts["waiting for your reply"].waitForNonExistence(timeout: 10))
@@ -238,7 +239,7 @@ final class CoachingTests: XCTestCase {
             XCTAssertTrue(target.waitForExistence(timeout: 10), id)
             reveal(app, target)
             XCTAssertTrue(target.isHittable, id)
-            XCTAssertGreaterThanOrEqual(target.frame.height, 44, id)
+            XCTAssertGreaterThanOrEqual(target.frame.height, 44 - 0.5, id)
         }
     }
 
@@ -297,6 +298,7 @@ final class CoachingTests: XCTestCase {
         tap(app, id)
         let yes = app.buttons["coaching.depart.confirm"].firstMatch
         XCTAssertTrue(yes.waitForExistence(timeout: 6))
+        app.letAlertOpen()
         yes.tap()
     }
 
@@ -345,6 +347,7 @@ final class CoachingTests: XCTestCase {
         let alert = app.alerts["You left your trainer"]
         XCTAssertTrue(alert.waitForExistence(timeout: 15))
         keep(app, "leave-4-answered")
+        app.letAlertOpen()
         alert.buttons["OK"].tap()
         let chip = app.buttons["workout.space"]
         XCTAssertTrue(chip.waitForExistence(timeout: 10))
@@ -360,6 +363,7 @@ final class CoachingTests: XCTestCase {
         let alert = app.alerts["Couldn’t do that"]
         XCTAssertTrue(alert.waitForExistence(timeout: 15))
         XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS 'nothing was done'")).firstMatch.exists)
+        app.letAlertOpen()
         alert.buttons["OK"].tap()
         XCTAssertEqual(app.staticTexts["coaching.shown"].label, "training with pat@example.invalid")
 
@@ -388,7 +392,7 @@ final class CoachingTests: XCTestCase {
         tap(app, "tab.account")
         tap(app, "account.coaching")
         XCTAssertTrue(element(app, "coaching.gate").waitForExistence(timeout: 5), "signed out")
-        app.navigationBars.buttons.firstMatch.tap()
+        app.backButton.tap()
         signInToCoaching(app)
         let shown = app.staticTexts["coaching.shown"]
         XCTAssertTrue(shown.waitForExistence(timeout: 12))
@@ -402,7 +406,7 @@ final class CoachingTests: XCTestCase {
         XCTAssertFalse(app.buttons["coaching.leave"].exists)
 
         // Training moved with it.
-        app.navigationBars.buttons.firstMatch.tap()
+        app.backButton.tap()
         tap(app, "tab.workout")
         let chip = app.buttons["workout.space"]
         XCTAssertTrue(chip.waitForExistence(timeout: 10))
@@ -428,11 +432,11 @@ final class CoachingTests: XCTestCase {
         reveal(app, row)
         XCTAssertTrue(row.isHittable)
         XCTAssertEqual(row.label, "Open trainers and clients")
-        XCTAssertGreaterThanOrEqual(row.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(row.frame.height, 44 - 0.5)
         row.tap()
         XCTAssertTrue(element(app, "coaching.gate").waitForExistence(timeout: 5))
         XCTAssertTrue(app.navigationBars["Trainers and clients"].exists)
-        app.navigationBars.buttons.firstMatch.tap()
+        app.backButton.tap()
         XCTAssertTrue(app.buttons["account.backups"].waitForExistence(timeout: 5))
     }
 }

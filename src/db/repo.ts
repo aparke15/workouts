@@ -1,5 +1,6 @@
 import { restoredGoalKey, db, newId, now, getSetting, ACTIVE_PROGRAM, TABLES, type LiftDB } from './db';
 import { generatePlans, setCountForWeek, isExerciseInWeek } from '../domain/goals';
+import { chosenAt } from '../domain/goalMerge';
 import { planIdFor } from '../domain/ids';
 import { copyProgram as copyRecords, staysInCopy } from '../domain/programCopy';
 import { cleanTags } from '../domain/tags';
@@ -623,7 +624,7 @@ export async function setGoalOverride(planId: ID, values: GoalValues, scope: Sco
     if (!plan) return;
     const t = now();
     await db.settings.delete(restoredGoalKey(planId));
-    await db.setPlans.update(planId, { override: { ...values, propagate: scope === 'future' }, updatedAt: t });
+    await db.setPlans.update(planId, { override: { ...values, propagate: scope === 'future' }, overrideAt: chosenAt(t, plan), updatedAt: t });
     if (scope === 'future') {
       // Later overrides on this set would block the new value from flowing forward.
       const logged = new Set((await db.setLogs.where('exerciseId').equals(plan.exerciseId).toArray()).filter((l) => !l.deletedAt).map((l) => l.setPlanId));
@@ -631,7 +632,7 @@ export async function setGoalOverride(planId: ID, values: GoalValues, scope: Sco
         (p) => p.setNumber === plan.setNumber && p.week > plan.week && p.override && !logged.has(p.id),
       );
       await db.settings.bulkDelete(later.map(p => restoredGoalKey(p.id)));
-      for (const p of later) await db.setPlans.update(p.id, { override: undefined, updatedAt: t });
+      for (const p of later) await db.setPlans.update(p.id, { override: undefined, overrideAt: chosenAt(t, p), updatedAt: t });
     }
     await regenerate(plan.programId);
   });
@@ -641,8 +642,9 @@ export async function clearGoalOverride(planId: ID): Promise<void> {
   await tx(async () => {
     const plan = await db.setPlans.get(planId);
     if (!plan) return;
+    const t = now();
     await db.settings.delete(restoredGoalKey(planId));
-    await db.setPlans.update(planId, { override: undefined, updatedAt: now() });
+    await db.setPlans.update(planId, { override: undefined, overrideAt: chosenAt(t, plan), updatedAt: t });
     await regenerate(plan.programId);
   });
 }

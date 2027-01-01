@@ -13,6 +13,7 @@ struct WorkoutWeek: View {
     @Environment(TrainingModel.self) private var model
     @Environment(\.workoutTheme) private var theme
     @Environment(\.timeZone) private var zone
+    @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var size
     let openCalendar: () -> Void
     let logWeight: () -> Void
@@ -33,6 +34,8 @@ struct WorkoutWeek: View {
         #endif
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
+        // Without a locale, iOS 26 names the days "Fri", not "Friday".
+        calendar.locale = locale
         return LocalDates(calendar: calendar)
     }
 

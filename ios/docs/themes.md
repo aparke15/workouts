@@ -23,6 +23,9 @@
   as on the web. Other settings in the row stay. A missing or deleted row,
   an unknown name or `custom` without colors reads as Midnight, the default.
   Custom colors are kept when another theme is picked.
+- **Launch screen.** iOS draws it before the app runs, so it can't follow a
+  chosen theme. `LaunchBackground` in the asset catalog is Midnight's page
+  color, the same on a light phone. Change both together.
 - Every built-in token comes from `src/index.css`. Custom themes derive
   the other 14 tokens with the web's `customTokens` math, including the
   readable secondary text step and black or white text on the accent.

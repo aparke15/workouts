@@ -20,6 +20,7 @@ final class BackupTests: XCTestCase {
         let button = app.buttons[title].firstMatch
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 6), title, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 3), title, line: line)
+        app.letAlertOpen()
         button.tap()
     }
 
@@ -239,20 +240,24 @@ final class BackupTests: XCTestCase {
     func testFilesPickerCancellation() {
         launch(substituteFiles: false)
         tap("home.backups")
-        for action in ["Export to Files", "Restore from Files"] {
-            tap(action)
-            let bar = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].firstMatch
-            XCTAssertTrue(bar.waitForExistence(timeout: 10))
-            if app.buttons["Cancel"].firstMatch.exists && app.buttons["Cancel"].firstMatch.isHittable {
-                app.buttons["Cancel"].firstMatch.tap()
-            } else {
-                bar.swipeDown(velocity: .fast)
-            }
-            XCTAssertTrue(app.buttons[action].wait(for: \.isHittable, toEqual: true, timeout: 5))
-            XCTAssertFalse(app.alerts.firstMatch.exists)
-        }
+        openAndCancelPicker("Export to Files")
+        openAndCancelPicker("Restore from Files")
         tap("Done")
         XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 4))
+    }
+
+    private func openAndCancelPicker(_ action: String) {
+        tap(action)
+        let bar = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].firstMatch
+        // The picker is a process of its own. Its first start takes over 10 seconds on GitHub's Macs.
+        XCTAssertTrue(bar.waitForExistence(timeout: 30), action)
+        let cancel = bar.buttons["Cancel"].firstMatch
+        // The picker for exports can open inside a folder, without a Cancel. The list one level up has it.
+        if !cancel.waitForExistence(timeout: 2) { bar.backButton.tap() }
+        XCTAssertTrue(cancel.wait(for: \.isHittable, toEqual: true, timeout: 5), action)
+        cancel.tap()
+        XCTAssertTrue(app.buttons[action].wait(for: \.isHittable, toEqual: true, timeout: 5), action)
+        XCTAssertFalse(app.alerts.firstMatch.exists, action)
     }
 }
 
@@ -330,16 +335,8 @@ extension BackupTests {
     func testProgramFilePickerCancellation() {
         launch(substituteFiles: false)
         createAndShowPrograms()
-        for action in ["program.export.0", "Import from Files"] {
-            tap(action)
-            let bar = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].firstMatch
-            XCTAssertTrue(bar.waitForExistence(timeout: 10))
-            let cancel = app.buttons["Cancel"].firstMatch
-            if cancel.exists && cancel.isHittable { cancel.tap() }
-            else { bar.swipeDown(velocity: .fast) }
-            XCTAssertTrue(app.buttons[action].wait(for: \.isHittable, toEqual: true, timeout: 5))
-            XCTAssertFalse(app.alerts.firstMatch.exists)
-        }
+        openAndCancelPicker("program.export.0")
+        openAndCancelPicker("Import from Files")
     }
 }
 

@@ -689,6 +689,25 @@ final class SessionCoachingTests: XCTestCase {
         }
     }
 
+    func testDepartureIsAnsweredByAPasswordSignIn() async throws {
+        for accepted in [true, false] {
+            let remote = server()
+            let phone = try await signIn("client", remote)
+            remote.disruptNextDeparture(.request)
+            let review = try await phone.coaching.review(.leave)
+            await expect(.departureUnconfirmed) { try await phone.coaching.depart(review, confirmed: true) }
+            remote.setOnline(true)
+            remote.revokeSessions()
+            let ended = await phone.account.sync(online: true)
+            XCTAssertEqual(ended.phase, .locked(.signInAgain))
+            if !accepted { remote.disruptNextDeparture(.refusal) }
+            let opened = try await phone.account.signIn(email: "client@example.invalid",
+                                                        password: SyntheticAccountServer.password, captcha: nil)
+            XCTAssertEqual(opened.phase, .ready)
+            XCTAssertEqual(opened.departure?.answer, accepted ? .accepted : .refused)
+        }
+    }
+
     /// Production until its schema is updated: nothing reaches the server.
     func testDepartureIsOnTheWebWithAnOlderServer() async throws {
         var options = SyntheticAccountServer.Options()

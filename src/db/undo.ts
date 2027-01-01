@@ -1,6 +1,8 @@
 import Dexie, { type Table, type Transaction } from 'dexie';
 import { RESTORED_GOAL, ACCOUNT_KINDS, RECORD_KINDS, SPACE_LOADING, SpaceChanged, db, now, spaceIdentity, type LiftDB } from './db';
 import { tx } from './repo';
+import { chosenAt, sameGoal } from '../domain/goalMerge';
+import type { SetPlan } from '../domain/types';
 
 type Row = { [k: string]: unknown };
 
@@ -68,13 +70,21 @@ const withoutDirty = (r: Row): Row => {
 const same = (a: Row | undefined, b: Row | undefined): boolean =>
   a === undefined || b === undefined ? a === b : JSON.stringify(withoutDirty(a)) === JSON.stringify(withoutDirty(b));
 
+/** Putting a set plan back is a choice of goal when that changes it. Otherwise the last choice keeps its time. */
+function goalTimeAfterUndo(prev: Row, current: Row | undefined, t: number): number | undefined {
+  const [was, is] = [prev as unknown as SetPlan, current as unknown as SetPlan | undefined];
+  return sameGoal(was, is) ? is?.overrideAt : chosenAt(t, was, is);
+}
+
 /**
  * Runs `action` in one transaction and records the rows it writes, so they can be put back.
  * Covers database changes only: run side effects (timers, navigation, toasts) outside `action`.
  *
  * Undo reverts only the rows the action changed, so anything logged in the meantime survives.
  * Synced records are reverted as new edits (fresh `updatedAt`, soft deletes) so the undo reaches
- * other devices instead of losing to the action under last-write-wins.
+ * other devices instead of losing to the action under last-write-wins. Putting back a goal set by
+ * hand is a new choice for the same reason (docs/adr/0012), unless nothing here has gone up yet:
+ * then nobody else has seen the goal it undoes, and the earlier one keeps its time.
  * Cost is in the rows the action wrote, not in the size of the database.
  */
 export async function undoable<T>(action: () => Promise<T>): Promise<Undoable<T>> {
@@ -126,7 +136,9 @@ export async function undoable<T>(action: () => Promise<T>): Promise<Undoable<T>
     if (done || !changes.size) return;
     done = true;
     await tx(async () => {
-      if ((await spaceIdentity()).token !== destination) throw new SpaceChanged();
+      const space = await spaceIdentity();
+      if (space.token !== destination) throw new SpaceChanged();
+      const mayHaveGoneUp = space.id !== undefined && !(await db.loadingNow());
       // A first-load merge can replace a generated plan while Undo is visible.
       // Replaying the saved plan would publish the old override with a fresh timestamp.
       if (requiresStaging && !(await db.loadingNow())) {
@@ -154,6 +166,7 @@ export async function undoable<T>(action: () => Promise<T>): Promise<Undoable<T>
             else await table.delete(k);
           } else {
             const restored = withoutDirty(prev);
+            if (name === 'setPlans' && mayHaveGoneUp) restored['overrideAt'] = goalTimeAfterUndo(prev, (await table.get(k)) as Row | undefined, t);
             await table.put(synced ? { ...restored, updatedAt: t } : restored);
           }
         }

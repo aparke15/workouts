@@ -1700,6 +1700,7 @@
           "goalReps": 15,
           "goalWeight": 42.5,
           "id": "00000000-0000-4000-8000-000000000004:w2:s1",
+          "overrideAt": 1770051615000,
           "programId": "00000000-0000-4000-8000-000000000001",
           "setNumber": 1,
           "updatedAt": 1770051615000,
@@ -3228,8 +3229,8 @@
     }
   ],
   "source": {
-    "commit": "cfb5cadb7eec44b51afa9035a2b24ea2524f460c",
-    "tree": "960af857c56d745de5d071302afd08d85f315582"
+    "commit": "837739f11720d337b7b91cc01cd76f1765e68187",
+    "tree": "f60d574b94c5eae253e098100da9ff83b4671141"
   },
   "title": "ADR 0002: every write that moves goals regenerates set plans; slot ids are reused unless a slot still holds a log",
   "zone": "Europe/Berlin"

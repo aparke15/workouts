@@ -54,8 +54,8 @@ struct PullPage: Sendable {
                 }
                 if loading?.staged == true {
                     staged.append((kind, row.data, row.revision))
-                } else if try Self.merge(tx, kind, row.data), loading == nil {
-                    changed.append(.init(kind: kind, data: row.data))
+                } else if let data = try Self.merge(tx, kind, row.data), loading == nil {
+                    changed.append(.init(kind: kind, data: data))
                 }
             }
         }
@@ -65,17 +65,25 @@ struct PullPage: Sendable {
 
     // Read the latest local edit at merge time, never the one from when the
     // page arrived. The same conflict rule settles all three pull paths.
-    static func merge(_ tx: borrowing StoreCommand, _ kind: RecordKind, _ data: RecordValue) throws -> Bool {
-        let local = try tx.record(kind, key: data.id)
-        if let local {
-            let value = try RecordValue(json: Data(local.payload.utf8))
-            if local.dirty || local.refused != nil {
-                if value["updatedAt"].atLeast(data["updatedAt"]) { return false }
-            } else if value == data { return false }
-            else if kind == .setPlans, try tx.replaysSwapDeletion(data, local: local) { return false }
+    // Returns what is stored now, or nil if that is still the local version.
+    /// `preferred`: a restored goal gives way to this one, however new the local row is (GoalSelection).
+    @discardableResult
+    static func merge(_ tx: borrowing StoreCommand, _ kind: RecordKind, _ data: RecordValue,
+                      preferred: Bool = false) throws -> RecordValue? {
+        guard let local = try tx.record(kind, key: data.id) else {
+            try tx.acceptRemote(kind, data: data, replacing: nil)
+            return data
         }
-        try tx.acceptRemote(kind, data: data, replacing: local)
-        return true
+        let here = try RecordValue(json: Data(local.payload.utf8))
+        let waiting = local.dirty || local.refused != nil
+        let ours = waiting && !preferred && here["updatedAt"].atLeast(data["updatedAt"])
+        let base = ours ? here : data
+        // A refused record is left as it is. Merged, it would only be refused again.
+        let merged = local.refused != nil ? base : GoalMerge.versions(kind, base: base, other: ours ? data : here)
+        if merged == here, ours || !waiting { return nil }
+        if !waiting, kind == .setPlans, try tx.replaysSwapDeletion(data, local: local) { return nil }
+        try tx.acceptRemote(kind, data: merged, replacing: local, merged: merged != data)
+        return merged
     }
 }
 

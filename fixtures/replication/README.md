@@ -24,6 +24,10 @@ Use the [v1 manifest](v1-manifest.json) for independent replay. Require every li
 | [in-flight](v1/in-flight.json) | Hold the push response. A new edit survives a stale winner and a same-millisecond edit survives an acknowledgement and equal-time pull. An unchanged slow-clock row takes the winner. A newer tombstone clears one pending edit and only the other retries. |
 | [refused-siblings](v1/refused-siblings.json) | In a trainer's space a client's one-off day lands alongside two refused days. An equal-time trainer edit leaves the refusal in place. A newer copy clears one refusal. Editing the other day into an allowed one-off gets it accepted. |
 
+## Goals set by hand
+
+[goal-merge.json](goal-merge.json) has the cases for two versions of a set plan with goals set by hand (ADR 0012), written by hand rather than recorded. Each lists the fields that differ from `plan` in both versions and in what they merge to. The database, the web app and the iPhone app are each tested with every case in both orders.
+
 ## Replay version 1
 
 Use the [JSON-only replay test](../../scripts/replication/replay.test.ts) as a guide. Each file starts with **empty rows and settings**. Keep that database across steps, even after an offline error. All IDs and epoch milliseconds are explicit. `serverTime` records the fixed UTC clock in milliseconds. Replay needs no clock or ID generator.
@@ -41,5 +45,5 @@ Compare decoded JSON values with exact integers, preserving array order and miss
 This slice tests a single replicator with a scripted transport. Native replay, real auth and HTTP, mixed-device convergence and interruption during a transaction remain unverified.
 
 - **S3** still needs first-load staging, visibility and write locks, termination and restart, shared one-off IDs and atomic merge with regeneration.
-- **S4** still needs suspended work across lifecycle changes and two-tab races (#104 and #107). Keep affected restore flows gated. An older restored program can regenerate plans that displace a newer manual goal (#109). Resolve the merge rule (#111) and prove the agreed winner on both clients before enabling those flows.
+- **S4** still needs suspended work across lifecycle changes and two-tab races (#104 and #107). Keep affected restore flows gated. Goals set by hand merge by their own time (#109, #111, [ADR 0012](../../docs/adr/0012-a-goal-set-by-hand-keeps-its-own-time.md)).
 - **S5** still needs sign-in, cancellation, secure session storage, expiry, offline restart, sign-out, authorization and revocation checks with disposable identities in isolated Supabase. Follow the [verification protocol](../../docs/specs/iphone-plan.md#verification-protocol).
