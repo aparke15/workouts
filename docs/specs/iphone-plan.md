@@ -10,7 +10,7 @@ The [feature split](https://github.com/aparke15/workouts/pull/187) moved test fa
 
 | Decision | Required evidence |
 | --- | --- |
-| Merge code with live sign-in disabled | Review the combined diff against current main. Record the desktop checks and [Gaius results](../../ios/docs/verification.md#comparing-the-two-simulator-runtimes) for the final inputs. Match changed images to approved references and record any remaining differences. Obtain the maintainer's merge decision. |
+| Merge code with live sign-in disabled | Review the combined diff against current main. Record the desktop checks and a [run on every iOS version](../../ios/docs/verification.md#verify-on-github) for the final inputs. Match changed images to approved references and record any remaining differences. Obtain the maintainer's merge decision. |
 | Enable sign-in and shared training | Complete the [account checks](../../ios/docs/auth-sync.md#the-live-gate), including mixed-client recovery, and [coaching checks](../../ios/docs/trainer-client.md#leaving-and-deleting-when-signed-in). Use a disposable service and synthetic identities. |
 | Expand the beta | Complete the [real-phone checklist](iphone-cutover.md#real-phone-checklist), [device decisions](../../ios/docs/device-setup.md) and release review below. |
 
@@ -61,7 +61,7 @@ The longest dependency chain runs through replication and coaching. Simulator te
 
 1. Desktop runs Node 26 with the pinned pnpm version. Reproduce .github/workflows/test.yml with pnpm install --frozen-lockfile, pnpm typecheck, pnpm test and pnpm e2e with Chromium installed. Keep real-schema PGlite and fake-server browser suites separate. Never use local-assets.
 2. Generate fixtures twice from clean state. Each case includes source SHA, registry version, initial rows, UTC instant, local zone, ID sequence, ordered actions, expected rows and diagnostics. Diff canonical JSON by scope, kind and ID. Preserve array order and exact integers. Add fractional weights and clocks crossing midnight. Fail CI on missing kinds, unreviewed drift or a new unmapped journey.
-3. On Gaius run [the verifier](../../ios/docs/verification.md) in a clean checkout. Record the Git tree, Xcode build and runtime alongside each test inventory. Include old-store upgrades and termination at transaction boundaries. Retain failing xcresult bundles with synthetic data only.
+3. Run every iPhone test [on GitHub](../../ios/docs/verification.md#verify-on-github), on iOS 18, 26 and 27. Include old-store upgrades and termination at transaction boundaries. Retain failing xcresult bundles with synthetic data only.
 4. Pair browser and native against disposable Supabase. Alternate the writer and replay delayed responses. After quiescence compare visible authorized rows and tombstones, pending and refused lists, and per-client cursor progress. Require no unexplained differences. Exercise #104, #107, #109 and #111 before enabling affected flows. Require resolution or a tested exclusion approved on #115.
 5. On the oldest supported phone and a current phone run ten cold launches, ten space switches on typical and year-long histories, and a 100-set offline session. Record median and worst timings, device, OS, dataset and network. Set budgets on #116 before the beta comparison. Require zero dropped or duplicate sets, crashes, cross-account reads or partial restores.
 
