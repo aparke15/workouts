@@ -196,6 +196,43 @@ class ReportTests(unittest.TestCase):
                                   "title=TrainingTests/testG on iOS 27.2::"
                                   "TrainingTests.swift:12: XCTAssertTrue failed - 100%25, Row"])
 
+    def repeat(self, *cases, result="Passed"):
+        """These tests ran again, because the simulator lost a touch in the first try."""
+        for case in cases:
+            case.update(result=result, lost_touch="backboardd: skipping event",
+                        messages=["TrainingTests.swift:20: XCTAssertEqual failed"] if result == "Failed" else [],
+                        first_try=["TrainingTests.swift:12: XCTAssertTrue failed"])
+
+    def test_a_repeated_test_is_named_with_the_reason_and_its_first_try(self):
+        files = self.reports()
+        self.repeat(files["ios27-1"]["cases"][0])
+        text, passed, warnings = self.report(files)
+        self.assertTrue(passed, text)
+        self.assertIn("| iOS 27.2 | 8 | 0 | 0 | 8 min |", text)
+        self.assertIn(f"- `{UI[0]}` on iOS 27.2: passed the second time\n  - `backboardd: skipping event`\n"
+                      "  - First try: TrainingTests.swift:12: XCTAssertTrue failed\n", text)
+        self.assertEqual(warnings, ["::warning title=TrainingTests/testA on iOS 27.2 ran twice::The simulator lost a "
+                                    "touch during the first try. The second one passed."])
+
+    def test_a_test_that_fails_again_has_failed(self):
+        files = self.reports()
+        self.repeat(files["ios27-1"]["cases"][0], result="Failed")
+        text, passed, notes = self.report(files)
+        self.assertFalse(passed)
+        self.assertIn(f"### iOS 27.2: failed\n\n- `{UI[0]}`\n  - TrainingTests.swift:20: XCTAssertEqual failed", text)
+        self.assertIn(f"- `{UI[0]}` on iOS 27.2: failed the second time", text)
+        self.assertEqual([note.split(" ")[0] for note in notes], ["::error", "::warning"])
+
+    def test_more_than_three_repeats_in_all_parts_and_versions_fail_the_run(self):
+        files = self.reports()
+        files["ios26-1"] = {**files["ios27-1"], "part": [1, 1], "runtime": "iOS-26-5", "cases": [case(t) for t in (UNIT, *UI)]}
+        self.repeat(*files["ios27-1"]["cases"][:2], files["ios27-2"]["cases"][0])
+        self.assertTrue(self.report(files)[1])
+        self.repeat(files["ios26-1"]["cases"][-1])
+        text, passed, _ = self.report(files)
+        self.assertFalse(passed)
+        self.assertIn("### Too many repeats\n\n4 tests ran twice after a lost touch.", text)
+
     def test_a_failed_swift_test_points_to_its_log(self):
         files = self.reports()
         files["swift"]["swift"]["cases"][1]["result"] = "Failed"

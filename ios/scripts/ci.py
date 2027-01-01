@@ -72,6 +72,7 @@ def without_mac():
 
 def summary(suites, stopped, no_mac):
     """A table and the tests to look at, for the run's page. No details means that everything passed."""
+    repeated = [(platform, case) for platform, suite in suites.items() for case in suite["cases"] if "first_try" in case]
     table = ["| | Passed | Failed | Did not run | Time in tests |", "| --- | --- | --- | --- | --- |"]
     details = []
     if no_mac:
@@ -100,9 +101,20 @@ def summary(suites, stopped, no_mac):
             details += ["", f"### {platform}: {kind}", "", *lines]
         if suite.get("incomplete"):
             details += ["", f"### {platform}: incomplete test discovery", "", "Fewer tests than verify.py's minimum."]
+    if len(repeated) > verify.REPEATS:
+        details += ["", "### Too many repeats", "",
+                    f"{len(repeated)} tests ran twice after a lost touch. More than {verify.REPEATS} in one run are unlikely to be chance."]
     if any(case["result"] != "Passed" for platform, suite in suites.items() if platform != SWIFT for case in suite["cases"]):
         details += ["", "The `xcresult-` artifacts have the screenshots and logs of the failures on a simulator."]
-    return "\n".join([*table, *details, ""]), not details
+    notes = []
+    if repeated:
+        notes += ["", "### Repeated after a lost touch", "",
+                  "These tests failed, and the simulator's log shows that it lost a touch while they ran. So they ran "
+                  "once more, and the second result counts. The `xcresult-` artifacts have the recording of the first try.", ""]
+    for platform, case in repeated:
+        notes += [f"- `{case['id']}` on {platform}: {case['result'].lower()} the second time", f"  - `{case['lost_touch']}`",
+                  *(f"  - First try: {' '.join(message.split())}" for message in case["first_try"])]
+    return "\n".join([*table, *details, *notes, ""]), not details
 
 
 def annotations(suites, no_mac):
@@ -123,6 +135,10 @@ def annotations(suites, no_mac):
             file = next((path for path in Path("ios").rglob(source[1]) if target in path.parts), None) if source else None
             where = f"file={escape(file.as_posix(), ':,')},line={source[2]}," if file else ""
             yield f"::error {where}title={escape(f'{name} on {platform}', ':,')}::{escape(message)}"
+        for case in (case for case in suite["cases"] if "first_try" in case):
+            name = case["id"].split("/", 1)[1]
+            yield (f"::warning title={escape(f'{name} on {platform} ran twice', ':,')}::The simulator lost a touch "
+                   f"during the first try. The second one {case['result'].lower()}.")
 
 
 def report(folder, jobs, no_mac):
