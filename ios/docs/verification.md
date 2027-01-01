@@ -38,7 +38,8 @@ The account gets five Macs at once, shared by all runs of all branches. A
 full run on one iOS version has three parts on three Macs, so two are left
 for shorter jobs. On all versions it takes all five: each version has five
 parts, and each Mac gets one part of every version, so they finish at about
-the same time. TIME Shorter jobs then wait for the next free Mac.
+the same time. That takes two and a half hours if no other run needs a Mac.
+Shorter jobs then wait for the next free Mac.
 
 Sometimes it is a job's turn, but GitHub has no machine for it. On December
 31, 2026 such jobs started 4 to 30 minutes late, and three were dropped after
