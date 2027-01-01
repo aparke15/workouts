@@ -12,8 +12,11 @@ import WorkoutStore
 extension SupabaseSessionTransport {
     package func scoped(_ request: ScopedRequest, for binding: SyncBinding, access: String) async throws -> Data {
         guard case .account = binding.space.owner else { throw SessionError.unauthorized }
-        guard let operation = CoachingOperation(rawValue: request.operation) else { throw SessionError.unavailable }
         let body = try RecordValue(json: request.body)
+        if let library = LibraryOperation(rawValue: request.operation) {
+            return try await self.library(library, body, access: access)
+        }
+        guard let operation = CoachingOperation(rawValue: request.operation) else { throw SessionError.unavailable }
         switch operation {
         case .records:
             return try await clientRecords(body, access: access)

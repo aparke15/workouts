@@ -64,10 +64,19 @@ public actor AccountService {
     private var localTraining = LocalTraining.empty
     private var syncing = false
     private var accountDeleted = false
+    /// The latest leave or delete, for the screens. The store decides
+    /// whether one is still waiting.
+    private var departure: SpaceDeparture?
     /// Coaching's view of the open grant. Replaced whenever a grant ends.
     private var life = CoachingLife()
     /// A chosen account type never changes, so it is asked for once.
     private var chosenType: (account: String, type: AccountType)?
+    /// The grant whose shared library is being refreshed (LibrarySync), and
+    /// whether to go round again when that finishes.
+    var libraryRun: ScopeToken?
+    var libraryAgain = false
+    var openScope: ScopeToken? { phase == .ready ? context?.scope : nil }
+    func time() -> Int64 { environment.now() }
 
     public init(store: WorkoutStore, environment: AccountEnvironment,
                 stamp: @escaping @Sendable () -> TrainingWrite) {
@@ -86,7 +95,8 @@ public actor AccountService {
             lastSyncedAt: lastSyncedAt,
             goalReview: goalReview, attempt: attempt,
             localTraining: phase == .signedOut ? localTraining : .empty, captchaRequired: environment.captchaRequired,
-            googleAvailable: environment.google != nil, accountDeleted: phase == .signedOut && accountDeleted)
+            googleAvailable: environment.google != nil, accountDeleted: phase == .signedOut && accountDeleted,
+            departure: departure)
     }
 
     public func snapshot() -> AccountSnapshot { publish() }
@@ -105,6 +115,8 @@ public actor AccountService {
         epoch &+= 1
         life.end()
         life = CoachingLife()
+        libraryRun = nil
+        libraryAgain = false
         context = nil
         spaceLocked = false
         pending = 0
@@ -131,7 +143,25 @@ public actor AccountService {
         phase = .signedOut
         accountDeleted = deleted
         attempt = nil
+        departure = nil
         await readLocalTraining()
+    }
+
+    private func record(_ answer: (departure: PendingDeparture, accepted: Bool)?) {
+        guard let answer, let action = CoachingDeparture(answer.departure.action) else { return }
+        departure = SpaceDeparture(id: answer.departure.request, action: action,
+                                   answer: answer.accepted ? .accepted : .refused)
+    }
+
+    /// Close the account, and say so if a departure is what it waits for.
+    private func closed(_ error: Error) async -> AccountSnapshot {
+        await close(error, coordinator)
+        if let saved = try? await store.waitingDeparture(), let action = CoachingDeparture(saved.action) {
+            departure = SpaceDeparture(id: saved.request, action: action, answer: .waiting)
+        } else if departure?.answer == .waiting {
+            departure = nil
+        }
+        return publish()
     }
 
     private func readLocalTraining() async {
@@ -168,8 +198,10 @@ public actor AccountService {
 
     // MARK: launch and recovery
 
-    /// Never reads account rows. An anonymous installation stays on the
-    /// unmanaged local path until the person starts signing in.
+    /// Opens the account's last space from this iPhone before any request, so
+    /// a slow or missing connection never holds up training. The sync that
+    /// follows confirms the session and membership, then sends. An anonymous
+    /// installation stays on the unmanaged local path until sign-in starts.
     public func start(online: Bool) async -> AccountSnapshot {
         let shown: ShownSpace
         do { shown = try await store.shownSpace() } catch {
@@ -184,12 +216,13 @@ public actor AccountService {
             await signedOut()
             return publish()
         }
-        return await reopen(online: online)
+        return await reopen(online: online, savedFirst: true)
     }
 
     /// A fresh coordinator for the current durable scope. Recovery of a
     /// pending departure or removal changes the scope, so validate again.
-    private func reopen(online: Bool) async -> AccountSnapshot {
+    /// `savedFirst` opens from this device, if it can, without asking.
+    private func reopen(online: Bool, savedFirst: Bool = false) async -> AccountSnapshot {
         // The old grant ends here. Let a renewal it started store its token
         // first, or the next coordinator would send one already used.
         let previous = coordinator
@@ -209,6 +242,7 @@ public actor AccountService {
                 case .pendingSignOut: phase = .signingOut
                 case .locked, .ready: phase = deleting ? .deleting(.waiting) : .locked(.checking)
                 }
+                if savedFirst, try await openSaved(next, activity: online ? .syncing : .offline) { return publish() }
                 try await next.resume(online: online)
                 if try await next.status() == .signedOut {
                     await signedOut(deleted: deleting)
@@ -218,26 +252,34 @@ public actor AccountService {
                 return publish()
             } catch {
                 let session = error as? SessionError
+                record(await coordinator?.takeDecision())
                 if session == .scopeChanged || error as? LifecycleError == .denied {
                     coordinator = nil
                     continue
                 }
-                await close(error, coordinator)
-                return publish()
+                return await closed(error)
             }
         }
-        lock(SessionError.unavailable)
-        return publish()
+        return await closed(SessionError.unavailable)
+    }
+
+    private func openSaved(_ session: SessionCoordinator, activity: AccountSnapshot.Activity) async throws -> Bool {
+        guard try await session.openSaved() else { return false }
+        try await establish(session)
+        self.activity = activity
+        return true
     }
 
     private func establish(_ session: SessionCoordinator) async throws {
         let backlog = try await session.command { try $0.syncBacklog() }
-        let role = await session.role
+        let role = await session.role, remembered = await session.remembered, spaces = await session.memberships
         guard case .account(let account) = backlog.shown.owner else { throw SessionError.scopeChanged }
         invalidate()
         phase = .ready
         context = AccountContext(scope: ScopeToken(epoch: epoch, account: account, shown: backlog.shown),
-                                 role: role.map(AccountRole.init), spaces: [], accountType: nil, accountTypeKnown: false)
+                                 role: role.map(AccountRole.init), spaces: spaces.map { AccountSpace($0) },
+                                 accountType: nil, accountTypeKnown: false,
+                                 remembered: remembered.map { AccountSpace($0) })
         apply(backlog)
     }
 
@@ -296,6 +338,7 @@ public actor AccountService {
         do { try await session.verify(id, code: code, captcha: captcha) }
         catch {
             if let settled = await settledDeletion() { return settled }
+            if let finished = try await afterDeparture(session) { return finished }
             let mapped = signInFailure(error)
             let retryable = [AccountError.invalidCode, .captchaRequired, .offline, .refused]
             if attempt?.id == id, !retryable.contains(where: { $0 == mapped as? AccountError }) { attempt = nil }
@@ -314,6 +357,7 @@ public actor AccountService {
         do { try await session.signIn(email: email, password: password, captcha: captcha) }
         catch {
             if let settled = await settledDeletion() { return settled }
+            if let finished = try await afterDeparture(session) { return finished }
             throw signInFailure(error)
         }
         do { try await establish(session) } catch { lock(error) }
@@ -348,6 +392,7 @@ public actor AccountService {
             throw parsed == .blocked ? AccountError.blocked : AccountError.unavailable
         } catch {
             if let settled = await settledDeletion() { return settled }
+            if let finished = try await afterDeparture(session) { return finished }
             throw signInFailure(error)
         }
         do { try await establish(session) } catch { lock(error) }
@@ -365,6 +410,25 @@ public actor AccountService {
             return publish()
         }
         return await reopen(online: true)
+    }
+
+    /// The person signed in while a leave or delete still waited, and the
+    /// server has now answered it. The space changed, so the same sign-in goes
+    /// on under a new coordinator instead of failing.
+    private func afterDeparture(_ session: SessionCoordinator) async throws -> AccountSnapshot? {
+        guard let credentials = await session.takeInterrupted() else { return nil }
+        record(await session.takeDecision())
+        attempt = nil
+        coordinator = nil
+        do {
+            let next = try await claim()
+            try await next.continueSignIn(credentials)
+            try await establish(next)
+        } catch {
+            lock(SessionError.unauthorized)
+            throw AccountError.from(error) as? AccountError == .offline ? AccountError.offline : AccountError.expired
+        }
+        return publish()
     }
 
     public func cancelSignIn() async -> AccountSnapshot {
@@ -410,6 +474,9 @@ public actor AccountService {
         guard let session = coordinator, let scope = context?.scope else { return publish() }
         guard online else {
             activity = .offline
+            if let backlog = try? await session.command({ try $0.syncBacklog() }), context?.scope == scope {
+                apply(backlog)
+            }
             return publish()
         }
         guard !syncing else { return publish() }
@@ -592,27 +659,32 @@ public actor AccountService {
 
     // MARK: transitions
 
-    public func request(_ transition: SessionTransition, from scope: ScopeToken, online: Bool) async throws -> AccountSnapshot {
+    /// `load: false` returns a switch as soon as the new space is shown, still
+    /// locked. The caller then syncs, so it can offer another switch meanwhile.
+    public func request(_ transition: SessionTransition, from scope: ScopeToken, online: Bool,
+                        load: Bool = true) async throws -> AccountSnapshot {
         guard let session = current(scope) else { throw AccountError.scopeChanged }
         switch transition {
         case .refresh: return await sync(online: online)
         case .switchSpace(let id):
             guard online else { throw AccountError.offline }
             if scope.shown.id.utf8.elementsEqual(id.utf8) { return publish() }
-            return try await leaving(scope) { try await self.switchSpace(id, session: session, scope: scope) }
+            return try await leaving(scope) { try await self.switchSpace(id, session: session, scope: scope, load: load) }
         }
     }
 
     /// Web switchSpace: send what is waiting before the shown space goes.
     /// Whatever can't go up stays, and the switch refuses. If membership
     /// changed meanwhile, show what the account has now, then report it.
-    private func leaving(_ scope: ScopeToken,
+    private func leaving(_ scope: ScopeToken, sending: Bool = true,
                          _ change: () async throws -> AccountSnapshot) async throws -> AccountSnapshot {
-        let sent = await syncIfPending(online: true)
-        guard sent.phase == .ready else { return sent }
-        guard current(scope) != nil else { throw AccountError.scopeChanged }
+        if sending {
+            let sent = await syncIfPending(online: true)
+            guard sent.phase == .ready else { return sent }
+            guard current(scope) != nil else { throw AccountError.scopeChanged }
+        }
         do { return try await change() }
-        catch let error as AccountError where error == .denied || error == .scopeChanged {
+        catch let error as AccountError where error == .denied || error == .scopeChanged || error == .departureChanged {
             _ = await sync(online: true)
             throw error
         }
@@ -620,7 +692,8 @@ public actor AccountService {
 
     /// S4 switch then a new coordinator for the new generation. Unsent or
     /// refused space edits and an active workout refuse the switch.
-    private func switchSpace(_ id: String, session: SessionCoordinator, scope: ScopeToken) async throws -> AccountSnapshot {
+    private func switchSpace(_ id: String, session: SessionCoordinator, scope: ScopeToken,
+                             load: Bool = true) async throws -> AccountSnapshot {
         if scope.shown.id.utf8.elementsEqual(id.utf8) { return publish() }
         guard !syncing else { throw AccountError.busy }
         syncing = true
@@ -635,6 +708,46 @@ public actor AccountService {
         }
         syncing = false
         // The old grant ends here, before any read of the new space.
+        let reopened = await reopen(online: true)
+        guard load, reopened.phase == .ready else { return reopened }
+        return await sync(online: true, refreshed: true)
+    }
+
+    /// Leave the trainer shown here, or delete the client's space shown here,
+    /// after the person confirmed it. `membership` is the stay they reviewed.
+    ///
+    /// Throws only when nothing was sent. Otherwise `departure` in the result
+    /// says how it went. The request is on disk before it goes out, so a lost
+    /// reply is asked for again under the same operation: once at once, then
+    /// at every launch, sign-in and sync until the server answers.
+    public func depart(_ action: CoachingDeparture, membership: UUID, from scope: ScopeToken,
+                       online: Bool) async throws -> AccountSnapshot {
+        guard let session = current(scope) else { throw AccountError.scopeChanged }
+        guard online else { throw AccountError.offline }
+        departure = nil
+        // A deleted space takes its unsent edits with it, so only leaving sends them.
+        return try await leaving(scope, sending: action == .leave) {
+            try await self.depart(action, membership, session)
+        }
+    }
+
+    private func depart(_ action: CoachingDeparture, _ membership: UUID,
+                        _ session: SessionCoordinator) async throws -> AccountSnapshot {
+        guard !syncing else { throw AccountError.busy }
+        syncing = true
+        var failure: Error?
+        do { _ = try await session.depart(action.departure, membership: membership) } catch { failure = error }
+        syncing = false
+        let answer = await session.takeDecision()
+        record(answer)
+        if let failure, answer == nil, try await store.waitingDeparture() == nil {
+            if failure as? SessionError == .unauthorized {
+                lock(SessionError.unauthorized)
+                return publish()
+            }
+            throw AccountError.from(failure)
+        }
+        // The old grant ends here. With no answer yet, this asks again.
         let reopened = await reopen(online: true)
         guard reopened.phase == .ready else { return reopened }
         return await sync(online: true, refreshed: true)
@@ -651,31 +764,35 @@ public actor AccountService {
     }
 
     /// The account's own space, made at most once by the server.
-    public func openPersonalSpace(from scope: ScopeToken, online: Bool) async throws -> AccountSnapshot {
+    /// `load` as in `request`.
+    public func openPersonalSpace(from scope: ScopeToken, online: Bool, load: Bool = true) async throws -> AccountSnapshot {
         guard current(scope) != nil else { throw AccountError.scopeChanged }
         guard online else { throw AccountError.offline }
-        guard scope.hasSpace else { return try await enterPersonalSpace(from: scope) }
-        return try await leaving(scope) { try await self.enterPersonalSpace(from: scope) }
+        guard scope.hasSpace else { return try await enterPersonalSpace(from: scope, load: load) }
+        return try await leaving(scope) { try await self.enterPersonalSpace(from: scope, load: load) }
     }
 
-    private func enterPersonalSpace(from scope: ScopeToken) async throws -> AccountSnapshot {
+    private func enterPersonalSpace(from scope: ScopeToken, load: Bool = true) async throws -> AccountSnapshot {
         guard let session = current(scope), let previous = context else { throw AccountError.scopeChanged }
         if let personal = previous.spaces.first(where: { $0.role == .personal }) {
-            return try await switchSpace(personal.id, session: session, scope: scope)
+            return try await switchSpace(personal.id, session: session, scope: scope, load: load)
         }
         let reply: AccountReply
         do { reply = try await session.account(.createPersonalSpace) } catch { throw AccountError.from(error) }
         guard context == previous, case .space(let made) = reply, made.role == .personal else {
             throw AccountError.scopeChanged
         }
-        return try await switchSpace(made.id, session: session, scope: scope)
+        return try await switchSpace(made.id, session: session, scope: scope, load: load)
     }
 
     /// Pushes first when online. Unsent or refused edits and an active
     /// workout refuse unless the caller confirmed discarding them.
     public func signOut(discardUnsent: Bool, online: Bool) async throws -> AccountSnapshot {
         guard phase == .ready, coordinator != nil else { throw AccountError.locked }
-        if online && !discardUnsent { _ = await sync(online: true) }
+        if online && !discardUnsent {
+            _ = await sync(online: true)
+            if activity == .idle { await sendWaitingSuggestions() }
+        }
         guard phase == .ready, let session = coordinator, !syncing else { throw AccountError.busy }
         syncing = true
         defer { syncing = false }
@@ -882,6 +999,7 @@ public actor AccountService {
         let spaces = context.spaces.isEmpty ? [shown].compactMap { $0 } : context.spaces.map(\.coaching)
         let grant = CoachingGrant(account: scope.account, accountType: type, accountTypeKnown: known, space: shown,
                                   shown: scope.shown.id, generation: scope.shown.generation, memberships: spaces,
+                                  listed: !context.spaces.isEmpty,
                                   token: life.token, valid: { [life] in life.valid })
         return (grant, scope)
     }

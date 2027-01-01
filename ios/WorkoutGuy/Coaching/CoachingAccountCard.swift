@@ -34,16 +34,9 @@ struct CoachingAccountCard: View {
 }
 
 /// Coaching at the app root. The root pushes the screen, because a switch of
-/// space rebuilds the Account tab underneath it. The model follows the
-/// account's session, so nothing read under one scope shows under the next.
+/// space rebuilds the Account tab underneath it.
 struct AccountCoaching: ViewModifier {
-    @Environment(AccountModel.self) private var account
     @Environment(CoachingModel.self) private var coaching
-
-    private struct Session: Equatable {
-        let provider: Bool
-        let scope: ScopeToken?
-    }
 
     func body(content: Content) -> some View {
         @Bindable var coaching = coaching
@@ -53,9 +46,28 @@ struct AccountCoaching: ViewModifier {
                     .navigationTitle("Trainers and clients")
                     .navigationBarTitleDisplayMode(.inline)
             }
+    }
+}
+
+/// The coaching model follows the account's session, so nothing read under one
+/// scope shows under the next. This goes around the NavigationStack: a task
+/// inside it stops while the coaching screen covers the root, and a session
+/// that ends then would leave that screen open.
+struct CoachingSession: ViewModifier {
+    @Environment(AccountModel.self) private var account
+    @Environment(CoachingModel.self) private var coaching
+
+    private struct Session: Equatable {
+        let provider: Bool
+        let scope: ScopeToken?
+    }
+
+    func body(content: Content) -> some View {
+        content
             .task(id: Session(provider: account.snapshot.phase != .unavailable, scope: account.snapshot.trainingScope)) {
                 coaching.onSpacesChanged = { [weak account = account] in account?.sync() }
                 coaching.onOpened = { [weak account = account] in account?.opened($0.label) }
+                coaching.onDeparting = { [weak account = account] in account?.departing($0) }
                 await coaching.follow(account.coaching(), ready: account.snapshot.trainingScope != nil)
             }
     }

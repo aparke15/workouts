@@ -41,7 +41,8 @@ extension StoreCommand {
         let winners = RepsHistory.completedLogs(logs, programs: programsInScope)
         return WorkoutHistory(days: days, workouts: targets,
                               weekly: WeeklyProgress(dates: dates, live: programsInScope, workouts: workouts, completed: winners),
-                              muscles: MuscleHistory(dates: dates, exercises: exercises, completed: winners),
+                              muscles: MuscleHistory(dates: dates, exercises: exercises, completed: winners,
+                                                     library: try ExerciseLibrary.builtIn.merging(sharedEntries())),
                               exerciseHistories: RepsHistory.histories(live: live, exercises: exercises, winners: winners))
     }
 

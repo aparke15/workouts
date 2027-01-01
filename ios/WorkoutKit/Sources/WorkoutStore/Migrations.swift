@@ -335,6 +335,23 @@ extension Database {
                 ) STRICT
                 """)
             try db.execute("INSERT INTO backup_times(singleton) VALUES (1)")
+        },
+        { db, _ in
+            // The shown space as the server last described it. Without it an
+            // offline launch stays closed, so older stores need one connection.
+            try db.execute("ALTER TABLE account_session ADD COLUMN membership TEXT")
+        },
+        { db, _ in
+            // The shared exercise library (SharedLibraryStore.swift). Keyed by
+            // account, not space: a waiting suggestion belongs to who made it.
+            try db.execute("""
+                CREATE TABLE shared_library (
+                    owner TEXT PRIMARY KEY CHECK (owner <> 'anonymous'),
+                    entries TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(entries)),
+                    outbox TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(outbox)),
+                    fetched_at INTEGER
+                ) STRICT
+                """)
         }
     ]
 
@@ -391,8 +408,8 @@ extension Database {
             guard try integer("""
                 SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN
                 ('shown_space', 'records', 'active_session', 'undo', 'loading', 'staged', 'cursors', 'sync_regeneration', 'sync_swapped_plans', 'sync_returned_plans',
-                 'workout_swap_slots', 'lifecycle_pending', 'restored_programs', 'restored_goals', 'account_session', 'standalone_runs', 'backup_times')
-                """) == 17, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
+                 'workout_swap_slots', 'lifecycle_pending', 'restored_programs', 'restored_goals', 'account_session', 'standalone_runs', 'backup_times', 'shared_library')
+                """) == 18, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
                 throw StoreError.unrecognizedDatabase
             }
         }

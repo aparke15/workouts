@@ -269,6 +269,13 @@ public enum DoneBefore {
         return Array(ordered.prefix(max(0, limit)))
     }
 
+    /// What the add form offers for typed text: up to three names, however they were logged. None
+    /// once the text is one of them, logged this way.
+    public static func names(_ histories: [RepsHistory], typed: String, metric: String) -> [RepsHistory] {
+        guard !webTrimmed(typed).isEmpty, exact(histories, name: typed, metric: metric) == nil else { return [] }
+        return search(histories, query: typed).filter { ExerciseLibrary.key($0.name) != ExerciseLibrary.key(typed) }
+    }
+
     /// Web `historyFor`: the history with the same key for this name and metric.
     public static func exact(_ histories: [RepsHistory], name: String, metric: String) -> RepsHistory? {
         guard !webTrimmed(name).isEmpty else { return nil }

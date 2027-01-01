@@ -9,7 +9,7 @@ import { ACCOUNT_CURSOR, accountRecordSet } from './account';
 import { CLIENT_WRITABLE, markAllDirty, pendingCount, spaceRecordSet } from './engine';
 import { PUSH_BATCH, REFUSED_PREFIX, readRefused, type Remote } from './replicator';
 import { AccountChanged, spaceList, type SpaceList } from './spaceList';
-import type { SpaceServer } from './spaceServer';
+import type { Departure, SpaceServer } from './spaceServer';
 import { LAST_SYNCED, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
 
 /*
@@ -27,13 +27,16 @@ const ACCOUNT_OWNER = 'account.owner';
 /** What an account hadn't synced when another one signed in here (Kept, as JSON), by user id. */
 const KEPT = 'account.kept:';
 
+/** The leave or delete last asked for in the shown space (Departure, as JSON), until it's answered. */
+const DEPARTURE = 'sync.departure';
+
 /** Each setting on this phone, by what it goes with. A key is matched exactly or by a prefix ending in `:` or `.`. */
 export const SETTINGS = {
   /**
    * The space the phone shows. They go whenever it stops showing that space (switch, leave,
    * removed, deleted), with its records. SPACE_LOADING: its first pull hasn't finished.
    */
-  space: [SHOWN_SPACE, RESTORED_GOAL, 'sync.cursor:', `${REFUSED_PREFIX}:`, ACTIVE_PROGRAM, SPACE_LOADING],
+  space: [SHOWN_SPACE, RESTORED_GOAL, 'sync.cursor:', `${REFUSED_PREFIX}:`, ACTIVE_PROGRAM, SPACE_LOADING, DEPARTURE],
   /** The signed-in account, whichever space shows. They go when the phone forgets everything. */
   account: ['account.type', ACCOUNT_OWNER, ACCOUNT_CURSOR, `${REFUSED_PREFIX}.account:`, 'library.', LAST_SYNCED],
   /**
@@ -258,7 +261,7 @@ export async function storedSpace(d: LiftDB): Promise<SpaceInfo | undefined> {
   if (!s) return undefined;
   // Saved before roles existed: it was ours, so we're its trainer. Refreshed from the server on the next sync.
   const role: SpaceRole = s.role === 'client' ? 'client' : 'trainer';
-  return { id: s.id, name: s.name, inviteCode: s.inviteCode, inviteExpiresAt: s.inviteExpiresAt, role, personal: s.personal === true, trainerEmail: s.trainerEmail, members: s.members ?? 1 };
+  return { id: s.id, name: s.name, inviteCode: s.inviteCode, inviteExpiresAt: s.inviteExpiresAt, role, personal: s.personal === true, trainerEmail: s.trainerEmail, members: s.members ?? 1, membership: s.membership };
 }
 
 export interface SpaceTarget {
@@ -395,6 +398,25 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
       if (!loading) await d.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ space: target.id } satisfies Loading) });
     });
     await d.readLoading();
+  }
+
+  /**
+   * Asks the server to leave or delete the space, once: the request is saved first, so trying again
+   * after a lost answer repeats it. A server without depart_space gives no `membership`, and is
+   * asked the way it knows.
+   */
+  async function depart(action: Departure['action'], id: ID): Promise<void> {
+    const space = await storedSpace(d);
+    if (space?.id !== id) throw new SpaceChanged();
+    const { membership } = space;
+    if (!membership) return action === 'leave' ? server.leaveSpace(id) : server.deleteSpace(id);
+    const asked = JSON.parse((await getSetting(DEPARTURE, d)) ?? 'null') as Departure | null;
+    const again = asked?.action === action && asked.space === id && asked.membership === membership;
+    const request: Departure = again ? asked : { operation: newId(), action, space: id, membership };
+    if (!again) await setSetting(DEPARTURE, JSON.stringify(request), d);
+    if (await server.departSpace(request)) return;
+    await d.settings.delete(DEPARTURE);
+    throw new Error('that space changed since you opened it, so nothing was done. check it and try again.');
   }
 
   /** A workout in progress not tagged with a space (started with none shown) belongs to `space`. */
@@ -547,8 +569,8 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
     createClientSpace: (name) => server.createSpace(name.trim()),
     joinTrainer: (code) => server.joinSpace(code),
 
-    leave: (expected) => updateShown(expected, 'client', (id) => server.leaveSpace(id), closeForLeaving),
-    deleteShown: (expected) => updateShown(expected, 'trainer', (id) => server.deleteSpace(id)),
+    leave: (expected) => updateShown(expected, 'client', (id) => depart('leave', id), closeForLeaving),
+    deleteShown: (expected) => updateShown(expected, 'trainer', (id) => depart('deleteSpace', id)),
     removeClient: (expected) => updateShown(expected, 'trainer', (id) => server.removeClient(id)),
     newInviteCode: (expected) => updateShown(expected, 'trainer', (id) => server.newInviteCode(id)),
 

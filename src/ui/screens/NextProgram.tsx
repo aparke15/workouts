@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
-import type { ID } from '../../domain/types';
+import type { Exercise, ID } from '../../domain/types';
+import { SIDE, perSideOf } from '../../domain/perSide';
 import { db } from '../../db/db';
 import { copyProgram, listSavedTemplates, recommendationsFor, type ExerciseRecommendation } from '../../db/repo';
 import { Button, Empty, Field, Header, NumberInput, inputCls } from '../components/ui';
@@ -71,6 +72,23 @@ export function NextProgram({ finishedId }: { finishedId: string }) {
   );
 }
 
+/** Why there's no suggestion, and what the start weight is instead. */
+function noSuggestion(ex: Exercise, excluded: boolean): string {
+  const keeping = ex.startWeight !== undefined ? `keeping ${fmtNum(ex.startWeight)}` : undefined;
+  if (excluded) return keeping ?? 'no weight yet. type one or leave it blank';
+  return keeping ? `no history · ${keeping}` : 'no history';
+}
+
+/** Which sets of the finished program weren't used, because they were counted differently from `ex`. */
+function leftOut(ex: Exercise, excluded: NonNullable<ExerciseRecommendation['excluded']>): string {
+  const side = perSideOf(ex);
+  const how = [
+    ...(excluded !== 'amount' ? [side.weight ? 'total weight' : 'weight per side'] : []),
+    ...(excluded !== 'weight' ? [side.amount ? 'total reps' : 'reps per side'] : []),
+  ];
+  return `left out sets logged with ${how.join(' or ')}`;
+}
+
 function Plan({ sourceId, finishedId, defaultName }: { sourceId: ID; finishedId: ID; defaultName: string }) {
   const recs = useLiveQuery(() => recommendationsFor(sourceId, finishedId), [sourceId, finishedId]);
   const source = useProgram(sourceId);
@@ -105,14 +123,16 @@ function Plan({ sourceId, finishedId, defaultName }: { sourceId: ID; finishedId:
         {groups.map(([day, rs]) => (
           <div key={day} className="flex flex-col gap-2">
             <div className="text-sm font-bold text-dim">{day}</div>
-            {rs.map(({ exercise: ex, rec }) => (
+            {rs.map(({ exercise: ex, rec, converted, excluded }) => (
               <div key={ex.id} className="flex items-center gap-3 rounded-2xl border border-line bg-panel p-3">
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-bold">{ex.name}</div>
                   <div className={cx('text-sm', rec.kind === 'bump' ? 'text-hit' : rec.kind === 'back_off' ? 'text-miss' : 'text-dim')}>
-                    {rec.kind === 'none' ? (ex.startWeight !== undefined ? `no history · keeping ${fmtNum(ex.startWeight)}` : 'no history') : rec.reason}
+                    {rec.kind === 'none' ? noSuggestion(ex, excluded !== undefined) : rec.reason}
                   </div>
                   {rec.lastWeek && <div className="truncate text-xs text-dim">{rec.lastWeek}</div>}
+                  {converted && <div className="text-xs text-dim">history converted to {ex.progression.unit}</div>}
+                  {excluded && <div className="text-xs text-dim">{leftOut(ex, excluded)}</div>}
                 </div>
                 <NumberInput
                   label={`${ex.name} start weight`}
@@ -121,7 +141,10 @@ function Plan({ sourceId, finishedId, defaultName }: { sourceId: ID; finishedId:
                   value={w[ex.id]}
                   onChange={(v) => setWeights({ ...w, [ex.id]: v })}
                 />
-                <span className="text-sm text-dim">{ex.progression.unit}</span>
+                <span className="text-sm text-dim">
+                  {ex.progression.unit}
+                  {perSideOf(ex).weight && SIDE}
+                </span>
               </div>
             ))}
           </div>

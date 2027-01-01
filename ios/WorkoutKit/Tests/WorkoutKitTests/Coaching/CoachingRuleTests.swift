@@ -195,6 +195,27 @@ final class CoachingRuleTests: XCTestCase {
         XCTAssertThrowsError(try ProgramAssignment.copy(source, name: "  ", keepWeights: true, at: now, ids: Counter()))
     }
 
+    /// Two live plans with a goal set by hand for the same set: the client gets the one chosen last.
+    func testAssignmentCopyKeepsTheGoalChosenLastForEachSet() throws {
+        let base = averySource()
+        let ex = try XCTUnwrap(base.exercises.first)
+        func plan(_ id: String, _ weight: Int64, at: Int64, updated: Int64) -> RecordValue {
+            ["id": .string(id), "programId": ex["programId"], "exerciseId": ex["id"], "week": 2, "setNumber": 1,
+             "createdAt": 1, "updatedAt": .integer(updated), "overrideAt": .integer(at),
+             "override": ["weight": .integer(weight), "reps": 5, "propagate": false]]
+        }
+        let plans = [plan("a", 90, at: 200, updated: 200), plan("b", 70, at: 100, updated: 900)]
+        for order in [plans, plans.reversed()] {
+            let source = AssignmentSource(program: base.program, days: base.days, exercises: base.exercises, plans: order)
+            let kept = try ProgramAssignment.copy(source, name: "Sam", keepWeights: true, at: now, ids: Counter())
+            XCTAssertEqual(kept.setPlans.count, 24)
+            XCTAssertEqual(Set(kept.setPlans.map(\.id)).count, 24)
+            XCTAssertEqual(kept.setPlans.filter { $0.has("override") }.map { $0["override"]["weight"] }, [90])
+            let cleared = try ProgramAssignment.copy(source, name: "Sam", keepWeights: false, at: now, ids: Counter())
+            XCTAssertFalse(cleared.setPlans.contains { $0.has("override") })
+        }
+    }
+
     // The web trainer overview and assignToSpaces consume the same fixture
     // in scripts/ios-library/assignment-order.test.ts. The key "b" belongs
     // to the ended program. A higher deleted key must never win.
@@ -276,7 +297,7 @@ final class CoachingRuleTests: XCTestCase {
         let all: [CoachingError] = [.locked, .stale, .offline, .denied, .notAllowed, .notFound, .invalidName, .invalidCode,
                                     .expiredCode, .usedCode, .tooManyCodes, .refused(.checkIns), .unsentChanges(2),
                                     .needsConfirmation, .unavailable, .longName, .tooManyClients, .activeWorkout, .busy,
-                                    .departuresUnavailable]
+                                    .departuresUnavailable, .departureRefused, .departureUnconfirmed]
         XCTAssertTrue(all.allSatisfy { !$0.message.contains("@") && !$0.message.contains("Felt strong") })
         struct Provider: Error { let text = "relation \"records\" violates row-level security for sam@client.test" }
         XCTAssertEqual(CoachingError.from(Provider()) as? CoachingError, .unavailable)

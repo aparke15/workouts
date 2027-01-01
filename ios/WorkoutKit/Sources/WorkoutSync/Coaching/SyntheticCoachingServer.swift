@@ -61,6 +61,11 @@ public final class SyntheticCoachingServer: Sendable {
         var code: String?
         var expires: Int64?
         var used = false
+        /// Each person's current stay. A client who joins again gets a new one.
+        let trainerStay = UUID()
+        var clientStay = UUID()
+
+        func stay(_ role: CoachingRole) -> UUID { role == .trainer ? trainerStay : clientStay }
     }
 
     struct World: Sendable {
@@ -187,7 +192,7 @@ public final class SyntheticCoachingServer: Sendable {
                              inviteExpiresAt: role == .trainer ? space.expires : nil, role: role,
                              personal: space.personal,
                              trainerEmail: role == .client ? w.accounts[space.trainer]?.email : nil,
-                             members: space.client == nil ? 1 : 2)
+                             members: space.client == nil ? 1 : 2, membership: space.stay(role))
     }
 
     func memberships(of account: String) throws -> [CoachingSpace] {
@@ -245,6 +250,7 @@ public final class SyntheticCoachingServer: Sendable {
         guard !space.used, space.client == nil else { throw CoachingError.usedCode }
         guard space.trainer != account else { throw CoachingError.denied }
         space.client = account
+        space.clientStay = UUID()
         space.used = true
         w.spaces[id] = space
         return Self.view(space, for: account, w)!
@@ -439,7 +445,7 @@ public final class SyntheticCoachingServer: Sendable {
                 .membership(w.order.compactMap { w.spaces[$0] }.compactMap { s -> Membership? in
                     guard let role = Self.role(s, account) else { return nil }
                     let kind: SpaceRole = s.personal ? .personal : (role == CoachingRole.trainer ? .trainer : .client)
-                    return Membership(s.id, kind)
+                    return Membership(s.id, kind, membership: s.stay(role))
                 })
             }
         case .records(let set, let bytes):
@@ -447,6 +453,8 @@ public final class SyntheticCoachingServer: Sendable {
         case .depart(let decision):
             return try await perform("depart") { w in
                 let accepted: Bool
+                guard let stay = w.spaces[space].flatMap({ s in Self.role(s, account).map(s.stay) }),
+                      stay == decision.membership else { return .decision(decision, accepted: false) }
                 switch decision.action {
                 case .leave: accepted = self.leave(space, as: account, &w)
                 case .deleteSpace: accepted = self.delete(space, as: account, &w)

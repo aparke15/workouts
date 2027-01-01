@@ -93,5 +93,5 @@ Before the refactor is called done, check:
 - [ ] The coverage checklist has nothing left open, and anything the iPhone app deliberately leaves out is marked as such.
 - [ ] Live sign-in and sync have been tested against a throwaway Supabase project, never production data.
 - [ ] The app has been checked on a physical device: signing, VoiceOver and Dynamic Type.
-- [ ] The user has decided on the open items on #116: minimum iOS version (currently `.iOS(.v18)` in `Package.swift`), signing team and performance budgets. iOS 18 was approved on December 30, 2026. The other two are open.
+- [ ] The user has decided on the open items on #116: minimum iOS version (currently `.iOS(.v18)` in `Package.swift`), signing team and performance budgets. iOS 18 was approved on December 30, 2026, and the median times in the performance budgets on January 1, 2027. Only the signing team is open.
 - [ ] Nothing reached `main` without the user's approval.

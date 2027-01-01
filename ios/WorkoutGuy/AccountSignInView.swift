@@ -89,8 +89,11 @@ struct AccountSignInView: View {
             .onChange(of: sent) {
                 // A successful sign-in clears the attempt as the sheet closes.
                 // Only an explicit address change should reopen the keyboard.
-                if sent { focus = .code }
-                else { focus = returningToEmail ? .email : nil }
+                if sent {
+                    // A code from an earlier attempt can't open this one.
+                    code = ""
+                    focus = .code
+                } else { focus = returningToEmail ? .email : nil }
                 returningToEmail = false
             }
         }

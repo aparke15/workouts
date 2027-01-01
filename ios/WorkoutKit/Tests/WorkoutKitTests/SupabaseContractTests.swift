@@ -40,6 +40,16 @@ final class SupabaseContractTests: XCTestCase {
         func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) { throw error }
     }
 
+    /// Never answers. Ends only when the request itself is cancelled.
+    private final class Silent: HTTPExchange {
+        let arrived = SyntheticGate()
+        func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            arrived.open()
+            do { try await Task.sleep(for: .seconds(60)) } catch { throw URLError(.cancelled) }
+            throw URLError(.timedOut)
+        }
+    }
+
     private func transport(_ http: any HTTPExchange, now: Int64 = 1_000_000) -> SupabaseSessionTransport {
         SupabaseSessionTransport(base: Self.base, key: Self.key, http: http, now: { now })
     }
@@ -60,6 +70,20 @@ final class SupabaseContractTests: XCTestCase {
         }
     }
 
+    /// Switching away from a space that is still loading must not wait for it.
+    func testContractACancelledDownloadStopsItsRequest() async throws {
+        let http = Silent()
+        let space = ShownSpace(owner: .account("synthetic-a"), id: "space-a")
+        let prepared = try await transport(http).prepare(SyncBinding(space), access: "synthetic-access")
+        let pull = try json(["table": "records", "after": 0, "limit": 10, "kinds": ["programs"]])
+        let started = ContinuousClock.now
+        let round = Task { try await prepared.start(.records(.space, pull))() }
+        await http.arrived.wait()
+        round.cancel()
+        do { _ = try await round.value; XCTFail("cancelled") } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
+        XCTAssertLessThan(started.duration(to: .now), .seconds(30))
+    }
+
     // MARK: replay
 
     func testContractReplaysEveryRecordedExchange() async throws {
@@ -67,6 +91,11 @@ final class SupabaseContractTests: XCTestCase {
         let document = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         let exchanges = try XCTUnwrap(document["exchanges"] as? [[String: Any]])
         XCTAssertGreaterThan(exchanges.count, 15)
+
+        var departures = 0
+        func stay(_ row: [String: Any]?, _ step: String) throws -> UUID {
+            try XCTUnwrap((row?["membership"] as? String).flatMap(UUID.init), step)
+        }
 
         for exchange in exchanges {
             let step = try XCTUnwrap(exchange["step"] as? String)
@@ -132,7 +161,8 @@ final class SupabaseContractTests: XCTestCase {
                 case (.accountType(let type), let expected):
                     XCTAssertEqual(type?.rawValue, expected as? String, step)
                 case (.space(let membership), let rows as [[String: Any]]):
-                    XCTAssertEqual(membership, Membership(try XCTUnwrap(rows.first?["id"] as? String), .personal), step)
+                    XCTAssertEqual(membership, Membership(try XCTUnwrap(rows.first?["id"] as? String), .personal,
+                                                          membership: try stay(rows.first, step)), step)
                 default: XCTFail("unexpected reply for \(step)")
                 }
             case "rest/v1/rpc/my_spaces":
@@ -144,10 +174,21 @@ final class SupabaseContractTests: XCTestCase {
                         : row["role"] as? String == "client" ? .client : .trainer
                     return Membership(id, role, name: try XCTUnwrap(row["name"] as? String),
                                       trainerEmail: row["trainer_email"] as? String,
-                                      members: try XCTUnwrap(row["members"] as? Int))
+                                      members: try XCTUnwrap(row["members"] as? Int), membership: try stay(row, step))
                 }
                 guard case .membership(let got) = reply else { return XCTFail(step) }
                 XCTAssertEqual(got, expected, step)
+            case "rest/v1/rpc/depart_space":
+                func id(_ key: String) throws -> UUID { try XCTUnwrap(UUID(uuidString: body?[key].text ?? ""), step) }
+                let departure = PendingDeparture(action: try XCTUnwrap(Departure(rawValue: body?["p_action"].text ?? ""), step),
+                                                 request: try id("p_operation"), membership: try id("p_membership"))
+                guard case .decision(let answered, let accepted) = try await adapter.lifecycle(.depart(departure), space: shown,
+                                                                                               access: access)
+                else { return XCTFail(step) }
+                XCTAssertEqual(answered, departure, step)
+                let rows = try XCTUnwrap(exchange["response"] as? [[String: Any]])
+                XCTAssertEqual(accepted, rows.first?["accepted"] as? Bool, step)
+                departures += 1
             default:
                 let logical = try json(XCTUnwrap(exchange["logical"], step))
                 let set: RecordSet = path.contains("account") ? .account : .space
@@ -163,6 +204,39 @@ final class SupabaseContractTests: XCTestCase {
             XCTAssertEqual(script.remaining, 0, step)
             XCTAssertEqual(script.requests.count, 1, step)
         }
+        XCTAssertEqual(departures, 6)
+    }
+
+    /// An answer counts only if it names the operation that was sent.
+    func testContractDepartureNeedsItsOwnAnswerAndTheMembership() async throws {
+        let script = Script()
+        let adapter = transport(script)
+        let space = ShownSpace(owner: .account("synthetic-a"), id: "space-a")
+        let departure = PendingDeparture(action: .leave, request: UUID(), membership: UUID())
+        let own = departure.request.uuidString.lowercased()
+        for reply in ["[]", "null", "[{\"operation\":\"\(UUID().uuidString)\",\"accepted\":true}]", "[{\"operation\":\"\(own)\"}]",
+                      "[{\"operation\":\"\(own)\",\"accepted\":\"true\"}]"] {
+            script.expect(200, Data(reply.utf8))
+            await fails(.unavailable) { try await adapter.lifecycle(.depart(departure), space: space, access: "t") }
+        }
+        let sent = script.requests.count
+        let unnamed = PendingDeparture(action: .leave, request: UUID())
+        await fails(.unavailable) { try await adapter.lifecycle(.depart(unnamed), space: space, access: "t") }
+        XCTAssertEqual(script.requests.count, sent)
+
+        // Deleting the account never goes through a space's departure.
+        script.expect(204, Data())
+        let account = PendingDeparture(action: .deleteAccount, request: UUID())
+        guard case .decision(account, accepted: true) = try await adapter.lifecycle(.depart(account), space: space, access: "t")
+        else { return XCTFail("the account's own answer") }
+        XCTAssertEqual(script.requests.last?.url?.lastPathComponent, "delete_account")
+
+        // Today's production answers my_spaces without the column.
+        let row = #"[{"id":"s","name":"n","personal":false,"role":"client","members":2,"trainer_email":null}]"#
+        let old = try SupabaseSessionTransport.memberships(RecordValue(json: Data(row.utf8)))
+        XCTAssertEqual(old.map(\.membership), [nil])
+        let bad = row.replacingOccurrences(of: "\"members\":2", with: "\"members\":2,\"membership\":\"x\"")
+        XCTAssertThrowsError(try SupabaseSessionTransport.memberships(RecordValue(json: Data(bad.utf8))))
     }
 
     /// The typed transport over the adapter, with the recorded replies.
@@ -619,6 +693,15 @@ final class SupabaseContractTests: XCTestCase {
             XCTFail("cancelled")
         } catch {
             XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+        // Wi-Fi with a login page can't show the server's certificate.
+        await fails(.offline) { try await self.transport(Failing(.serverCertificateUntrusted)).sendCode(email: "a@example.invalid", captcha: nil) }
+        // Its page, or a proxy's, never ends the session, whatever the status.
+        let saved = SessionCredentials(account: "u", access: "t", refresh: "r", expiresAt: 1)
+        for status in [200, 401, 403, 511] {
+            let portal = Script()
+            portal.expect(status, Data("<html>".utf8))
+            await fails(.unavailable) { try await self.transport(portal).resume(saved) }
         }
         // Success that is not JSON is unavailable, never an empty success.
         let script = Script()

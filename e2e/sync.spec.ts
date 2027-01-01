@@ -142,7 +142,7 @@ for (const answer of ['arrives', 'is lost'] as const) {
   test(`a client leaves their trainer, and the server's answer ${answer}: the program goes from their phone`, async ({ browser }) => {
     const { client, trainerContext, clientContext } = await trainerAndClient(browser);
     if (answer === 'is lost') {
-      await client.route('**/rest/v1/rpc/leave_space', async (route) => {
+      await client.route('**/rest/v1/rpc/depart_space', async (route) => {
         if (route.request().method() === 'POST') {
           await route.fetch();
           await route.abort();

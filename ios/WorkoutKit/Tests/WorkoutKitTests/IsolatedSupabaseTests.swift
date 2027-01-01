@@ -382,10 +382,9 @@ final class IsolatedSupabaseTests: XCTestCase {
         try await driver.step("edit")
 
         let reopened = try open()
-        let locked = await reopened.start(online: false)
-        XCTAssertEqual(locked.phase, .locked(.offline))
-        XCTAssertNil(locked.trainingScope)
-        XCTAssertNil(locked.ownerJournalScope)
+        let offline = await reopened.start(online: false)
+        XCTAssertEqual(offline.activity, .offline)
+        XCTAssertEqual(offline.trainingScope?.shown, scope.shown)
         let before = try XCTUnwrap(vault.load())
         let synced = await reopened.sync(online: true)
         struct Saved: Decodable { let credentials: SessionCredentials }
@@ -397,8 +396,10 @@ final class IsolatedSupabaseTests: XCTestCase {
         try await editOffline(reopened, XCTUnwrap(synced.trainingScope), recovery: true)
         try await driver.step("logout")
         let recovery = try open()
-        let offline = await recovery.start(online: false)
-        XCTAssertNil(offline.trainingScope)
+        // Offline the phone can't know that the session has ended.
+        let reopenedAgain = await recovery.start(online: false)
+        XCTAssertEqual(reopenedAgain.activity, .offline)
+        XCTAssertNotNil(reopenedAgain.trainingScope)
         let expired = await recovery.sync(online: true)
         XCTAssertEqual(expired.phase, .locked(.signInAgain))
         XCTAssertNil(expired.context)

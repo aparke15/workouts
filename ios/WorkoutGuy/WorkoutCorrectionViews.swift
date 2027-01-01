@@ -469,7 +469,7 @@ struct ReplaceExerciseForm: View {
     }
 
     var body: some View {
-        let library = ExerciseLibrary.builtIn
+        let library = model.library
         let metric = exercise["metric"].text ?? "weight_reps"
         let original = exercise["name"].text ?? ""
         VStack(alignment: .leading, spacing: 12) {
@@ -571,29 +571,41 @@ extension View {
 }
 
 /// Web `ExerciseForm` "done before": names with history matching what is typed.
-/// Tapping one fills the name. Nothing appears without history.
+/// Tapping one fills the name and how it was logged. A name already done this
+/// way shows its last time instead.
 struct DoneBeforeNames: View {
     @Environment(\.workoutTheme) private var theme
     let name: String
     let metric: String
     let histories: [RepsHistory]
-    let pick: (String) -> Void
+    let pick: (RepsHistory) -> Void
 
     var body: some View {
-        let typed = name.trimmed
-        let matches = typed.isEmpty ? [] : DoneBefore.search(histories, query: typed)
-            .filter { $0.metric == metric && $0.name.trimmed != typed }
+        let matches = DoneBefore.names(histories, typed: name, metric: metric)
+        if let known = DoneBefore.exact(histories, name: name, metric: metric), let note = HistoryText.note(known) {
+            Label(note, systemImage: "clock.arrow.circlepath")
+                .font(.subheadline).foregroundStyle(theme.dim)
+                .accessibilityIdentifier("doneBefore.note")
+        }
         if !matches.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Done before").font(.subheadline.bold()).foregroundStyle(theme.dim)
                 ForEach(matches) { history in
                     Button {
-                        pick(history.name)
+                        pick(history)
                     } label: {
-                        Text(history.name).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(history.name)
+                            if let note = HistoryText.note(history) {
+                                Text(note).font(.footnote).foregroundStyle(theme.dim)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel(history.name)
+                    .accessibilityValue(HistoryText.note(history) ?? "")
                     .accessibilityHint("Fills the name with an exercise you have logged")
                     .accessibilityIdentifier("doneBefore.\(history.id.string ?? history.name)")
                 }

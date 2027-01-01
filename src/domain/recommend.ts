@@ -25,6 +25,16 @@ export interface Recommendation {
   kind: 'bump' | 'repeat' | 'back_off' | 'none';
 }
 
+/** Whether a set says anything about a start weight: done, judged against its goal, with a weight and reps. */
+export const countsForStart = (s: LoggedSet): boolean => s.done && judgedAgainstGoal(s.type) && s.weight !== undefined && s.weight > 0 && s.reps !== undefined;
+
+/** The sets a start weight is worked out from: the last week that has any that count. */
+export function lastWeekSets<T extends LoggedSet>(sets: T[]): T[] {
+  const usable = sets.filter(countsForStart);
+  const week = Math.max(...usable.map((s) => s.week));
+  return usable.filter((s) => s.week === week);
+}
+
 /** Most common weight among sets (ties → heavier). */
 export function workingWeight(sets: LoggedSet[]): number | undefined {
   const counts = new Map<number, number>();
@@ -41,13 +51,11 @@ export function workingWeight(sets: LoggedSet[]): number | undefined {
  *  - otherwise → step back one increment
  */
 export function recommendStartWeight(sets: LoggedSet[], range: RepRange | null, increment: number): Recommendation {
-  const usable = sets.filter((s) => s.done && judgedAgainstGoal(s.type) && s.weight !== undefined && s.weight > 0 && s.reps !== undefined);
-  if (usable.length === 0 || !range) return { kind: 'none', reason: 'no weighted sets logged' };
-  const lastWeekNum = Math.max(...usable.map((s) => s.week));
-  const last = usable.filter((s) => s.week === lastWeekNum);
+  const last = lastWeekSets(sets);
+  if (last.length === 0 || !range) return { kind: 'none', reason: 'no weighted sets logged' };
   const working = workingWeight(last)!;
   const atWorking = last.filter((s) => s.weight === working);
-  const lastWeek = `wk ${lastWeekNum}: ${last.map((s) => `${fmtNum(s.weight!)}×${s.reps}`).join(', ')}`;
+  const lastWeek = `wk ${last[0]!.week}: ${last.map((s) => `${fmtNum(s.weight!)}×${s.reps}`).join(', ')}`;
   const w = fmtNum(working);
 
   if (atWorking.every((s) => s.reps! >= range.max)) {

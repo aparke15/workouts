@@ -7,11 +7,12 @@ struct ExerciseGuideButton: View {
     let identifier: String
     var compact = false
     var fullRow = false
+    @Environment(TrainingModel.self) private var model
     @Environment(\.workoutTheme) private var theme
     @Environment(\.shownGuide) private var shown
 
     var body: some View {
-        if let guide = ExerciseGuide.find(name) {
+        if let guide = ExerciseGuide.find(name, in: model.library) {
             Button {
                 shown.wrappedValue = guide
             } label: {
@@ -87,9 +88,13 @@ private struct ExerciseGuideView: View {
                         .font(.title.bold())
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("guide.name")
+                    if guide.entry.pending {
+                        Text("Waiting for review. Only you see it.").font(.subheadline).foregroundStyle(theme.dim)
+                            .accessibilityIdentifier("guide.pending")
+                    }
                     instructions("Set up", id: "setup", lines: guide.setup)
                     instructions("Do it", id: "steps", lines: guide.steps, numbered: true)
-                    ExerciseDemoPlayer(catalogKey: guide.catalogKey)
+                    if let key = guide.catalogKey { ExerciseDemoPlayer(catalogKey: key) }
                     instructions("Cues", id: "cues", lines: guide.cues)
                     instructions("Mistakes", id: "mistakes", lines: guide.mistakes)
                     if !guide.entry.muscles.isEmpty {

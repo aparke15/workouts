@@ -52,11 +52,21 @@ final class AccountModel {
     @ObservationIgnored private var periodic: Task<Void, Never>?
     @ObservationIgnored private var loadingRetry: Task<Void, Never>?
     @ObservationIgnored private var active = false
+    /// The running sync, so leaving a space that is still loading needn't
+    /// wait for it. Syncs asked for before `loadsLeft` changed are skipped.
+    @ObservationIgnored private var load: Task<AccountSnapshot, Never>?
+    @ObservationIgnored private var loadsLeft = 0
+    /// A switch was asked for and hasn't ended. It may wait for a queued step.
+    private(set) var switching = false
     @ObservationIgnored private var monitor: NWPathMonitor?
+    @ObservationIgnored private var lastShown: (account: String, space: AccountSpace)?
     @ObservationIgnored private var captchaCount = 0
     private(set) var verificationPage: SignInVerification?
     private(set) var configured = false
     @ObservationIgnored private var coach: CoachingCoordinator?
+    /// The coaching screen is leaving or deleting, and says how it went.
+    @ObservationIgnored private var coachingDeparts = false
+    @ObservationIgnored private var announced: UUID?
     #if DEBUG
     @ObservationIgnored private(set) var synthetic: SyntheticAccountServer?
     @ObservationIgnored private var staleGoalReview = false
@@ -120,13 +130,27 @@ final class AccountModel {
             options.google = !arguments.contains("-syntheticNoGoogle")
             if arguments.contains("-syntheticShortSession") { options.sessionLifetime = 8_000 }
             options.refuseSettings = arguments.contains("-syntheticRefuseSettings")
+            options.departures = !arguments.contains("-syntheticOldServer")
             let server = SyntheticAccountServer(options: options, file: directory.appending(path: "server.json"),
                                                 now: { TrainingModel.now })
             if arguments.contains("-syntheticServerOffline") { server.setOnline(false) }
             // The server file keeps an earlier launch's lost connection.
             if arguments.contains("-syntheticServerOnline") { server.setOnline(true) }
+            if arguments.contains("-syntheticServerStalled") { server.holdNextRenewal() }
+            if arguments.contains("-syntheticRemoved") {
+                server.removeMembership("client@example.invalid", space: "space-coach")
+            }
+            if arguments.contains("-syntheticLibrary") { server.seedLibrary() }
+            if let at = arguments.firstIndex(of: "-syntheticDeparture"), arguments.indices.contains(at + 1),
+               let how = SyntheticAccountServer.Disruption(rawValue: arguments[at + 1]) {
+                server.disruptNextDeparture(how)
+            }
             if arguments.contains("-syntheticLoadFails") { server.refuseSpacePulls(.max) }
             if arguments.contains("-syntheticLoadFailsOnce") { server.refuseSpacePulls(1) }
+            if arguments.contains("-syntheticClientLoadFails") { server.setPullFault(.fails, space: "space-coach") }
+            if arguments.contains("-syntheticClientLoadStalls") {
+                server.setPullFault(.stalls(SyntheticGate()), space: "space-coach")
+            }
             if arguments.contains("-syntheticRevoke") { server.revokeSessions() }
             if arguments.contains("-syntheticDeletedElsewhere") { server.deleteAccount("a@example.invalid") }
             for (flag, fault) in [("-syntheticRefuseDeletion", SyntheticAccountServer.DeletionFault.refuse),
@@ -218,7 +242,22 @@ final class AccountModel {
 
     func sync() {
         loadingRetry?.cancel()
-        run { service, online in await service.sync(online: online) }
+        let left = loadsLeft
+        run { [weak self] service, online in
+            guard let self, self.loadsLeft == left else { return await service.snapshot() }
+            let load = Task { await service.sync(online: online) }
+            self.load = load
+            defer { self.load = nil }
+            return await load.value
+        }
+    }
+
+    /// Nothing of a locked space is in use, and a load that is cut off
+    /// resumes at its cursor.
+    private func leaveLoading() {
+        guard snapshot.phase == .ready, snapshot.spaceLocked else { return }
+        loadsLeft += 1
+        load?.cancel()
     }
 
     /// The person asked again from the closed screen.
@@ -388,9 +427,18 @@ final class AccountModel {
     /// opens the account's own programs, made now if it has none (web
     /// openMyPrograms).
     func switchSpace(to space: AccountSpace?, from scope: ScopeToken) {
-        run(user: true, finished: { [weak self] in self?.switched(to: space, $0) }) { service, online in
-            guard let space else { return try await service.openPersonalSpace(from: scope, online: online) }
-            return try await service.request(.switchSpace(space.id), from: scope, online: online)
+        guard !switching else { return }
+        switching = true
+        leaveLoading()
+        run(user: true, finished: { [weak self] error in
+            self?.switching = false
+            self?.switched(to: space, error)
+            // Load the new space, or carry on with the one still shown. The
+            // loading screen offers another switch meanwhile.
+            self?.sync()
+        }) { service, online in
+            guard let space else { return try await service.openPersonalSpace(from: scope, online: online, load: false) }
+            return try await service.request(.switchSpace(space.id), from: scope, online: online, load: false)
         }
     }
 
@@ -598,9 +646,9 @@ final class AccountModel {
         // Settled goals are on this iPhone even if the push after them failed.
         let synced = next.lastSyncedAt != snapshot.lastSyncedAt
             || (snapshot.goalReview != nil && next.goalReview == nil)
-        if !working, let lost = Self.lostSpace(snapshot, next) {
+        if let lost = lostSpace(next), !working {
             spaceProblem = AccountProblem(title: "Space no longer available",
-                                          message: "You no longer have access to “\(lost.title)”. Its workouts were removed from this iPhone.")
+                                          message: "You no longer have access to “\(lost.title)”. Its workouts were removed from this iPhone, including any changes that hadn’t synced.")
         }
         // The open sheet shows how its own deletion ended.
         if !deletingAccount, next.accountDeleted, !snapshot.accountDeleted {
@@ -610,16 +658,95 @@ final class AccountModel {
                                             message: "The server refused, so nothing was deleted. You can try again from Account.")
         }
         snapshot = next
+        announce()
         scheduleLoadingRetry()
         await settleTraining(reload: synced)
+        if synced, next.lastSyncedAt != nil { refreshLibrary() }
+    }
+
+    /// The last step of a sync (web refreshLibrary). It has its own task, so a
+    /// slow answer never holds up training, a switch or a sign-out.
+    private func refreshLibrary() {
+        guard let service, let scope = snapshot.context?.scope else { return }
+        let online = online
+        Task { [weak self] in
+            let changed = await service.refreshLibrary(in: scope, online: online)
+            guard let self else { return }
+            if changed, let training = self.training, training.accountScope == scope { await training.loadLibrary() }
+            // A session the server no longer accepts closed during the refresh.
+            if await !service.isCurrent(scope) { self.run { service, _ in await service.snapshot() } }
+        }
+    }
+
+    /// A leave or delete can be answered long after it was asked for: at a
+    /// launch, a sign-in or a sync. Say so once, wherever the person is.
+    private func announce() {
+        // A deleted account is refused everything. Its own screen says why.
+        guard !coachingDeparts, snapshot.phase != .locked(.deleted),
+              let departure = snapshot.departure, departure.answer != .waiting,
+              departure.id != announced else { return }
+        announced = departure.id
+        spaceProblem = Self.outcome(departure)
+    }
+
+    /// The coaching screen reports its own departures, unless it closed
+    /// because no space is left to show.
+    func departing(_ on: Bool) {
+        coachingDeparts = on
+        guard !on, let departure = snapshot.departure, departure.answer != .waiting else { return }
+        if snapshot.trainingScope == nil { announce() } else { announced = departure.id }
+    }
+
+    static func outcome(_ departure: SpaceDeparture) -> AccountProblem {
+        switch (departure.answer, departure.action) {
+        case (.accepted, .leave):
+            AccountProblem(title: "You left your trainer", message: "Their program is off this iPhone. They keep it, with the sets you logged.")
+        case (.accepted, .deleteSpace):
+            AccountProblem(title: "Space deleted", message: "Its programs and logged sets were deleted for both of you.")
+        default:
+            AccountProblem(title: "Nothing was changed", message: "That space changed before this iPhone could finish. Check it and try again.")
+        }
     }
 
     /// Only a removal changes the space of a signed-in account by itself.
-    private static func lostSpace(_ old: AccountSnapshot, _ new: AccountSnapshot) -> AccountSpace? {
-        guard old.phase == .ready, new.phase == .ready, let before = old.context, let after = new.context,
-              before.account == after.account, let lost = before.shownSpace,
-              !lost.id.utf8.elementsEqual((after.space ?? "").utf8) else { return nil }
-        return lost
+    /// The connection can drop right after one, so remember the space until
+    /// the account opens again.
+    private func lostSpace(_ next: AccountSnapshot) -> AccountSpace? {
+        // Nor is a space this person left or deleted: `announce` and the
+        // coaching screen say how that ended.
+        if next.departure != snapshot.departure, next.departure?.answer == .accepted { lastShown = nil }
+        switch next.phase {
+        case .locked:
+            // A switch the person asked for, cut off halfway, is not a loss.
+            if working { lastShown = nil }
+            return nil
+        case .deleting:
+            // A refused deletion opens the same space again.
+            return nil
+        case .unavailable, .signedOut, .signingOut:
+            lastShown = nil
+            return nil
+        case .ready: break
+        }
+        guard let context = next.context else { return nil }
+        let before = lastShown
+        lastShown = context.shownSpace.map { (context.account, $0) }
+        guard let before, before.account == context.account,
+              !before.space.id.utf8.elementsEqual((context.space ?? "").utf8) else { return nil }
+        return before.space
+    }
+
+    /// What the offline notice says, or nil. The app can be open without the
+    /// server: a relaunch in airplane mode, or Wi-Fi with a login page.
+    var offlineNotice: String? {
+        guard snapshot.trainingScope != nil else { return nil }
+        if !online || snapshot.activity == .offline {
+            return "You’re offline. Changes are saved on this iPhone and will sync when you’re back online."
+        }
+        if snapshot.activity == .failed(.unavailable) {
+            return "Can’t reach your account. Changes are saved on this iPhone and will sync later."
+        }
+        return nil
     }
 
     /// Training shows exactly the scope the latest snapshot allows.
