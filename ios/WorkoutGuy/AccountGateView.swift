@@ -1,9 +1,9 @@
 import SwiftUI
 import WorkoutSync
 
-/// Replaces training while no validated grant can show a space: checking,
-/// offline relaunch, revoked, unreadable Keychain, first load, onboarding,
-/// or sign-out waiting for the server. Never shows account rows.
+/// Replaces training while no grant can show a space: checking, offline
+/// before the first load finished, revoked, unreadable Keychain, first load,
+/// onboarding, or sign-out waiting for the server. Never shows account rows.
 struct AccountGateView: View {
     @Environment(AccountModel.self) private var account
     @Environment(\.workoutTheme) private var theme
@@ -33,6 +33,7 @@ struct AccountGateView: View {
         let snapshot = account.snapshot
         switch snapshot.phase {
         case .ready where snapshot.spaceLocked:
+            AccountSpaceChip()
             if let stopped = account.loadingStopped {
                 status("Loading stopped", systemImage: stopped == .offline ? "wifi.slash" : "exclamationmark.icloud",
                        message: stopped == .offline
@@ -85,19 +86,41 @@ struct AccountGateView: View {
         }
     }
 
+    /// The space stays closed until the server says what became of the request.
+    private func waiting(_ departure: SpaceDeparture) -> some View {
+        let leaving = departure.action == .leave
+        return status(leaving ? "Leaving isn’t confirmed yet" : "Deleting isn’t confirmed yet",
+                      systemImage: "clock.arrow.circlepath",
+                      message: "This iPhone asked to \(leaving ? "leave your trainer" : "delete a client’s space") but didn’t get an answer. It asks again when you’re connected, and your workouts open after that.",
+                      id: "gate.departure", progress: account.working)
+    }
+
     @ViewBuilder private func locked(_ lock: AccountSnapshot.Lock) -> some View {
+        // Nothing answers a request from a deleted account.
+        if lock != .deleted, let departure = account.snapshot.departure, departure.answer == .waiting {
+            waiting(departure)
+            switch lock {
+            case .signInAgain, .storage, .deleted: closed(lock)
+            case .checking, .offline, .unavailable: retry
+            }
+        } else {
+            closed(lock)
+        }
+    }
+
+    @ViewBuilder private func closed(_ lock: AccountSnapshot.Lock) -> some View {
         switch lock {
         case .checking:
             status("Checking your account", systemImage: "person.badge.clock",
                    message: "Your workouts open once this iPhone confirms who’s signed in.", id: "gate.checking", progress: true)
         case .offline:
             status("Connect to open your workouts", systemImage: "wifi.slash",
-                   message: "This iPhone needs to confirm your sign-in before showing account workouts. Unsent changes stay on this iPhone.",
+                   message: "This iPhone needs to check with your account first. After that your workouts open without a connection. Unsent changes stay on this iPhone.",
                    id: "gate.offline")
             retry
         case .signInAgain:
             status("Sign in again", systemImage: "person.crop.circle.badge.exclamationmark",
-                   message: "Your session ended. Sign in again with the same account to keep your unsent changes.",
+                   message: "Your session ended. Changes that haven’t synced are still on this iPhone. Sign in again with the same account to send them.",
                    id: "gate.signInAgain")
             Button("Sign in") { signingIn = true }
                 .buttonStyle(WorkoutButtonStyle(variant: .primary, size: .large))
@@ -195,6 +218,25 @@ struct AccountGateView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(id)
+    }
+}
+
+/// Above every training screen, a running workout included, while the server
+/// can't be reached. The home header's sync status is hidden in a workout.
+struct AccountOfflineNotice: View {
+    @Environment(AccountModel.self) private var account
+    @Environment(\.workoutTheme) private var theme
+
+    var body: some View {
+        if let notice = account.offlineNotice {
+            Label(notice, systemImage: "wifi.slash")
+                .font(.footnote).foregroundStyle(theme.dim)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal).padding(.vertical, 8)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("account.offlineNotice")
+        }
     }
 }
 

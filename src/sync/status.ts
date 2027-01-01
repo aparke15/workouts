@@ -23,6 +23,8 @@ export interface SpaceInfo {
   personal: boolean;
   trainerEmail?: string;
   members: number;
+  /** This account's stay in the space: joining again is a new one. None from a server without depart_space. */
+  membership?: string;
 }
 
 /** What a space is called from this account's side. */

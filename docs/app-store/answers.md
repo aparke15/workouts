@@ -18,7 +18,7 @@ Apple's [definitions](https://developer.apple.com/app-store/app-privacy-details/
 | Health | Body weight, body fat, weekly check-ins |
 | Fitness | Programs, exercises, goals, workouts, logged sets and times |
 | Other User Content | Workout notes, a trainer's replies, check-in text, exercises suggested for the shared library |
-| Other Data Types | Account type, settings, saved timers, trainer links, invite codes, sharing choices, the link to the Google picture, IP address and device details in the providers' logs |
+| Other Data Types | Account type, settings, saved timers, trainer links, a record of leaving or deleting a space, invite codes, sharing choices, the link to the Google picture, IP address and device details in the providers' logs |
 
 Not collected: location, contacts, photos, audio, browsing or search history, purchases, device ID, usage data, advertising data, crash and performance data. Two points behind that:
 

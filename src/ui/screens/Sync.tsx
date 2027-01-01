@@ -16,6 +16,7 @@ import { useLoading } from '../hooks';
 import { LibraryAdmin } from './LibraryReview';
 import { AccountSettingsCard } from '../components/AccountSettingsCard';
 import { CheckInShare } from '../checkIn';
+import { ReportProblem } from '../Report';
 
 /** The account tab: who's signed in, which space is showing, sync, sign out. Loaded on demand along with the Supabase client. */
 export default function AccountScreen() {
@@ -128,29 +129,33 @@ function SpaceActions() {
         >
           leave this trainer
         </Button>
+        <ReportProblem />
       </>
     );
   }
   return (
-    <div className="grid grid-cols-2 gap-2">
-      <Button
-        size="sm"
-        disabled={sp.members < 2}
-        onClick={() => confirm(`remove ${sp.name}? they lose access to this program. it stays here, with a new invite code.`) && void attempt(() => sync.removeClient(sp.id), `${sp.name} removed`)}
-      >
-        remove client
-      </Button>
-      <Button
-        size="sm"
-        variant="danger"
-        onClick={() =>
-          confirm(`delete ${sp.name}'s space? its programs and every logged set are deleted for both of you. this can't be undone.`) &&
-          void attempt(() => sync.deleteClientSpace(sp.id), `${sp.name}'s space deleted`)
-        }
-      >
-        delete space
-      </Button>
-    </div>
+    <>
+      <div className="grid grid-cols-2 gap-2">
+        <Button
+          size="sm"
+          disabled={sp.members < 2}
+          onClick={() => confirm(`remove ${sp.name}? they lose access to this program. it stays here, with a new invite code.`) && void attempt(() => sync.removeClient(sp.id), `${sp.name} removed`)}
+        >
+          remove client
+        </Button>
+        <Button
+          size="sm"
+          variant="danger"
+          onClick={() =>
+            confirm(`delete ${sp.name}'s space? its programs and every logged set are deleted for both of you. this can't be undone.`) &&
+            void attempt(() => sync.deleteClientSpace(sp.id), `${sp.name}'s space deleted`)
+          }
+        >
+          delete space
+        </Button>
+      </div>
+      <ReportProblem />
+    </>
   );
 }
 

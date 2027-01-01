@@ -170,6 +170,28 @@ final class LibraryTests: XCTestCase {
         see("depth jump")
     }
 
+    func testSuggestionsCoverEveryMetricAndPickingOneSetsIt() {
+        createPullDay()
+        tap("Add exercise to Pull")
+        XCTAssertTrue(app.buttons["Weight and reps"].isSelected)
+        enter("Exercise name", "Plan")
+        tap("plank")
+        app.textFields["Exercise name"].expectText("plank")
+        XCTAssertTrue(app.buttons["Time"].wait(for: \.isSelected, toEqual: true, timeout: 4))
+        gone(app.textFields["Starting weight"])
+        app.textFields["Time range"].expectText("30s-45s")
+
+        // From a timer too. The metric and its range follow the name.
+        tap("Timer")
+        let field = app.textFields["Exercise name"]
+        field.focus(atEnd: true)
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + "Goblet squ")
+        tap("goblet squat")
+        XCTAssertTrue(app.buttons["Weight and reps"].wait(for: \.isSelected, toEqual: true, timeout: 4))
+        XCTAssertTrue(app.textFields["Starting weight"].waitForExistence(timeout: 4))
+        app.textFields["Rep range"].expectText("8-12")
+    }
+
     func testSwapSuggestionsCancelCustomNameAndOfflineCues() {
         createPullDay()
         tap("Add exercise to Pull")

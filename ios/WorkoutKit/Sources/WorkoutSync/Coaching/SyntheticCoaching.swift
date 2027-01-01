@@ -34,7 +34,6 @@ public actor SyntheticCoachingAuthority: CoachingAuthority {
     public nonisolated let server: SyntheticCoachingServer
     public nonisolated let account: String
     public nonisolated let store: WorkoutStore
-    public nonisolated let allowsDepartures = true
     private let now: @Sendable () -> Int64
     private var binding: SyncBinding?
     private var validity = SyntheticValidity()
@@ -118,9 +117,10 @@ public actor SyntheticCoachingAuthority: CoachingAuthority {
         try await runSync()
     }
 
-    public func depart(_ action: CoachingDeparture, from grant: CoachingGrant) async throws {
+    public func depart(_ action: CoachingDeparture, membership: UUID, from grant: CoachingGrant) async throws {
         let binding = try require(grant)
-        _ = try await lifecycle(binding).depart(action == .leave ? .leave : .deleteSpace)
+        if action == .leave { try? await runSync() }
+        _ = try await lifecycle(binding).depart(action.departure, membership: membership)
         try await rebind()
     }
 

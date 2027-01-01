@@ -38,6 +38,7 @@ struct WorkoutGuyApp: App {
                         WorkoutHeader(tab: $tab, showBackups: $showBackups, browsing: browsing,
                                       checkingLaunch: checkingLaunch)
                     }
+                    AccountOfflineNotice()
                     if account.gatesTraining(model) {
                         AccountGateView()
                     } else if let library = model.timerLibrary {
@@ -145,6 +146,7 @@ struct WorkoutGuyApp: App {
                 .workoutAppTheme(appTheme, model: model)
                 .scrollingEndsPresses()
             }
+            .modifier(CoachingSession())
             .environment(model)
             .environment(account)
             .environment(coaching)

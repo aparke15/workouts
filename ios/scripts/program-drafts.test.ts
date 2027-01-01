@@ -18,6 +18,8 @@ const dir = process.env.DRAFT_REPLAY_DIR;
 
 // The two stores allocate their own IDs and timestamps. Compare all fields
 // of the structure and state rows, including removed plans, by logical slot.
+// A goal set by hand has the time it was chosen, from each store's own clock:
+// compare that it has one, not which.
 function normalized(file: Backup) {
   const rows = file.spaces[0]!.records;
   const programs = rows.programs as Program[];
@@ -39,12 +41,12 @@ function normalized(file: Backup) {
     expect(day(dayId).programId).toBe(programId);
     add([program(programId), 'exercise', day(dayId).order, e.order].join('/'), e);
   }
-  for (const { id, createdAt, updatedAt, programId, exerciseId, deletedAt, ...s } of rows.setPlans as SetPlan[]) {
+  for (const { id, createdAt, updatedAt, programId, exerciseId, deletedAt, overrideAt, ...s } of rows.setPlans as SetPlan[]) {
     const e = exercise(exerciseId);
     expect(e.programId).toBe(programId);
     expect(id).toBe(planIdFor(exerciseId, s.week, s.setNumber));
     add([program(programId), 'plan', day(e.dayId).order, e.order, s.week, s.setNumber].join('/'),
-        { ...s, deleted: deletedAt !== undefined });
+        { ...s, deleted: deletedAt !== undefined, chosen: typeof overrideAt === 'number' });
   }
   for (const { id, createdAt, updatedAt, programId, ...state } of rows.programStates as ProgramState[]) {
     expect(id).toBe(programId);
@@ -66,7 +68,8 @@ it.skipIf(!dir)('matches native waiting and completed drafts against real offlin
   await db.delete();
   await db.open();
   try {
-    const builtin = BUILTIN_TEMPLATES[0]!;
+    // The one the iPhone's DraftSource.builtIn copies (ProgramDrafts.swift).
+    const builtin = BUILTIN_TEMPLATES.find(t => t.id === 'strength-cardio-5')!;
     const base = await createFromTemplate(builtin, builtin.name, { draft: true });
     await finishDraft(base, true);
     const scratch = await createProgram({ name: 'home block', weeks: 4, isTemplate: false, draft: true });

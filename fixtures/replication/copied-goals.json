@@ -1,0 +1,78 @@
+{
+  "about": "Which goal set by hand a program copy keeps when its source has several live plans for one set (docs/adr/0012). The web app and the iPhone app both run these cases, in both orders. Each version is `plan` with its own fields on top; `kept` is the id of the one whose choice counts, or null when nobody chose.",
+  "plan": { "programId": "p", "exerciseId": "squat", "week": 2, "setNumber": 1, "goalWeight": 65, "goalReps": 8, "createdAt": 100 },
+  "cases": [
+    {
+      "name": "the goal chosen last, even on the older row",
+      "versions": [
+        { "id": "squat:w2:s1", "override": { "weight": 70, "reps": 8, "propagate": false }, "overrideAt": 1000, "updatedAt": 5000 },
+        { "id": "b", "override": { "weight": 80, "reps": 6, "propagate": true }, "overrideAt": 2000, "updatedAt": 2000 }
+      ],
+      "kept": "b"
+    },
+    {
+      "name": "a goal with a time over one from before goals had times",
+      "versions": [
+        { "id": "a", "override": { "weight": 70, "reps": 8, "propagate": false }, "updatedAt": 5000 },
+        { "id": "b", "override": { "weight": 80, "reps": 8, "propagate": false }, "overrideAt": 2000, "updatedAt": 2000 }
+      ],
+      "kept": "b"
+    },
+    {
+      "name": "the newer row when neither goal has a time",
+      "versions": [
+        { "id": "a", "override": { "weight": 70, "reps": 8, "propagate": false }, "updatedAt": 5000 },
+        { "id": "b", "override": { "weight": 80, "reps": 8, "propagate": false }, "updatedAt": 2000 }
+      ],
+      "kept": "a"
+    },
+    {
+      "name": "the newer row when both were chosen at the same time",
+      "versions": [
+        { "id": "b", "override": { "weight": 70, "reps": 8, "propagate": false }, "overrideAt": 2000, "updatedAt": 2000 },
+        { "id": "a", "override": { "weight": 80, "reps": 8, "propagate": false }, "overrideAt": 2000, "updatedAt": 3000 }
+      ],
+      "kept": "a"
+    },
+    {
+      "name": "the later id when every time is the same",
+      "versions": [
+        { "id": "a", "override": { "weight": 70, "reps": 8, "propagate": false }, "overrideAt": 2000, "updatedAt": 2000 },
+        { "id": "b", "override": { "weight": 80, "reps": 8, "propagate": false }, "overrideAt": 2000, "updatedAt": 2000 }
+      ],
+      "kept": "b"
+    },
+    {
+      "name": "ids in the order of their characters' codes: capitals come before small letters",
+      "versions": [
+        { "id": "a", "override": { "weight": 70, "reps": 8, "propagate": false }, "updatedAt": 2000 },
+        { "id": "B", "override": { "weight": 80, "reps": 8, "propagate": false }, "updatedAt": 2000 }
+      ],
+      "kept": "a"
+    },
+    {
+      "name": "clearing the goal, when that came last",
+      "versions": [
+        { "id": "a", "override": { "weight": 70, "reps": 8, "propagate": false }, "overrideAt": 1000, "updatedAt": 5000 },
+        { "id": "b", "overrideAt": 2000, "updatedAt": 2000 }
+      ],
+      "kept": "b"
+    },
+    {
+      "name": "the only goal set by hand, whatever a plan nobody touched says",
+      "versions": [
+        { "id": "a", "override": { "weight": 70, "reps": 8, "propagate": false }, "updatedAt": 1000 },
+        { "id": "b", "updatedAt": 5000 }
+      ],
+      "kept": "a"
+    },
+    {
+      "name": "nothing when nobody set a goal",
+      "versions": [
+        { "id": "a", "updatedAt": 1000 },
+        { "id": "b", "updatedAt": 5000 }
+      ],
+      "kept": null
+    }
+  ]
+}

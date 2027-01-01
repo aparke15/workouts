@@ -25,11 +25,14 @@ public struct CoachingGrant: Sendable {
     public let generation: Int64
     /// Every space the account belongs to, from the last verified membership list.
     public let memberships: [CoachingSpace]
+    /// False when `memberships` holds only the shown space and its role,
+    /// because this grant has not read the list yet.
+    public let listed: Bool
     public let token: CoachingGrantToken
     private let valid: @Sendable () -> Bool
 
     public init(account: String, accountType: AccountType?, accountTypeKnown: Bool = true,
-                space: CoachingSpace?, shown: String? = nil, generation: Int64, memberships: [CoachingSpace],
+                space: CoachingSpace?, shown: String? = nil, generation: Int64, memberships: [CoachingSpace], listed: Bool = true,
                 token: CoachingGrantToken = CoachingGrantToken(), valid: @escaping @Sendable () -> Bool) {
         self.account = account
         self.accountType = accountType
@@ -38,6 +41,7 @@ public struct CoachingGrant: Sendable {
         self.shown = shown ?? space?.id
         self.generation = generation
         self.memberships = memberships
+        self.listed = listed
         self.token = token
         self.valid = valid
     }
@@ -51,15 +55,31 @@ public enum CoachingDeparture: String, Sendable, Equatable {
     case leave
     /// Trainer: deletes the client space shown on this phone, for both people.
     case deleteSpace
+
+    var departure: Departure { self == .leave ? .leave : .deleteSpace }
+
+    init?(_ departure: Departure) {
+        switch departure {
+        case .leave: self = .leave
+        case .deleteSpace: self = .deleteSpace
+        case .deleteAccount: return nil
+        }
+    }
+}
+
+/// Whether the shown space can be left or deleted from this phone.
+public enum DepartureOffer: Sendable, Equatable {
+    case available
+    /// The list of spaces hasn't been read, so it isn't known.
+    case needsConnection
+    /// The server can't say safely what became of a lost request.
+    case web
 }
 
 /// The narrow contract #120 supplies. Every method acts for exactly one
 /// grant and must refuse once it is invalid. No method takes or returns a
 /// token, code, email address or record payload for logging.
 public protocol CoachingAuthority: Sendable {
-    /// Whether `depart` works. A signed-in session has no safe way to repeat
-    /// a leave or delete after a lost reply, so its screens don't offer them.
-    var allowsDepartures: Bool { get }
     /// The current validated grant, or CoachingError.locked when signed out,
     /// locked, offline before validation or awaiting a lifecycle decision.
     func grant() async throws -> CoachingGrant
@@ -71,7 +91,10 @@ public protocol CoachingAuthority: Sendable {
     /// Show another member space through the one lifecycle (SyncLifecycle.switchTo).
     func show(_ space: String, from grant: CoachingGrant) async throws
     /// A confirmed departure from the shown space (SyncLifecycle.depart).
-    func depart(_ action: CoachingDeparture, from grant: CoachingGrant) async throws
+    /// `membership` is the reviewed stay. Returns only once the server has
+    /// accepted it: a refusal throws departureRefused, and a reply that never
+    /// came throws departureUnconfirmed and is asked for again later.
+    func depart(_ action: CoachingDeparture, membership: UUID, from grant: CoachingGrant) async throws
     /// Ask the one sync coordinator to run (pending replies and check-ins go up).
     func sync(_ grant: CoachingGrant) async throws
 }
@@ -156,8 +179,12 @@ public enum CoachingError: Error, Equatable, Sendable {
     case activeWorkout
     /// Another sync or switch is running.
     case busy
-    /// Leaving and deleting from a signed-in session.
+    /// The server has no safe way to leave or delete from here yet.
     case departuresUnavailable
+    /// The space is not as it was reviewed. Nothing was left or deleted.
+    case departureRefused
+    /// Sent, but the reply was lost.
+    case departureUnconfirmed
     case unavailable
 
     public var message: String {
@@ -181,6 +208,8 @@ public enum CoachingError: Error, Equatable, Sendable {
         case .activeWorkout: "finish or discard the workout in progress first."
         case .busy: "still syncing. try again in a moment."
         case .departuresUnavailable: "that isn't available on iPhone yet. use workout guy on the web."
+        case .departureRefused: "that space changed since you opened it, so nothing was done. check it and try again."
+        case .departureUnconfirmed: "that isn't confirmed yet. it finishes when you're connected."
         case .unavailable: "couldn't reach the server."
         }
     }
@@ -204,6 +233,7 @@ public enum CoachingError: Error, Equatable, Sendable {
             case .denied: return CoachingError.denied
             case .unsentChanges: return CoachingError.unsentChanges(1)
             case .activeWorkout: return CoachingError.activeWorkout
+            case .changed: return CoachingError.departureRefused
             default: return CoachingError.notAllowed
             }
         }
@@ -216,6 +246,7 @@ public enum CoachingError: Error, Equatable, Sendable {
             case .unsentChanges: return CoachingError.unsentChanges(1)
             case .activeWorkout: return CoachingError.activeWorkout
             case .busy, .loading: return CoachingError.busy
+            case .departureChanged: return CoachingError.departureRefused
             default: return CoachingError.unavailable
             }
         }

@@ -116,6 +116,7 @@ final class AccountDeletionTests: XCTestCase {
         let scope = try XCTUnwrap(ready.trainingScope)
         _ = try await phone.account.perform(in: scope) {
             try $0.put(.accountSettings, payload: #"{"id":"settings","unit":"kg","updatedAt":2000}"#)
+            try $0.queueSuggestion(XCTUnwrap(LibrarySuggestion(name: "Synthetic twist", metric: "reps_only")))
         }
         return (phone, scope)
     }
@@ -149,6 +150,7 @@ final class AccountDeletionTests: XCTestCase {
                 "SELECT count(*) FROM sync_swapped_plans WHERE owner <> 'anonymous'",
                 "SELECT count(*) FROM restored_goals WHERE owner <> 'anonymous'",
                 "SELECT count(*) FROM restored_programs WHERE owner <> 'anonymous'",
+                "SELECT count(*) FROM shared_library",
             ]
             for sql in left { XCTAssertEqual(try db.integer(sql), 0, "\(sql)", line: line) }
             XCTAssertEqual(try db.integer("SELECT count(*) FROM account_session"), 0, line: line)
@@ -223,6 +225,8 @@ final class AccountDeletionTests: XCTestCase {
         XCTAssertEqual(open.phase, .ready)
         XCTAssertFalse(open.accountDeleted)
         XCTAssertEqual(open.pending, 1, "the unsent edit is still here")
+        let waiting = try await phone.account.perform(in: XCTUnwrap(open.trainingScope)) { try $0.waitingSuggestions() }
+        XCTAssertEqual(waiting.count, 1, "and so is the suggestion")
         let again = try await phone.account.deleteAccount(from: XCTUnwrap(open.trainingScope), online: true)
         try await checkClear(phone, again)
     }
@@ -343,7 +347,9 @@ final class AccountDeletionTests: XCTestCase {
         for relaunch in [false, true] {
             let (phone, scope) = try await signedIn()
             phone.remote.deleteAccount("a@example.invalid")
-            let locked = relaunch ? try await phone.relaunch(online: true) : await phone.account.sync(online: true)
+            // A relaunch opens what's on the phone first. The sync after it asks.
+            if relaunch { _ = try await phone.relaunch(online: true) }
+            let locked = await phone.account.sync(online: true)
             XCTAssertEqual(locked.phase, .locked(.deleted))
             XCTAssertNil(locked.context)
             let current = await phone.account.isCurrent(scope)

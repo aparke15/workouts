@@ -76,7 +76,7 @@ extension WorkoutStoreTests {
         let names = try cases.keys.map { try $0.requireString() }.sorted()
         let resources = try XCTUnwrap(Bundle.module.urls(forResourcesWithExtension: "json", subdirectory: nil))
         XCTAssertEqual(resources.map { $0.deletingPathExtension().lastPathComponent }.sorted(),
-                       (names + ["goal-merge", "v1-manifest"]).sorted())
+                       (names + ["copied-goals", "goal-merge", "v1-manifest"]).sorted())
         var stepCount = 0, exchangeCount = 0
         for name in names {
             let fixture = try load(name)

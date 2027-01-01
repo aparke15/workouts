@@ -60,7 +60,8 @@
           "personal": true,
           "trainer_email": "00000000-0000-4000-8000-000000000002@example.test",
           "role": "trainer",
-          "members": 1
+          "members": 1,
+          "membership": "00000000-0000-4000-8000-000000000003"
         }
       ]
     },
@@ -85,7 +86,8 @@
           "personal": true,
           "trainer_email": "00000000-0000-4000-8000-000000000002@example.test",
           "role": "trainer",
-          "members": 1
+          "members": 1,
+          "membership": "00000000-0000-4000-8000-000000000003"
         }
       ]
     },
@@ -107,7 +109,8 @@
           "personal": true,
           "trainer_email": "00000000-0000-4000-8000-000000000002@example.test",
           "role": "trainer",
-          "members": 1
+          "members": 1,
+          "membership": "00000000-0000-4000-8000-000000000003"
         }
       ]
     },
@@ -684,14 +687,15 @@
       "status": 200,
       "response": [
         {
-          "id": "00000000-0000-4000-8000-000000000003",
+          "id": "00000000-0000-4000-8000-000000000004",
           "name": "test space",
           "invite_code": null,
           "invite_expires_at": null,
           "personal": false,
-          "trainer_email": "00000000-0000-4000-8000-000000000004@example.test",
+          "trainer_email": "00000000-0000-4000-8000-000000000005@example.test",
           "role": "client",
-          "members": 2
+          "members": 2,
+          "membership": "00000000-0000-4000-8000-000000000006"
         }
       ]
     },
@@ -702,7 +706,7 @@
         "method": "POST",
         "path": "rest/v1/rpc/push_records",
         "body": {
-          "p_space": "00000000-0000-4000-8000-000000000003",
+          "p_space": "00000000-0000-4000-8000-000000000004",
           "p_rows": [
             {
               "kind": "programs",
@@ -766,14 +770,15 @@
       "status": 200,
       "response": [
         {
-          "id": "00000000-0000-4000-8000-000000000005",
+          "id": "00000000-0000-4000-8000-000000000007",
           "name": "Sam",
           "invite_code": "INVITE",
           "invite_expires_at": "2000-01-01T00:00:00.000Z",
           "personal": false,
-          "trainer_email": "00000000-0000-4000-8000-000000000004@example.test",
+          "trainer_email": "00000000-0000-4000-8000-000000000005@example.test",
           "role": "trainer",
-          "members": 1
+          "members": 1,
+          "membership": "00000000-0000-4000-8000-000000000008"
         }
       ],
       "scoped": {
@@ -861,14 +866,15 @@
       "status": 200,
       "response": [
         {
-          "id": "00000000-0000-4000-8000-000000000005",
+          "id": "00000000-0000-4000-8000-000000000007",
           "name": "Sam",
           "invite_code": null,
           "invite_expires_at": null,
           "personal": false,
-          "trainer_email": "00000000-0000-4000-8000-000000000004@example.test",
+          "trainer_email": "00000000-0000-4000-8000-000000000005@example.test",
           "role": "client",
-          "members": 2
+          "members": 2,
+          "membership": "00000000-0000-4000-8000-000000000009"
         }
       ],
       "scoped": {
@@ -935,24 +941,26 @@
       "status": 200,
       "response": [
         {
-          "id": "00000000-0000-4000-8000-000000000003",
+          "id": "00000000-0000-4000-8000-000000000004",
           "name": "test space",
           "invite_code": "INVITE",
           "invite_expires_at": "2000-01-01T00:00:00.000Z",
           "personal": false,
-          "trainer_email": "00000000-0000-4000-8000-000000000004@example.test",
+          "trainer_email": "00000000-0000-4000-8000-000000000005@example.test",
           "role": "trainer",
-          "members": 1
+          "members": 1,
+          "membership": "00000000-0000-4000-8000-000000000010"
         },
         {
-          "id": "00000000-0000-4000-8000-000000000005",
+          "id": "00000000-0000-4000-8000-000000000007",
           "name": "Sam",
           "invite_code": "INVITE",
           "invite_expires_at": "2000-01-01T00:00:00.000Z",
           "personal": false,
-          "trainer_email": "00000000-0000-4000-8000-000000000004@example.test",
+          "trainer_email": "00000000-0000-4000-8000-000000000005@example.test",
           "role": "trainer",
-          "members": 2
+          "members": 2,
+          "membership": "00000000-0000-4000-8000-000000000008"
         }
       ],
       "scoped": {
@@ -967,7 +975,7 @@
         "method": "POST",
         "path": "rest/v1/rpc/shared_body_entries",
         "body": {
-          "p_space": "00000000-0000-4000-8000-000000000005"
+          "p_space": "00000000-0000-4000-8000-000000000007"
         }
       },
       "status": 200,
@@ -975,7 +983,7 @@
       "scoped": {
         "operation": "coaching.sharedBodyEntries",
         "body": {
-          "space": "00000000-0000-4000-8000-000000000005"
+          "space": "00000000-0000-4000-8000-000000000007"
         }
       }
     },
@@ -1005,7 +1013,7 @@
         "method": "POST",
         "path": "rest/v1/rpc/set_body_share",
         "body": {
-          "p_space": "00000000-0000-4000-8000-000000000005",
+          "p_space": "00000000-0000-4000-8000-000000000007",
           "p_on": true
         }
       },
@@ -1014,7 +1022,7 @@
       "scoped": {
         "operation": "coaching.setBodyShare",
         "body": {
-          "space": "00000000-0000-4000-8000-000000000005",
+          "space": "00000000-0000-4000-8000-000000000007",
           "on": true
         }
       }
@@ -1026,7 +1034,7 @@
         "method": "POST",
         "path": "rest/v1/rpc/set_check_in_share",
         "body": {
-          "p_space": "00000000-0000-4000-8000-000000000005",
+          "p_space": "00000000-0000-4000-8000-000000000007",
           "p_on": true
         }
       },
@@ -1035,7 +1043,7 @@
       "scoped": {
         "operation": "coaching.setCheckInShare",
         "body": {
-          "space": "00000000-0000-4000-8000-000000000005",
+          "space": "00000000-0000-4000-8000-000000000007",
           "on": true
         }
       }
@@ -1047,7 +1055,7 @@
         "method": "POST",
         "path": "rest/v1/rpc/set_body_share",
         "body": {
-          "p_space": "00000000-0000-4000-8000-000000000005",
+          "p_space": "00000000-0000-4000-8000-000000000007",
           "p_on": true
         }
       },
@@ -1059,7 +1067,7 @@
       "scoped": {
         "operation": "coaching.setBodyShare",
         "body": {
-          "space": "00000000-0000-4000-8000-000000000005",
+          "space": "00000000-0000-4000-8000-000000000007",
           "on": true
         }
       }
@@ -1074,7 +1082,7 @@
       },
       "status": 200,
       "response": [
-        "00000000-0000-4000-8000-000000000005"
+        "00000000-0000-4000-8000-000000000007"
       ],
       "scoped": {
         "operation": "coaching.bodyShares",
@@ -1091,7 +1099,7 @@
       },
       "status": 200,
       "response": [
-        "00000000-0000-4000-8000-000000000005"
+        "00000000-0000-4000-8000-000000000007"
       ],
       "scoped": {
         "operation": "coaching.checkInShares",
@@ -1105,7 +1113,7 @@
         "method": "POST",
         "path": "rest/v1/rpc/shared_body_entries",
         "body": {
-          "p_space": "00000000-0000-4000-8000-000000000005"
+          "p_space": "00000000-0000-4000-8000-000000000007"
         }
       },
       "status": 200,
@@ -1124,7 +1132,7 @@
       "scoped": {
         "operation": "coaching.sharedBodyEntries",
         "body": {
-          "space": "00000000-0000-4000-8000-000000000005"
+          "space": "00000000-0000-4000-8000-000000000007"
         }
       }
     },
@@ -1141,7 +1149,7 @@
       "status": 200,
       "response": [
         {
-          "space_id": "00000000-0000-4000-8000-000000000005",
+          "space_id": "00000000-0000-4000-8000-000000000007",
           "id": "checkin-2026-12-13",
           "data": {
             "id": "checkin-2026-12-13",
@@ -1165,7 +1173,7 @@
         "method": "POST",
         "path": "rest/v1/rpc/shared_body_entries",
         "body": {
-          "p_space": "00000000-0000-4000-8000-000000000005"
+          "p_space": "00000000-0000-4000-8000-000000000007"
         }
       },
       "status": 403,
@@ -1176,7 +1184,7 @@
       "scoped": {
         "operation": "coaching.sharedBodyEntries",
         "body": {
-          "space": "00000000-0000-4000-8000-000000000005"
+          "space": "00000000-0000-4000-8000-000000000007"
         }
       }
     },
@@ -1187,7 +1195,7 @@
         "method": "POST",
         "path": "rest/v1/rpc/set_check_in_share",
         "body": {
-          "p_space": "00000000-0000-4000-8000-000000000005",
+          "p_space": "00000000-0000-4000-8000-000000000007",
           "p_on": false
         }
       },
@@ -1196,7 +1204,7 @@
       "scoped": {
         "operation": "coaching.setCheckInShare",
         "body": {
-          "space": "00000000-0000-4000-8000-000000000005",
+          "space": "00000000-0000-4000-8000-000000000007",
           "on": false
         }
       }
@@ -1227,7 +1235,7 @@
         "method": "POST",
         "path": "rest/v1/rpc/push_records",
         "body": {
-          "p_space": "00000000-0000-4000-8000-000000000005",
+          "p_space": "00000000-0000-4000-8000-000000000007",
           "p_rows": [
             {
               "kind": "programs",
@@ -1249,7 +1257,7 @@
       "scoped": {
         "operation": "coaching.push",
         "body": {
-          "space": "00000000-0000-4000-8000-000000000005",
+          "space": "00000000-0000-4000-8000-000000000007",
           "rows": [
             {
               "kind": "programs",
@@ -1275,7 +1283,7 @@
         "method": "POST",
         "path": "rest/v1/rpc/push_records",
         "body": {
-          "p_space": "00000000-0000-4000-8000-000000000005",
+          "p_space": "00000000-0000-4000-8000-000000000007",
           "p_rows": [
             {
               "kind": "programs",
@@ -1324,7 +1332,7 @@
       "scoped": {
         "operation": "coaching.push",
         "body": {
-          "space": "00000000-0000-4000-8000-000000000005",
+          "space": "00000000-0000-4000-8000-000000000007",
           "rows": [
             {
               "kind": "programs",
@@ -1377,7 +1385,7 @@
         "method": "POST",
         "path": "rest/v1/rpc/push_records",
         "body": {
-          "p_space": "00000000-0000-4000-8000-000000000005",
+          "p_space": "00000000-0000-4000-8000-000000000007",
           "p_rows": [
             {
               "kind": "programs",
@@ -1402,7 +1410,7 @@
       "scoped": {
         "operation": "coaching.push",
         "body": {
-          "space": "00000000-0000-4000-8000-000000000005",
+          "space": "00000000-0000-4000-8000-000000000007",
           "rows": [
             {
               "kind": "programs",
@@ -1433,7 +1441,7 @@
           ],
           [
             "space_id",
-            "eq.00000000-0000-4000-8000-000000000005"
+            "eq.00000000-0000-4000-8000-000000000007"
           ],
           [
             "kind",
@@ -1485,7 +1493,7 @@
       "scoped": {
         "operation": "coaching.records",
         "body": {
-          "space": "00000000-0000-4000-8000-000000000005",
+          "space": "00000000-0000-4000-8000-000000000007",
           "kinds": [
             "programs",
             "programStates"
@@ -1535,7 +1543,7 @@
           ],
           [
             "space_id",
-            "eq.00000000-0000-4000-8000-000000000005"
+            "eq.00000000-0000-4000-8000-000000000007"
           ],
           [
             "kind",
@@ -1564,7 +1572,7 @@
       "scoped": {
         "operation": "coaching.records",
         "body": {
-          "space": "00000000-0000-4000-8000-000000000005",
+          "space": "00000000-0000-4000-8000-000000000007",
           "kinds": [
             "programs",
             "programStates"
@@ -1588,7 +1596,7 @@
           ],
           [
             "space_id",
-            "eq.00000000-0000-4000-8000-000000000005"
+            "eq.00000000-0000-4000-8000-000000000007"
           ],
           [
             "kind",
@@ -1613,7 +1621,7 @@
       "scoped": {
         "operation": "coaching.records",
         "body": {
-          "space": "00000000-0000-4000-8000-000000000005",
+          "space": "00000000-0000-4000-8000-000000000007",
           "kinds": [
             "programs",
             "programStates"
@@ -1630,7 +1638,7 @@
         "method": "POST",
         "path": "rest/v1/rpc/new_invite_code",
         "body": {
-          "p_space": "00000000-0000-4000-8000-000000000005"
+          "p_space": "00000000-0000-4000-8000-000000000007"
         }
       },
       "status": 403,
@@ -1641,7 +1649,7 @@
       "scoped": {
         "operation": "coaching.newInviteCode",
         "body": {
-          "space": "00000000-0000-4000-8000-000000000005"
+          "space": "00000000-0000-4000-8000-000000000007"
         }
       }
     },
@@ -1652,26 +1660,27 @@
         "method": "POST",
         "path": "rest/v1/rpc/new_invite_code",
         "body": {
-          "p_space": "00000000-0000-4000-8000-000000000005"
+          "p_space": "00000000-0000-4000-8000-000000000007"
         }
       },
       "status": 200,
       "response": [
         {
-          "id": "00000000-0000-4000-8000-000000000005",
+          "id": "00000000-0000-4000-8000-000000000007",
           "name": "Sam",
           "invite_code": "INVITE",
           "invite_expires_at": "2000-01-01T00:00:00.000Z",
           "personal": false,
-          "trainer_email": "00000000-0000-4000-8000-000000000004@example.test",
+          "trainer_email": "00000000-0000-4000-8000-000000000005@example.test",
           "role": "trainer",
-          "members": 2
+          "members": 2,
+          "membership": "00000000-0000-4000-8000-000000000008"
         }
       ],
       "scoped": {
         "operation": "coaching.newInviteCode",
         "body": {
-          "space": "00000000-0000-4000-8000-000000000005"
+          "space": "00000000-0000-4000-8000-000000000007"
         }
       }
     },
@@ -1682,26 +1691,27 @@
         "method": "POST",
         "path": "rest/v1/rpc/remove_client",
         "body": {
-          "p_space": "00000000-0000-4000-8000-000000000005"
+          "p_space": "00000000-0000-4000-8000-000000000007"
         }
       },
       "status": 200,
       "response": [
         {
-          "id": "00000000-0000-4000-8000-000000000005",
+          "id": "00000000-0000-4000-8000-000000000007",
           "name": "Sam",
           "invite_code": "INVITE",
           "invite_expires_at": "2000-01-01T00:00:00.000Z",
           "personal": false,
-          "trainer_email": "00000000-0000-4000-8000-000000000004@example.test",
+          "trainer_email": "00000000-0000-4000-8000-000000000005@example.test",
           "role": "trainer",
-          "members": 1
+          "members": 1,
+          "membership": "00000000-0000-4000-8000-000000000008"
         }
       ],
       "scoped": {
         "operation": "coaching.removeClient",
         "body": {
-          "space": "00000000-0000-4000-8000-000000000005"
+          "space": "00000000-0000-4000-8000-000000000007"
         }
       }
     },
@@ -1712,7 +1722,7 @@
         "method": "POST",
         "path": "rest/v1/rpc/shared_body_entries",
         "body": {
-          "p_space": "00000000-0000-4000-8000-000000000005"
+          "p_space": "00000000-0000-4000-8000-000000000007"
         }
       },
       "status": 200,
@@ -1720,7 +1730,7 @@
       "scoped": {
         "operation": "coaching.sharedBodyEntries",
         "body": {
-          "space": "00000000-0000-4000-8000-000000000005"
+          "space": "00000000-0000-4000-8000-000000000007"
         }
       }
     },
@@ -1738,6 +1748,433 @@
         "operation": "coaching.bodyShares",
         "body": {}
       }
+    },
+    {
+      "step": "library: empty",
+      "user": "a",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/library_list",
+        "body": {}
+      },
+      "status": 200,
+      "response": [],
+      "scoped": {
+        "operation": "library.list",
+        "body": {}
+      }
+    },
+    {
+      "step": "library: suggest",
+      "user": "a",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/library_submit",
+        "body": {
+          "p_name": "Synthetic corner twist",
+          "p_metric": "weight_reps",
+          "p_muscles": [
+            "obliques",
+            "abs"
+          ],
+          "p_equipment": [
+            "barbell"
+          ],
+          "p_mains": 2,
+          "p_howto": {
+            "setup": [
+              "Wedge the bar in a corner."
+            ],
+            "steps": [
+              "Turn to one hip."
+            ],
+            "cues": [],
+            "mistakes": []
+          }
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "name": "Synthetic corner twist",
+          "metric": "weight_reps",
+          "muscles": [
+            "obliques",
+            "abs"
+          ],
+          "equipment": [
+            "barbell"
+          ],
+          "status": "pending",
+          "mine": true,
+          "mains": 2,
+          "howto": {
+            "cues": [],
+            "setup": [
+              "Wedge the bar in a corner."
+            ],
+            "steps": [
+              "Turn to one hip."
+            ],
+            "mistakes": []
+          }
+        }
+      ],
+      "scoped": {
+        "operation": "library.submit",
+        "body": {
+          "name": "Synthetic corner twist",
+          "metric": "weight_reps",
+          "muscles": [
+            "obliques",
+            "abs"
+          ],
+          "mains": 2,
+          "equipment": [
+            "barbell"
+          ],
+          "howto": {
+            "setup": [
+              "Wedge the bar in a corner."
+            ],
+            "steps": [
+              "Turn to one hip."
+            ],
+            "cues": [],
+            "mistakes": []
+          }
+        }
+      }
+    },
+    {
+      "step": "library: suggest without extras",
+      "user": "a",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/library_submit",
+        "body": {
+          "p_name": "Synthetic hold",
+          "p_metric": "time",
+          "p_muscles": [],
+          "p_equipment": [],
+          "p_mains": 1,
+          "p_howto": null
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "name": "Synthetic hold",
+          "metric": "time",
+          "muscles": [],
+          "equipment": [],
+          "status": "pending",
+          "mine": true,
+          "mains": 1,
+          "howto": null
+        }
+      ],
+      "scoped": {
+        "operation": "library.submit",
+        "body": {
+          "name": "Synthetic hold",
+          "metric": "time",
+          "muscles": [],
+          "mains": 1,
+          "equipment": []
+        }
+      }
+    },
+    {
+      "step": "library: own suggestions",
+      "user": "a",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/library_list",
+        "body": {}
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "name": "Synthetic corner twist",
+          "metric": "weight_reps",
+          "muscles": [
+            "obliques",
+            "abs"
+          ],
+          "equipment": [
+            "barbell"
+          ],
+          "status": "pending",
+          "mine": true,
+          "mains": 2,
+          "howto": {
+            "cues": [],
+            "setup": [
+              "Wedge the bar in a corner."
+            ],
+            "steps": [
+              "Turn to one hip."
+            ],
+            "mistakes": []
+          }
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "name": "Synthetic hold",
+          "metric": "time",
+          "muscles": [],
+          "equipment": [],
+          "status": "pending",
+          "mine": true,
+          "mains": 1,
+          "howto": null
+        }
+      ],
+      "scoped": {
+        "operation": "library.list",
+        "body": {}
+      }
+    },
+    {
+      "step": "library: nobody else sees them before review",
+      "user": "b",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/library_list",
+        "body": {}
+      },
+      "status": 200,
+      "response": [],
+      "scoped": {
+        "operation": "library.list",
+        "body": {}
+      }
+    },
+    {
+      "step": "library: approved for everyone",
+      "user": "b",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/library_list",
+        "body": {}
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "name": "Synthetic corner twist",
+          "metric": "weight_reps",
+          "muscles": [
+            "obliques",
+            "abs"
+          ],
+          "equipment": [
+            "barbell"
+          ],
+          "status": "approved",
+          "mine": false,
+          "mains": 2,
+          "howto": {
+            "cues": [],
+            "setup": [
+              "Wedge the bar in a corner."
+            ],
+            "steps": [
+              "Turn to one hip."
+            ],
+            "mistakes": []
+          }
+        }
+      ],
+      "scoped": {
+        "operation": "library.list",
+        "body": {}
+      }
+    },
+    {
+      "step": "library: over the daily limit",
+      "user": "b",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/library_submit",
+        "body": {
+          "p_name": "Synthetic late",
+          "p_metric": "time",
+          "p_muscles": [],
+          "p_equipment": [],
+          "p_mains": 1,
+          "p_howto": null
+        }
+      },
+      "status": 400,
+      "response": {
+        "code": "54000",
+        "message": "that's a lot of new exercises today. try again tomorrow"
+      },
+      "scoped": {
+        "operation": "library.submit",
+        "body": {
+          "name": "Synthetic late",
+          "metric": "time",
+          "muscles": [],
+          "mains": 1,
+          "equipment": []
+        }
+      },
+      "refusal": "drop"
+    },
+    {
+      "step": "depart: leave",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/depart_space",
+        "body": {
+          "p_operation": "00000000-0000-4000-8000-000000000013",
+          "p_action": "leave",
+          "p_space": "00000000-0000-4000-8000-000000000007",
+          "p_membership": "00000000-0000-4000-8000-000000000014"
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "operation": "00000000-0000-4000-8000-000000000013",
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "step": "depart: the same operation again",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/depart_space",
+        "body": {
+          "p_operation": "00000000-0000-4000-8000-000000000013",
+          "p_action": "leave",
+          "p_space": "00000000-0000-4000-8000-000000000007",
+          "p_membership": "00000000-0000-4000-8000-000000000014"
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "operation": "00000000-0000-4000-8000-000000000013",
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "step": "depart: the same operation after joining again",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/depart_space",
+        "body": {
+          "p_operation": "00000000-0000-4000-8000-000000000013",
+          "p_action": "leave",
+          "p_space": "00000000-0000-4000-8000-000000000007",
+          "p_membership": "00000000-0000-4000-8000-000000000014"
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "operation": "00000000-0000-4000-8000-000000000013",
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "step": "still a member after the repeat",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/my_spaces",
+        "body": {}
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "name": "Sam",
+          "invite_code": null,
+          "invite_expires_at": null,
+          "personal": false,
+          "trainer_email": "00000000-0000-4000-8000-000000000005@example.test",
+          "role": "client",
+          "members": 2,
+          "membership": "00000000-0000-4000-8000-000000000015"
+        }
+      ]
+    },
+    {
+      "step": "depart: a client cannot delete",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/depart_space",
+        "body": {
+          "p_operation": "00000000-0000-4000-8000-000000000016",
+          "p_action": "deleteSpace",
+          "p_space": "00000000-0000-4000-8000-000000000007",
+          "p_membership": "00000000-0000-4000-8000-000000000015"
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "operation": "00000000-0000-4000-8000-000000000016",
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "step": "depart: delete",
+      "user": "trainer",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/depart_space",
+        "body": {
+          "p_operation": "00000000-0000-4000-8000-000000000017",
+          "p_action": "deleteSpace",
+          "p_space": "00000000-0000-4000-8000-000000000007",
+          "p_membership": "00000000-0000-4000-8000-000000000008"
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "operation": "00000000-0000-4000-8000-000000000017",
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "step": "depart: the same deletion again",
+      "user": "trainer",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/depart_space",
+        "body": {
+          "p_operation": "00000000-0000-4000-8000-000000000017",
+          "p_action": "deleteSpace",
+          "p_space": "00000000-0000-4000-8000-000000000007",
+          "p_membership": "00000000-0000-4000-8000-000000000008"
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "operation": "00000000-0000-4000-8000-000000000017",
+          "accepted": true
+        }
+      ]
     }
   ]
 }

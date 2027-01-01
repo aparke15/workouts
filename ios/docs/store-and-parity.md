@@ -22,7 +22,7 @@ resource bundle. Both platforms read `Bundle.module`. This works without a host
 path in the simulator, a second fixture tree in Git or resources in the app.
 
 `ParityTests.testReplayV2` reads all 20 cases from the manifest, including setup.
-The reference is web source `b8ae2e6b2a55ef7921d081eaba47063f80431a9c`,
+The reference is web source `7eb73e6e1b96e764df65c4e255315818a3fdc8c5`,
 registry `sha256:8c34b6706e4cf9c8`. See the
 [format and value rules](../../fixtures/parity/README.md). Each step supplies its
 epoch milliseconds and the case's Gregorian calendar and time zone. References
@@ -75,23 +75,23 @@ lists skipped operations and their counts for each case.
 | `every-kind-written-by-the-app` | 1 | 13 |
 | `malformed-records` | 280 | 0 |
 | `tombstones-and-deletions` | 0 | 30 |
-| `per-side-sets` | 17 | 13 |
+| `per-side-sets` | 18 | 13 |
 | `set-types` | 14 | 17 |
 | `w1-superset-round-undo-retry` | 4 | 24 |
 | `program-regeneration` | 0 | 27 |
 | `program-states` | 0 | 19 |
-| `recommendations-next-goals` | 1 | 22 |
+| `recommendations-next-goals` | 4 | 34 |
 | `w2-workout-timing-pause-resume` | 3 | 19 |
 | `w3-quick-swap-give-back-discard` | 1 | 33 |
 | `w4-finish-early-twice-midnight-edit-delete` | 8 | 9 |
 | `w4-clocks-dst-and-midnight` | 19 | 6 |
 | `one-off-days` | 1 | 15 |
 | `backup-phone-v1` | 14 | 15 |
-| `backup-server-v1` | 2 | 11 |
-| `backup-merge-restore` | 32 | 10 |
+| `backup-server-v1` | 4 | 11 |
+| `backup-merge-restore` | 34 | 11 |
 | `program-export-import` | 12 | 15 |
 | `malformed-backup-files` | 16 | 0 |
-| **Total** | **439** | **299** |
+| **Total** | **447** | **312** |
 
 <details>
 <summary>79 operations awaiting store or harness integration</summary>
@@ -267,6 +267,17 @@ Version 13 adds the single row `backup_times`: when a backup file was last
 saved, until when the reminder is hidden, and the account's last sync. No
 record changes during upgrade. Forgetting an account clears only the sync.
 See [the reminder](phone-backups.md#using-files).
+
+Version 14 adds a nullable `membership` to `account_session`: the shown
+space's role, name, trainer email and member count from the last list the
+server returned, with the generation it belongs to. An offline launch needs
+it. It is cleared when the shown space changes and removed at sign-out.
+
+Version 15 adds `shared_library`, one row per account with the saved
+[shared exercises](training.md#shared-exercise-library), the suggestions
+waiting to be sent and when the list was read. It starts empty and changes
+no existing row. `testSharedLibraryUpgradeFromThirteenKeepsRowsAndRetries`
+forces a failed upgrade, then retries it.
 
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.

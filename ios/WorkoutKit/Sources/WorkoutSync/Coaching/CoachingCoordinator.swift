@@ -17,6 +17,8 @@ public struct CoachingState: Sendable, Equatable {
     public let checkInsShared: Bool?
     /// The shown space is missing from a fresh membership list: removed or deleted.
     public let lostShown: Bool
+    /// Whether the shown space can be left or deleted here.
+    public let departures: DepartureOffer
     public let epoch: Int
 
     public var clients: [CoachingSpace] { CoachingSpaces.clients(spaces) }
@@ -47,8 +49,8 @@ public struct DepartureReview: Sendable, Equatable {
     public let space: CoachingSpace
     public let generation: Int64
     public let message: String
-    /// Unsent edits a departure would drop from this phone.
-    public let unsent: Int
+    /// Changes the server refused. Only this phone has them, and it drops them.
+    public let refused: Int
     let epoch: Int
     let token: ObjectIdentifier
 }
@@ -98,8 +100,6 @@ public actor CoachingCoordinator {
         self.now = now
     }
 
-    /// Whether leaving and deleting can be offered at all.
-    public nonisolated var allowsDepartures: Bool { authority.allowsDepartures }
     public nonisolated var calendar: CoachingCalendar { rules.dates }
 
     /// Drop everything this coordinator knows. Every result in flight is then stale.
@@ -180,7 +180,11 @@ public actor CoachingCoordinator {
                              accountTypeKnown: t.grant.accountTypeKnown, shown: shown, spaces: list,
                              bodyShared: client.flatMap { id in shares.map { $0.body.contains(id) } },
                              checkInsShared: client.flatMap { id in shares.map { $0.checkIns.contains(id) } },
-                             lostShown: lost, epoch: t.epoch)
+                             lostShown: lost, departures: offer(shown, t), epoch: t.epoch)
+    }
+
+    private func offer(_ space: CoachingSpace?, _ t: Ticket) -> DepartureOffer {
+        space?.membership != nil ? .available : spaces != nil || t.grant.listed ? .web : .needsConnection
     }
 
     // MARK: Spaces and invitations
@@ -509,33 +513,35 @@ public actor CoachingCoordinator {
 
     /// The confirmation for leaving (client) or deleting (trainer) the shown space.
     public func review(_ action: CoachingDeparture) async throws -> DepartureReview {
-        guard allowsDepartures else { throw CoachingError.departuresUnavailable }
         let t = try await begin()
         let space = try member(try shown(t).id, t)
         switch action {
         case .leave: guard space.isTrainerSpace else { throw CoachingError.notAllowed }
         case .deleteSpace: guard space.isClientSpace else { throw CoachingError.notAllowed }
         }
-        let unsent = try await command(t) { try $0.coachingUnsentCount() }
+        switch offer(space, t) {
+        case .available: break
+        case .needsConnection: throw CoachingError.offline
+        case .web: throw CoachingError.departuresUnavailable
+        }
+        let refused = try await command(t) { try $0.coachingRefusedCount() }
         return DepartureReview(action: action, space: space, generation: t.grant.generation,
                                message: action == .leave ? CoachingCopy.leave(space) : CoachingCopy.delete(space),
-                               unsent: unsent, epoch: t.epoch, token: ObjectIdentifier(t.grant.token))
+                               refused: refused, epoch: t.epoch, token: ObjectIdentifier(t.grant.token))
     }
 
     /// Only the exact reviewed grant, space and generation can depart, after
-    /// explicit confirmation. Unsent edits must be synced first or explicitly dropped.
-    public func depart(_ review: DepartureReview, confirmed: Bool, dropUnsent: Bool = false) async throws {
-        guard allowsDepartures else { throw CoachingError.departuresUnavailable }
+    /// explicit confirmation. Leaving sends unsent edits first, and refuses if it can't.
+    public func depart(_ review: DepartureReview, confirmed: Bool) async throws {
         guard confirmed else { throw CoachingError.needsConfirmation }
         let t = try await begin()
         guard review.epoch == t.epoch, review.token == ObjectIdentifier(t.grant.token),
               review.generation == t.grant.generation,
               t.grant.space?.id.utf8.elementsEqual(review.space.id.utf8) == true else { throw CoachingError.stale }
-        let unsent = try await command(t) { try $0.coachingUnsentCount() }
-        if unsent > 0 && !dropUnsent { throw CoachingError.unsentChanges(unsent) }
+        guard let membership = review.space.membership else { throw CoachingError.departuresUnavailable }
         transitioning = true
         invalidate()
         defer { transitioning = false; invalidate() }
-        do { try await authority.depart(review.action, from: t.grant) } catch { throw CoachingError.from(error) }
+        do { try await authority.depart(review.action, membership: membership, from: t.grant) } catch { throw CoachingError.from(error) }
     }
 }

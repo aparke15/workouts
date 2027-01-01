@@ -161,6 +161,11 @@ private enum Intervention: CaseIterable {
                 await rejected(LifecycleError.unsentChanges) { _ = try await wire.runner(other).switchTo("next") }
             } else { _ = try await wire.runner(other).switchTo("next") }
             wire.check()
+        case .leave where stage == .spacePush:
+            // The trainer keeps the client's log, so it goes up first.
+            let wire = Wire(binding, [.list([Membership(home.id, .client)])])
+            await rejected(LifecycleError.unsentChanges) { _ = try await wire.runner(other).depart(.leave) }
+            wire.check()
         case .leave, .deleteSpace, .deleteAccount:
             let action: Departure = self == .leave ? .leave : (self == .deleteSpace ? .deleteSpace : .deleteAccount)
             let list = [Membership(home.id, action == .leave ? .client : .trainer)]
@@ -237,7 +242,7 @@ extension WorkoutStoreTests {
                     print("S4 \(label) expectedDelta=0 rows=\(final.rows - initial.rows) staged=\(final.staged - initial.staged) "
                           + "cursors=\(final.accountCursor),\(final.spaceCursor) revisionDelta=\(final.revision - initial.revision)")
                     let shown = try await reopened.shownSpace()
-                    let retained = event == .renewal || event == .restore || (event == .switchSpace && stage == .spacePush)
+                    let retained = event == .renewal || event == .restore || ((event == .switchSpace || event == .leave) && stage == .spacePush)
                     if retained {
                         XCTAssertEqual(shown, home)
                         try await reopened.command(in: home) { tx in
@@ -368,6 +373,8 @@ extension WorkoutStoreTests {
         await rejected(LifecycleError.unsentChanges) { _ = try await switcher.runner(store).switchTo("next") }
         let denied = Wire(key, [.list(memberships)])
         await rejected(LifecycleError.denied) { _ = try await denied.runner(store).depart(.deleteSpace) }
+        let changed = Wire(key, [.list([Membership(home.id, .client, membership: UUID())])])
+        await rejected(LifecycleError.changed) { _ = try await changed.runner(store).depart(.leave, membership: UUID()) }
         let refusal = Wire(key, [.decide(.deleteAccount, false)])
         await rejected(LifecycleError.denied) { _ = try await refusal.runner(store).depart(.deleteAccount) }
         let reopened = try WorkoutStore(url: url)
@@ -630,7 +637,7 @@ extension WorkoutStoreTests {
             XCTAssertEqual(tx.spaceAvailability, .localPrograms)
             XCTAssertEqual(try tx.pendingKeys(.programs), ["local"])
             XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM staged"), 1)
-            XCTAssertEqual(try tx.db.integer("SELECT max(version) FROM migrations"), 13)
+            XCTAssertEqual(try tx.db.integer("SELECT max(version) FROM migrations"), 15)
         }
     }
 }

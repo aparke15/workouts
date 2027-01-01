@@ -1,7 +1,7 @@
 import { db } from '../../../src/db/db';
 import type { ExerciseInput } from '../../../src/db/repo';
 import { planIdFor } from '../../../src/domain/ids';
-import type { Actuals, Exercise, ID } from '../../../src/domain/types';
+import type { Actuals, Exercise, ID, Progression } from '../../../src/domain/types';
 import type { CaseDef, Harness } from '../harness';
 import { BENCH, PARITY_TEMPLATE, PLANK, ROW, SQUAT, dayNamed, exerciseNamed } from '../views';
 
@@ -162,15 +162,38 @@ const states: CaseDef = {
   },
 };
 
+const lb: Progression = { type: 'double_progression', increment: 5, unit: 'lb' };
+const PRESS: ExerciseInput = { name: 'machine press', metric: 'weight_reps', repRange: '8-12', defaultSets: 1, startWeight: 100, progression: lb, restSeconds: 90 };
+const CHANGED = 'block 2, other units and sides';
+const POUNDS = 'block 1 in pounds';
+
 const recommendations: CaseDef = {
   name: 'recommendations-next-goals',
   title: 'Next goals after logging (double progression, fixed increment, amrap last set), records from earlier days, and start-weight recommendations for the next program',
   journeys: ['W1', 'history', 'new-program', 'log-workout'],
   zone: 'Australia/Sydney',
   start: '2026-08-03T06:30',
-  notes: ['Fractional kilogram weights and increments throughout (22.5 + 2.5, 41.25 + 1.25).'],
+  notes: [
+    'Fractional kilogram weights and increments throughout (22.5 + 2.5, 41.25 + 1.25).',
+    'The next program can use another unit (the history is converted, `converted`) or count weight or reps per side where the finished one does not (those sets are left out, `excluded`).',
+  ],
   async setup(h) {
     await parityProgram(h, 'block 1');
+    // The next block as a template: the lifts of block 1 in pounds, or counted another way.
+    const shape = async (name: string, lifts: ExerciseInput[], isTemplate: boolean) => {
+      const id = await h.do<ID>('repo.createProgram', { input: { name, weeks: 2, isTemplate } });
+      const day = await h.do<ID>('repo.addDay', { programId: id, name: 'upper a', type: 'strength' });
+      for (const input of lifts) await h.do('repo.addExercise', { dayId: day, input });
+    };
+    await shape(CHANGED, [
+      { ...BENCH, startWeight: 45, progression: lb },
+      { ...BENCH, perSide: {} },
+      { ...ROW, startWeight: undefined, progression: lb },
+      { ...ROW, perSide: { amount: true } },
+      { ...ROW, startWeight: undefined, perSide: { weight: true, amount: true } },
+      { ...PRESS, startWeight: undefined, progression: BENCH.progression },
+    ], true);
+    await shape(POUNDS, [PRESS], false);
   },
   async run(h) {
     const pid = (await db.programs.toArray())[0]!.id;
@@ -198,6 +221,15 @@ const recommendations: CaseDef = {
     // null clears a weight the source had; a missing key keeps it (programCopy.ts).
     const cleared = await h.do<ID>('repo.copyProgram', { sourceId: pid, opts: { name: 'block 2 cleared', isTemplate: false, startWeights: { [bench]: null } } }, { note: 'null in startWeights clears the source weight (undefined in the web); exercises not in the map keep theirs' });
     await view(h, cleared, await dayNamed(cleared, 'upper a'), 1);
+    // Another unit, and another way of counting: kilograms to pounds...
+    const named = async (name: string) => (await db.programs.toArray()).find((p) => p.name === name)!.id;
+    const [changed, pounds] = [await named(CHANGED), await named(POUNDS)];
+    await h.do('repo.recommendationsFor', { sourceId: changed, finishedId: pid });
+    // ...and pounds to kilograms.
+    const press = await exerciseNamed(await dayNamed(pounds, 'upper a'), PRESS.name);
+    await log(h, planIdFor(press, 1, 1), { weight: 100, reps: 12 });
+    await h.do('repo.recommendationsFor', { sourceId: changed, finishedId: pounds });
+    await h.do('repo.recommendationsFor', { sourceId: pounds, finishedId: pounds });
   },
 };
 

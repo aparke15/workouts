@@ -11,7 +11,6 @@ struct ClientSharingView: View {
     let checkInsShared: Bool?
     @Environment(CoachingModel.self) private var model
     @Environment(\.workoutTheme) private var theme
-    @State private var confirmingLeave = false
 
     var body: some View {
         WorkoutCard {
@@ -28,22 +27,10 @@ struct ClientSharingView: View {
                        checkIns: true)
                     .accessibilityIdentifier("sharing.checkIns")
                 Divider()
-                if model.offersDepartures {
-                    Button("Leave \(space.counterpart)", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                        Task {
-                            await model.review(.leave)
-                            confirmingLeave = model.departure != nil
-                        }
-                    }
-                    .buttonStyle(WorkoutButtonStyle(variant: .danger))
-                    .disabled(model.busy)
-                    .accessibilityIdentifier("coaching.leave")
-                } else {
-                    DepartureNote(text: "To leave this trainer, use workout guy on the web.")
-                }
+                DepartureControl(action: .leave, space: space)
+                ReportProblemLink()
             }
         }
-        .departureConfirmation(isPresented: $confirmingLeave)
     }
 
     private func toggle(_ title: String, detail: String, on: Bool?, checkIns: Bool) -> some View {

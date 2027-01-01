@@ -26,7 +26,10 @@ playback and resource cleanup. See [Offline exercise demo player](demo-player.md
   Steps have spoken numbers. Works uses the main muscle count and lists
   all remaining muscles. The external search needs a supplied HTTPS URL
   and a second confirmation. Cancel stays on the guide. No search URL is
-  generated from a typed exercise.
+  generated from a typed or shared exercise.
+- Signed in, an exercise from the [shared library](training.md#shared-exercise-library)
+  opens the same sheet with the how-to its author wrote, if it has one, and
+  no demo. Your own says **Waiting for review** until it is approved.
 - Stable selectors include guide.library, guide.suggestion.<catalog name>,
   guide.program.<record ID>, guide.workout, guide.progress.<name>,
   guide.name, guide.setup, guide.steps, guide.cues, guide.mistakes,
