@@ -15,6 +15,9 @@ certificate and profile automatically. Pair and trust the phone, enable
 Developer Mode and select the team in Xcode. Keep credentials out of Git.
 Confirm the distribution method separately before beta.
 
+A phone build also needs the [account settings](account-settings.md). That page
+has the commands for a test phone.
+
 A phone that has the app under its old bundle ID needs
 [its own steps](privacy-and-release.md#bundle-id-and-the-phone-with-the-old-one).
 

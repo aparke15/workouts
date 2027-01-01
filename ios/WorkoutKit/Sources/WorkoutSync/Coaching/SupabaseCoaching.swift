@@ -3,7 +3,7 @@ import WorkoutDomain
 import WorkoutStore
 
 /// The coaching calls on the live adapter. Each is one the web client makes
-/// (src/sync/supabase.ts). It stays behind LiveSync.isEnabled like the rest,
+/// (src/sync/supabase.ts). It needs LiveSync.isEnabled like the rest,
 /// and SupabaseContractTests replays it against replies recorded from
 /// supabase/schema.sql.
 ///

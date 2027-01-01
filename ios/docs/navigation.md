@@ -16,8 +16,9 @@ reads this week's workouts when it opens.
   expandable sessions. Web weekly charts are outside this slice.
 - Calendar owns the date picker, workout counts, time corrections and
   deletion. It shares one history read and editor presentation with Progress.
-- Account exposes on-device backup and bar settings. There is no account
-  creation, authentication, role switching or remote sync. Canceling a
+- Account has sign-in and [sync](auth-sync.md), backups, settings, and
+  [trainers and clients](trainer-client.md). Without an account it says that
+  workouts are stored on this iPhone. Canceling a
   backup returns to the presenting tab. A committed restore or file import
   through Backups returns to Workout. Existing store gates still apply.
 - The 64 pt bar uses Midnight/Paper, selection marks and VoiceOver labels

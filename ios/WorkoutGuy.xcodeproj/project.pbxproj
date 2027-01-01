@@ -26,6 +26,7 @@
 		A10000000000000000000006 /* WorkoutGuy.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = WorkoutGuy.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000007 /* WorkoutGuyUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = WorkoutGuyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000017 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
+		A10000000000000000000018 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -49,6 +50,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000017 /* Version.xcconfig */,
+				A10000000000000000000018 /* Release.xcconfig */,
 				A10000000000000000000015 /* WorkoutKit */,
 				A10000000000000000000008 /* WorkoutGuy */,
 				86C21F5ACC284767B0F55F2D /* WorkoutGuy-Info.plist */,
@@ -77,6 +79,7 @@
 				A10000000000000000000011 /* Sources */,
 				A10000000000000000000016 /* Resources */,
 				A10000000000000000000010 /* Frameworks */,
+				A10000000000000000000019 /* Check account settings */,
 			);
 			dependencies = ();
 			fileSystemSynchronizedGroups = (A10000000000000000000008 /* WorkoutGuy */,);
@@ -130,6 +133,22 @@
 		A10000000000000000000016 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		A10000000000000000000019 /* Check account settings */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ("$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)", "$(SRCROOT)/scripts/account_settings.py",);
+			name = "Check account settings";
+			outputPaths = ();
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "exec /usr/bin/python3 \"$SRCROOT/scripts/account_settings.py\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		A10000000000000000000011 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		A10000000000000000000012 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
@@ -161,7 +180,7 @@
 		};
 		A10000000000000000000051 /* Project Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A10000000000000000000017 /* Version.xcconfig */;
+			baseConfigurationReference = A10000000000000000000018 /* Release.xcconfig */;
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -231,7 +250,7 @@
 		};
 		A10000000000000000000056 /* Project AppStore */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A10000000000000000000017 /* Version.xcconfig */;
+			baseConfigurationReference = A10000000000000000000018 /* Release.xcconfig */;
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;

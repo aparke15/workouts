@@ -6,7 +6,8 @@ in Chromium. The second client is the iPhone app's `AccountService`,
 `SupabaseSessionTransport` and SQLite store. macOS uses an in-memory
 session vault. The simulator run uses a new namespace in the disposable
 iPhone's Keychain. The test never selects a physical device.
-`LiveSync.isEnabled` stays false.
+It builds Debug, so it never reads the production
+[account settings](account-settings.md).
 
 ## Run on an Apple silicon Mac
 
@@ -226,4 +227,4 @@ uses a simulated provider. The local Supabase test runs real Auth with
 email captured locally, and with CAPTCHA only in the part that tests it. It
 calls the account service directly. The app's verification sheet, Google callback, external
 delivery and signed-device Keychain are outside it. See
-[what is still open](auth-sync.md#before-live-sync-is-turned-on).
+[what is still open](auth-sync.md#checks-on-the-test-phones).

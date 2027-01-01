@@ -1,7 +1,6 @@
 # Hosted Supabase verification
 
-Leave `LiveSync.isEnabled` off. Keep personal accounts and the installed
-app out of these checks. The [local integration](isolated-supabase.md)
+Keep personal accounts and the installed app out of these checks. The [local integration](isolated-supabase.md)
 always stays on loopback.
 
 ## Existing Workout Guy project
@@ -56,18 +55,18 @@ with the Turnstile script and frame allowed.
 Since 2027-01-01 the redirect list contains the address the app uses in
 Debug and Release, `dev.integratedsoftware.workoutguy://auth-callback`. The
 old `com.aparke15.workoutguy://auth-callback` is still on it too. Follow the
-[steps before live sync](auth-sync.md#before-live-sync-is-turned-on),
+[steps before the App Store](auth-sync.md#before-the-app-store),
 which also list what has been tried by hand and what is still open.
 
-Set `WorkoutSyncVerificationHost` to `workout-guy.pages.dev` when testing
-the release host. Keep the matching public site key in the build settings.
+A build gets the verification host and the matching public site key from its
+[account settings](account-settings.md).
 The page stays inactive when opened outside the iPhone verification sheet.
 
 ## Optional separate project
 
 No check before release requires a separate hosted project. The
 [local Supabase test](isolated-supabase.md) covers the failure scenarios, and
-the [checks left for the owner](auth-sync.md#before-live-sync-is-turned-on)
+the [checks left for the owner](auth-sync.md#checks-on-the-test-phones)
 use the existing project with a test account. The free plan's two projects
 are both in use. If a project becomes available, it can repeat the local
 scenarios against the hosted service:
@@ -144,4 +143,4 @@ Only if one exists, as described [above](#optional-separate-project).
   verification codes, tokens, redirect URLs or workout content.
 - Record any missing prerequisites as open. Revoke temporary access and
   retire the disposable resources when testing ends. The
-  [live gate](auth-sync.md#the-live-gate) requires a separate review.
+  [live gate](auth-sync.md#the-live-gate) lists what is left.

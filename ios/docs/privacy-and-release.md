@@ -17,7 +17,7 @@ policy and the [App Privacy answers](../../docs/app-store/answers.md) together.
 
 Every collected type is linked to the account, used for app functionality
 only and never for tracking. The manifest describes the app with accounts
-and sync on, even though `LiveSync.isEnabled` is still `false`.
+and sync on, which is how it ships.
 
 Workout notes and trainer replies are declared as both Emails or Text
 Messages and Other User Content. Apple's [privacy details](https://developer.apple.com/app-store/app-privacy-details/)
@@ -44,7 +44,10 @@ new one.** Deleting an app deletes its workouts.
 ### Update the old app in place
 
 Use this to re-sign or update a phone that has the old app. Export a backup
-first (**Account → Backups → Export to Files**). Then build with the old ID
+first (**Account → Backups → Export to Files**). Like every build for a phone,
+this one needs the [account settings](account-settings.md), and it can sign in.
+Don't sign in on a phone with real workouts during a test: signing in moves them
+into that account. Then build with the old ID
 on the command line, signed by the same team that signed the installed app:
 
 ```sh

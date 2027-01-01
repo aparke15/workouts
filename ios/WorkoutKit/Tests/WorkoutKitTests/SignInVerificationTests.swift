@@ -9,7 +9,6 @@ final class SignInVerificationTests: XCTestCase {
     }
 
     func testLiveSyncVerificationNeedsAnExplicitHostAndPublicKey() throws {
-        XCTAssertFalse(LiveSync.isEnabled)
         XCTAssertNil(SignInVerification(info: [:]))
         XCTAssertNil(SignInVerification(info: ["WorkoutSyncVerificationHost": host]))
         for bad in ["", "localhost", ".invalid", "a..invalid", "-a.invalid", "host.invalid.",

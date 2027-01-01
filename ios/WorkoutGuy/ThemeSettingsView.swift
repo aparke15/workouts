@@ -102,7 +102,7 @@ struct ThemeSettingsView: View {
                         .accessibilityIdentifier("theme.reset")
                     }
                 }
-                Text("Saved on this iPhone.").font(.footnote).foregroundStyle(theme.dim)
+                Text(model.store?.isLocal == false ? "Saved in your account." : "Saved on this iPhone.").font(.footnote).foregroundStyle(theme.dim)
             }
             .padding()
         }

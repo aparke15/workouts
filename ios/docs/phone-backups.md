@@ -288,12 +288,9 @@ These checks run separately from the generic v2 replay totals below.
 
 ## B3 role-aware restore in WorkoutKit (#119)
 
-**Package tests only.** The app has no way to install a trusted restore
-session. The tests supply synthetic membership to a single SQLite writer.
-No authentication, remote membership lookup, push or signed-in export is
-implemented. Keep the signed-in paths closed until the sync coordinator can
-supply current membership, serialize revocations and verify server winners. Program
-imports remain separate (B4).
+These rules are tested in the package, with synthetic membership and a
+single SQLite writer. [Signed-in files](#signed-in-files-119) describes how the
+app uses them with a real account. Program imports remain separate (B4).
 
 ### Reviewing and confirming a section
 
@@ -460,7 +457,7 @@ Use **Restore from Files** in Backups for a full `liftlog-backup` file.
   program roots and ambiguous reuse of a slot ID for a different kind.
   For a deleted slot missing its exercise ID, native draws a fresh ID to
   avoid sharing a constant web fallback across repeated imports.
-  Signed-in transfer remains disabled.
+  Signed in, see [above](#signed-in-files-119).
 
 ### Reproduce B4
 

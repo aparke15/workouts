@@ -1,0 +1,4 @@
+// Release and AppStore builds. Debug uses Version.xcconfig alone, so it never gets the production account settings.
+#include "Version.xcconfig"
+// Not in the repository. Copy Accounts.example.xcconfig. See docs/account-settings.md.
+#include? "Accounts.xcconfig"

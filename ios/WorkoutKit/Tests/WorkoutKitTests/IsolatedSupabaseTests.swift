@@ -341,7 +341,6 @@ final class IsolatedSupabaseTests: XCTestCase {
 
     func testBrowserAndSwiftOnFreshSupabase() async throws {
         let driver = try Driver()
-        XCTAssertFalse(LiveSync.isEnabled)
         let vault = try isolatedVault()
         let http = InterruptedNetwork(base: driver.api)
         let now: @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1_000) }

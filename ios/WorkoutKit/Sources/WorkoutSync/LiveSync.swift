@@ -3,15 +3,16 @@ import Foundation
 import WorkoutDomain
 import WorkoutStore
 
-/// The live path stays closed until #120 has the evidence listed in
-/// ios/docs/auth-sync.md: isolated-service sign-in, Keychain on a signed
-/// device, two-identity revocation and web/iPhone convergence. Opening it is
-/// a reviewed one-line change plus build settings, never a launch argument.
+/// Accounts and sync (ios/docs/auth-sync.md). On, but a build also needs its
+/// account settings. Only Release and AppStore builds can have them, so Debug
+/// and the tests never reach production. `false` turns accounts off in every
+/// build. Never make it a launch argument.
 public enum LiveSync {
-    public static let isEnabled = false
+    public static let isEnabled = true
 }
 
-/// The app registers a return scheme. Service access needs separate settings.
+/// From the Info.plist. Without the settings in ios/docs/account-settings.md
+/// this is nil, and the app works without accounts.
 public struct LiveSyncConfiguration: Sendable, Equatable {
     public let url: URL
     public let anonKey: String
@@ -26,14 +27,11 @@ public struct LiveSyncConfiguration: Sendable, Equatable {
         guard let text = info["WorkoutSyncURL"] as? String, let url = URL(string: text),
               url.scheme == "https", url.host?.isEmpty == false,
               let key = info["WorkoutSyncAnonKey"] as? String, !key.isEmpty,
-              // Info.plist integers 0 and 1 can also bridge to Swift Bool.
-              // Require an explicit Boolean from the target's configuration.
-              let captcha = info["WorkoutSyncCaptcha"] as? NSNumber,
-              CFGetTypeID(captcha) == CFBooleanGetTypeID(),
+              let captcha = Self.flag(info["WorkoutSyncCaptcha"]),
               let scheme = info["WorkoutSyncCallbackScheme"] as? String,
               scheme.range(of: #"^[a-z][a-z0-9+.-]*$"#, options: .regularExpression) != nil
         else { return nil }
-        let googleEnabled = info["WorkoutSyncGoogle"] as? Bool ?? false
+        let googleEnabled = Self.flag(info["WorkoutSyncGoogle"]) ?? false
         if googleEnabled {
             guard scheme != "http", scheme != "https",
                   let types = info["CFBundleURLTypes"] as? [[String: Any]],
@@ -43,15 +41,22 @@ public struct LiveSyncConfiguration: Sendable, Equatable {
         self.url = url
         anonKey = key
         callbackScheme = scheme
-        captchaRequired = captcha.boolValue
+        captchaRequired = captcha
         google = googleEnabled
-        // A build setting, so it reaches the plist as text.
-        apple = info["WorkoutSyncApple"] as? String == "YES"
+        apple = Self.flag(info["WorkoutSyncApple"]) ?? false
+    }
+
+    /// A build setting reaches the plist as the text YES or NO. Anything else
+    /// but a real Boolean is no answer: 0 and 1 would also bridge to Bool.
+    private static func flag(_ value: Any?) -> Bool? {
+        if let text = value as? String { return text == "YES" ? true : text == "NO" ? false : nil }
+        guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
+        return number.boolValue
     }
 }
 
 extension AccountEnvironment {
-    /// Throws notConfigured while the gate is closed, whatever the plist says.
+    /// Throws notConfigured while LiveSync is off, whatever the plist says.
     public static func live(_ configuration: LiveSyncConfiguration, namespace: UUID,
                             now: @escaping @Sendable () -> Int64) throws -> AccountEnvironment {
         guard LiveSync.isEnabled else { throw AccountError.notConfigured }

@@ -131,7 +131,7 @@ struct BackupView: View {
                 }
                 Text(signedIn
                      ? "A backup includes every space in your account, with changes that haven’t synced yet, and your account records. In a trainer’s space it includes only your own training. The live stopwatch stays on this iPhone."
-                     : "Sync is off. A backup includes your programs, training history and account records. The live stopwatch stays on this iPhone.")
+                     : "Your workouts are stored on this iPhone. A backup includes your programs, training history, body weight, saved timers and settings. The live stopwatch stays on this iPhone.")
                     .font(.footnote).foregroundStyle(.themeDim)
             }
         }

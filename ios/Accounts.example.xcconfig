@@ -1,0 +1,16 @@
+// The production account settings for Release and AppStore builds.
+// Copy this file to Accounts.xcconfig, which Git ignores, and fill in the three empty values there.
+// docs/account-settings.md says where to find them. Never put a secret key here: everything ends up in the app.
+
+// The Supabase project's host, without https://. Xcode would read // as the start of a comment.
+WORKOUT_SYNC_HOST =
+// The publishable key, sb_publishable_…
+WORKOUT_SYNC_ANON_KEY =
+// The public Turnstile site key the website uses.
+WORKOUT_SYNC_TURNSTILE_SITE_KEY =
+
+// YES or NO, as production is set up.
+WORKOUT_SYNC_CAPTCHA = YES
+WORKOUT_SYNC_GOOGLE = YES
+// The website that serves the email verification page.
+WORKOUT_SYNC_VERIFICATION_HOST = workout-guy.pages.dev

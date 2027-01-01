@@ -19,7 +19,7 @@ Account screen. The app keeps working without an account.
 | Exchange | ID token to `/auth/v1/token?grant_type=id_token` | Supabase's redirect (PKCE), as for Google |
 | Replay protection | Apple gets the SHA-256 of a one-time nonce, Supabase the raw value | Supabase's own |
 | Apple client ID | the App ID (bundle ID) | the Services ID |
-| Shown when | the build uses the `AppStore` configuration, and [live sync](auth-sync.md#the-live-gate) is on | `VITE_APPLE_SIGN_IN=true` |
+| Shown when | the build uses the `AppStore` configuration and has its [account settings](account-settings.md) | `VITE_APPLE_SIGN_IN=true` |
 
 **Build configurations.** A free Apple team can't sign the Sign in with Apple
 entitlement. Debug and Release leave it out and hide the button, so they still

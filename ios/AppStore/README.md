@@ -36,6 +36,6 @@ The script has captured the medium and large sizes. **The two Duo sizes haven't 
 
 The training comes from [`demo-data.ts`](../../scripts/app-store/demo-data.ts), which also fills the reviewer's demo accounts. The date is pinned to Wednesday, December 16, 2026.
 
-The app runs as a Debug build, because only Debug has the stand-in server with offline accounts. Its code isn't changed. The capture stops if a screen shows text that belongs to test builds. Screens that need an account, such as the trainer's clients, don't open in a Release build until `LiveSync.isEnabled` is on. **Upload these pictures only for a build with accounts on.**
+The app runs as a Debug build, because only Debug has the stand-in server with offline accounts. Its code isn't changed. The capture stops if a screen shows text that belongs to test builds. Screens that need an account, such as the trainer's clients, open in a Release build after signing in. Such a build needs the [account settings](../docs/account-settings.md).
 
 `StoreScreenshots.swift` is copied into a temporary copy of the source, so it isn't part of the normal UI tests.

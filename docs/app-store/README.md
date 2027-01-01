@@ -27,8 +27,9 @@ What to enter in App Store Connect for version 1 of the iPhone app. Apple's rule
 
 Each of these belongs to another part of the release work:
 
-- **Sign in with Apple, or an equal.** Guideline [4.8](https://developer.apple.com/app-store/review/guidelines/#login-services) applies because the app offers Google sign-in.
-- **Accounts switched on.** `LiveSync.isEnabled` is `false`, so a Release build can't sign in. The listing describes the app with it on. Don't submit the text or screenshots before then.
+- **Sign in with Apple set up.** Guideline [4.8](https://developer.apple.com/app-store/review/guidelines/#login-services) applies because the app offers Google sign-in. The code is done. The [setup at Apple and in Supabase](../../ios/docs/apple-sign-in.md#setup) needs the company's developer account.
+- **Accounts checked on test phones.** They are on in the code. The owner does [these checks](../../ios/docs/auth-sync.md#checks-on-the-test-phones) with a signed build before it is merged.
+- **Account settings on the Mac that archives.** Without [`ios/Accounts.xcconfig`](../../ios/docs/account-settings.md) the archive fails.
 - **Support and privacy pages live** at the addresses in the listing ([#267](https://github.com/aparke15/workouts/pull/267)).
 - **Reporting, withdrawing and blocking for the shared library.** In progress. [Details](answers.md#user-generated-content-rules)
 - **Demo accounts.** The owner makes them, following [these steps](review.md#set-up-the-demo-accounts).

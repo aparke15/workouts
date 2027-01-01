@@ -27,12 +27,12 @@ records. Protect those files. Restore includes them only with account data
 selected. Backgrounding hides the native measurement views. This does not
 prevent screenshots.
 
-With the synthetic account provider, personal and client roles can edit the
+Signed in, personal and client roles can edit the
 signed-in owner’s journal. A trainer viewing a client sees no personal
 journal. A separate read-only client view would need explicit sharing.
 Changing grants clears tab state. A sync refresh can keep an unexpired Undo
 only for the exact deletion on the same connection and in the same space.
-Live sign-in stays disabled. HealthKit and circumference tracking are outside
+HealthKit and circumference tracking are outside
 this feature.
 
 ## Focused checks

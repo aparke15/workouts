@@ -55,8 +55,8 @@ struct AccountView: View {
                     Text(model.store?.isLocal == false
                          ? "Signed in. A backup covers your whole account. Program files and CSV export cover the space you’re in."
                          : account.snapshot.phase == .unavailable
-                            ? "Your workouts are stored locally. Sync is off."
-                            : "Your workouts are stored locally until you sign in.")
+                            ? "Your workouts are stored on this iPhone."
+                            : "Your workouts are stored on this iPhone. Signing in adds sync and coaching.")
                         .foregroundStyle(theme.dim)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Backups", systemImage: "externaldrive") { showBackups = true }
@@ -114,7 +114,7 @@ struct AccountView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("Preferences", systemImage: "slider.horizontal.3").font(.title3.bold())
                         .accessibilityAddTraits(.isHeader)
-                    Text("Saved on this iPhone.").foregroundStyle(theme.dim)
+                    Text(model.store?.isLocal == false ? "Saved in your account." : "Saved on this iPhone.").foregroundStyle(theme.dim)
                 }
                 ThemeSettingsLink()
                 if let preferences {

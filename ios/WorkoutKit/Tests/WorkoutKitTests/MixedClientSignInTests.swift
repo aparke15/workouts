@@ -9,7 +9,6 @@ import XCTest
 /// the disposable database and verifies the exact rows after Swift exits.
 final class MixedClientSignInTests: XCTestCase {
     private func transport() throws -> SupabaseSessionTransport {
-        XCTAssertFalse(LiveSync.isEnabled)
         let port = try XCTUnwrap(ProcessInfo.processInfo.environment["WORKOUT_LOOPBACK_PORT"].flatMap { UInt16($0) })
         guard port > 0 else { throw URLError(.badURL) }
         let url = try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)"))

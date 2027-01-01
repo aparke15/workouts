@@ -12,10 +12,11 @@ See [current coverage](../../docs/specs/iphone-personal-coverage.md) and
 ## S1 and S2 record replication (#120)
 
 `WorkoutSync.Replicator` runs a single record set pass against an injected
-`SyncTransport`. It is package-only and has no app caller. The transport
+`SyncTransport`. It is package-only. The app reaches it through
+[AccountService](auth-sync.md). The transport
 receives the immutable shown space, including owner and generation, the
-record set and a logical JSON request. A future adapter must bind the
-request to that identity and return the normalized remote rows. The test
+record set and a logical JSON request. The adapter binds the request to that
+identity and returns the normalized remote rows. The test
 transport uses synthetic transcripts recorded against the web client and
 SQL in PGlite. No HTTP, authentication or hosted database is involved.
 

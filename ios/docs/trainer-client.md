@@ -3,9 +3,8 @@
 Native coaching: invitations, the clients overview, switching spaces,
 assigning programs, note replies, weekly check-ins, sharing, leaving and
 deleting. The screens run over the signed-in account session, and have only
-been tested against synthetic servers. Release builds have no provider until
-[the live gate](auth-sync.md#the-live-gate) opens, so they show an
-explanation instead. Leaving a trainer and deleting a client's space need
+been tested against synthetic servers. Without an account they say how to sign
+in. Leaving a trainer and deleting a client's space need
 `depart_space` on the server (see
 [Leaving and deleting](#leaving-and-deleting-when-signed-in)).
 

@@ -9,8 +9,8 @@ import WorkoutDomain
 /// ios/scripts/account-sync.test.ts against supabase/schema.sql in PGlite as
 /// synthetic identities. Each exchange checks the exact request the native
 /// adapter builds and what it makes of PostgREST's reply. No network: the
-/// adapter talks to a scripted HTTPExchange. The live path stays gated
-/// (LiveSync.isEnabled) until isolated-service evidence exists (#120).
+/// adapter talks to a scripted HTTPExchange. Nothing here
+/// reads a real service's settings.
 final class SupabaseContractTests: XCTestCase {
     private static let base = URL(string: "https://synthetic.invalid/")!
     private static let key = "synthetic-anon-key"
@@ -711,13 +711,18 @@ final class SupabaseContractTests: XCTestCase {
         }
     }
 
-    func testLiveSyncStaysGatedAndReadsNoValuesFromTheRepository() throws {
-        XCTAssertFalse(LiveSync.isEnabled)
+    func testLiveSyncIsOnButNeedsTheBuildsSettings() throws {
+        XCTAssertTrue(LiveSync.isEnabled)
         XCTAssertNil(LiveSyncConfiguration(info: [:]))
+        // The app's plist in a build without ios/Accounts.xcconfig, such as every Debug build.
+        XCTAssertNil(LiveSyncConfiguration(info: [
+            "WorkoutSyncURL": "https://", "WorkoutSyncAnonKey": "", "WorkoutSyncCaptcha": "", "WorkoutSyncGoogle": "",
+            "WorkoutSyncApple": "NO", "WorkoutSyncCallbackScheme": "s",
+        ]))
         var info: [String: Any] = ["WorkoutSyncURL": "https://synthetic.invalid", "WorkoutSyncAnonKey": "k",
                                    "WorkoutSyncCallbackScheme": "s", "WorkoutSyncCaptcha": false]
         let configured = try XCTUnwrap(LiveSyncConfiguration(info: info))
-        XCTAssertThrowsError(try AccountEnvironment.live(configured, namespace: UUID(), now: { 0 }))
+        XCTAssertTrue(try AccountEnvironment.live(configured, namespace: UUID(), now: { 0 }).isConfigured)
         info["WorkoutSyncURL"] = "http://synthetic.invalid"
         XCTAssertNil(LiveSyncConfiguration(info: info), "https only")
     }
@@ -725,7 +730,7 @@ final class SupabaseContractTests: XCTestCase {
     func testGoogleUsesTheRegisteredIPhoneCallback() throws {
         let scheme = "dev.integratedsoftware.workoutguy"
         var info: [String: Any] = ["WorkoutSyncURL": "https://synthetic.invalid", "WorkoutSyncAnonKey": "k",
-                                   "WorkoutSyncCallbackScheme": scheme, "WorkoutSyncGoogle": true,
+                                   "WorkoutSyncCallbackScheme": scheme, "WorkoutSyncGoogle": "YES",
                                    "WorkoutSyncCaptcha": true]
         XCTAssertNil(LiveSyncConfiguration(info: info), "Google needs a registered scheme")
         info["CFBundleURLTypes"] = [["CFBundleURLSchemes": ["unrelated"]]]
@@ -740,7 +745,8 @@ final class SupabaseContractTests: XCTestCase {
         let redirect = try XCTUnwrap(redirects.first)
         let callback = try XCTUnwrap(URL(string: redirect + "?code=fixture-code"))
         XCTAssertEqual(GoogleCallback.parse(callback, scheme: config.callbackScheme), .code("fixture-code"))
-        XCTAssertThrowsError(try AccountEnvironment.live(config, namespace: UUID(), now: { 0 }))
+        let live = try AccountEnvironment.live(config, namespace: UUID(), now: { 0 })
+        XCTAssertEqual(live.google?.callbackScheme, scheme)
         for reserved in ["http", "https"] {
             info["WorkoutSyncCallbackScheme"] = reserved
             info["CFBundleURLTypes"] = [["CFBundleURLSchemes": [reserved]]]
@@ -748,16 +754,16 @@ final class SupabaseContractTests: XCTestCase {
         }
     }
 
-    func testLiveSyncRequiresAnExplicitCaptchaBoolean() throws {
+    func testLiveSyncRequiresAnExplicitCaptchaAnswer() throws {
         var info: [String: Any] = ["WorkoutSyncURL": "https://synthetic.invalid", "WorkoutSyncAnonKey": "k",
                                    "WorkoutSyncCallbackScheme": "s"]
         XCTAssertNil(LiveSyncConfiguration(info: info), "missing CAPTCHA policy")
-        for invalid: Any in ["false", "YES", 0, 1, NSNull()] as [Any] {
+        for invalid: Any in ["", "false", "yes", "$(WORKOUT_SYNC_CAPTCHA)", 0, 1, NSNull()] as [Any] {
             info["WorkoutSyncCaptcha"] = invalid
             XCTAssertNil(LiveSyncConfiguration(info: info))
         }
-        for required in [true, false] {
-            info["WorkoutSyncCaptcha"] = required
+        for (value, required) in [(true, true), (false, false), ("YES", true), ("NO", false)] as [(Any, Bool)] {
+            info["WorkoutSyncCaptcha"] = value
             let data = try PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0)
             let decoded = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
             let plist = try XCTUnwrap(decoded as? [String: Any])

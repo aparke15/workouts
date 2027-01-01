@@ -1,11 +1,14 @@
 # Accounts and sync on iPhone (#120)
 
-Signing in is optional, and anonymous training, backups and program files
-work as before. Release builds have no provider: `LiveSync.isEnabled` is
-`false`, so `AccountEnvironment.live` throws and the app uses
-`AccountEnvironment.unconfigured`. Debug builds can use a synthetic provider
-and record server with `-syntheticAccount`. The app registers its public
-Google return scheme. The repository supplies no live service credentials.
+Signing in is optional. Without an account, workouts are stored on this
+iPhone, and training, backups and program files all work. Signing in adds sync
+and coaching.
+
+`LiveSync.isEnabled` is `true`, and Release and `AppStore` builds sign in to the
+service in their [account settings](account-settings.md), which aren't in the
+repository. A build without them uses `AccountEnvironment.unconfigured` and
+offers no sign-in. That is every Debug build, unless it runs the synthetic
+provider and record server with `-syntheticAccount`.
 
 ## Layers
 
@@ -13,7 +16,7 @@ Google return scheme. The repository supplies no live service credentials.
 | --- | --- | --- |
 | Session, grant, replication (S1–S5) | `SessionCoordinator`, `SyncLifecycle`, `Replicator` | `package` |
 | App seam | [AccountService.swift](../WorkoutKit/Sources/WorkoutSync/AccountService.swift), [AccountTypes.swift](../WorkoutKit/Sources/WorkoutSync/AccountTypes.swift) | `public` |
-| Supabase adapter (gated) | [LiveSync.swift](../WorkoutKit/Sources/WorkoutSync/LiveSync.swift) | `package` struct, `public` gate |
+| Supabase adapter | [LiveSync.swift](../WorkoutKit/Sources/WorkoutSync/LiveSync.swift) | `package` struct, `public` switch |
 | Synthetic provider (Debug only) | [SyntheticAccount.swift](../WorkoutKit/Sources/WorkoutSync/SyntheticAccount.swift) | `#if DEBUG` |
 | App shell | `AccountModel`, `TrainingStore`, `AccountSignInView`, `AccountGateView`, `AccountSyncCard` | app target |
 
@@ -358,17 +361,18 @@ its own task, and a failure never fails the sync.
 
 ## The live gate
 
-`LiveSync.isEnabled` is a reviewed one-line change, never a launch
-argument. Opening it also needs `WorkoutSyncURL` (HTTPS),
-`WorkoutSyncAnonKey`, `WorkoutSyncCaptcha` and `WorkoutSyncGoogle`
-in the built Info.plist. These service settings remain external.
-The `AppStore` configuration sets `WorkoutSyncApple` to `YES`.
-Set `WorkoutSyncCaptcha` to a Boolean that matches the test service. A
-missing key, a number or a string leaves the configuration unavailable.
-Neither value opens the live gate. If CAPTCHA is required, also configure
-the [email verification page](#email-verification-page) for that environment.
+`LiveSync.isEnabled` is on. `false` turns accounts off in every build. It is a
+reviewed one-line change, never a launch argument.
 
-For both Debug and Release, [the app plist](../WorkoutGuy-Info.plist)
+A build also needs `WorkoutSyncURL` (HTTPS), `WorkoutSyncAnonKey`,
+`WorkoutSyncCaptcha` and `WorkoutSyncGoogle` in its Info.plist, and for the bot
+check `WorkoutSyncVerificationHost` and `WorkoutSyncTurnstileSiteKey`. They come
+from [one file outside Git](account-settings.md), and a build for a phone fails
+without them. The `AppStore` configuration sets `WorkoutSyncApple` to `YES`.
+`WorkoutSyncCaptcha` must be a Boolean, or `YES` or `NO`, which is how a build
+setting arrives. Anything else leaves accounts unavailable.
+
+For every configuration, [the app plist](../WorkoutGuy-Info.plist)
 uses `WORKOUT_SYNC_CALLBACK_SCHEME` for `WorkoutSyncCallbackScheme` and
 the registered URL type. Supabase must allow the exact return address
 `dev.integratedsoftware.workoutguy://auth-callback`. Keep the Google provider's
@@ -395,7 +399,7 @@ listed in [trainer-client.md](trainer-client.md#through-the-signed-in-session).
 Those name a client's or trainer's space in the payload, and the server
 decides whether the account may use it.
 
-### Before live sync is turned on
+### Before the App Store
 
 Since 2027-01-01 the production database has account deletion, the password
 rule and goal times. Only the part of `supabase/schema.sql` for leaving and
@@ -431,9 +435,12 @@ unless noted. No hosted test project is needed for these:
 - Two accounts on one phone, a client removed while the phone is offline,
   and web, iPhone and server ending up the same.
 
+#### Checks on the test phones
+
 Left for the owner, by hand, with a test account and never a personal one.
-These need a signed build with live sync on, connected to the production
-project. They change nothing there except the test account's own data:
+[Install a signed Release build](account-settings.md#install-on-a-test-phone)
+on a test phone. It uses the production project and changes nothing there
+except the test account's own data:
 
 1. **Real emails.** On the iPhone, ask for a code. Check that the email
    arrives, isn't in spam and has a code that works. Ask for another, wait
@@ -441,8 +448,7 @@ project. They change nothing there except the test account's own data:
 2. **The real Turnstile check.** Tap "Email me a code", cancel the check, and
    see that the email address is still there. Tap it again and finish the
    check. "Sign in" must open a second check and keep the typed code.
-3. **Google's new return address.** After step 1 of the settings below,
-   choose "Continue with Google". The app must come back signed in. Sign
+3. **Google's new return address.** Choose "Continue with Google". The app must come back signed in. Sign
    out, try again and cancel. The app must stay signed out.
 4. **The Keychain on a signed iPhone.** Sign in, force-quit the app and open
    it again. It must open without a new sign-in. Repeat after restarting the
@@ -481,9 +487,9 @@ Done:
 
 ## Email verification page
 
-For a test build, set `WorkoutSyncVerificationHost` to the
-lowercase hostname of the trusted web build, without a scheme, port or
-path. Set `WorkoutSyncTurnstileSiteKey` to the public site key used for
+`WORKOUT_SYNC_VERIFICATION_HOST` in the [account settings](account-settings.md)
+is the lowercase hostname of the trusted web build, without a scheme, port or
+path. `WORKOUT_SYNC_TURNSTILE_SITE_KEY` is the public site key used for
 that host. The matching secret stays with the
 [Supabase CAPTCHA provider](https://supabase.com/docs/guides/auth/auth-captcha).
 For the [existing deployment check](hosted-supabase.md#existing-workout-guy-project),
@@ -511,7 +517,7 @@ Run the local browser test with
 The browser test substitutes a script for Cloudflare. The simulator loads
 an in-memory HTML fixture in WebKit. Both use synthetic answers. Neither
 proves the real widget or its domain registration. The local Supabase test
-covers the server's side with Cloudflare's test keys. The [open checks](#before-live-sync-is-turned-on) list what is left.
+covers the server's side with Cloudflare's test keys. The [open checks](#checks-on-the-test-phones) list what is left.
 
 ## Local web and iPhone sign-in rehearsal
 
@@ -557,14 +563,15 @@ the simulator run uses the disposable simulator's Keychain.
 
 The local test covers this table except cancelling the check or Google's
 browser, which UI tests cover with synthetic answers, and the five
-[checks left for the owner](#before-live-sync-is-turned-on). A hosted test
+[checks left for the owner](#checks-on-the-test-phones). A hosted test
 project is optional. If one becomes available, run the
 [read-only preflight](hosted-supabase.md) before any sign-in or test email.
 Use a project with the repository's [schema](../../supabase/schema.sql),
 a fresh browser profile and a separately identified test app with an empty
 store and Keychain. Check that the project, web build, verification host,
 email inboxes and Google redirect all belong to the test environment
-before sending anything. Keep the ordinary build's live gate closed.
+before sending anything. Make a Release build with a copy of the
+[account settings](account-settings.md) that names the test project.
 
 | Exercise | What to compare |
 | --- | --- |

@@ -103,7 +103,7 @@ final class AccountSyncTests: XCTestCase {
         app.launchArguments = ["-syntheticAccount", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         tap("tab.account")
-        see("Your workouts are stored locally. Sync is off.")
+        see("Your workouts are stored on this iPhone.")
         XCTAssertFalse(app.buttons["account.signIn"].exists)
         XCTAssertFalse(app.descendants(matching: .any)["account.syncCard"].exists)
     }
@@ -111,6 +111,8 @@ final class AccountSyncTests: XCTestCase {
     func testEmailSignInShowsOnlyTheAccountThenSignOutReturnsToAnEmptyLocalSpace() {
         launch()
         never("Program A")
+        tap("tab.account")
+        see("Your workouts are stored on this iPhone. Signing in adds sync and coaching.")
         signIn("a@example.invalid")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4),
                       "The sign-in keyboard must leave with the sheet")

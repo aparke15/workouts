@@ -20,9 +20,21 @@
 		<key>UIColorName</key>
 		<string>LaunchBackground</string>
 	</dict>
+	<key>WorkoutSyncAnonKey</key>
+	<string>$(WORKOUT_SYNC_ANON_KEY)</string>
 	<key>WorkoutSyncApple</key>
 	<string>$(WORKOUT_APPLE_SIGN_IN)</string>
 	<key>WorkoutSyncCallbackScheme</key>
 	<string>$(WORKOUT_SYNC_CALLBACK_SCHEME)</string>
+	<key>WorkoutSyncCaptcha</key>
+	<string>$(WORKOUT_SYNC_CAPTCHA)</string>
+	<key>WorkoutSyncGoogle</key>
+	<string>$(WORKOUT_SYNC_GOOGLE)</string>
+	<key>WorkoutSyncTurnstileSiteKey</key>
+	<string>$(WORKOUT_SYNC_TURNSTILE_SITE_KEY)</string>
+	<key>WorkoutSyncURL</key>
+	<string>https://$(WORKOUT_SYNC_HOST)</string>
+	<key>WorkoutSyncVerificationHost</key>
+	<string>$(WORKOUT_SYNC_VERIFICATION_HOST)</string>
 </dict>
 </plist>

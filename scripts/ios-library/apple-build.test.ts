@@ -41,3 +41,20 @@ it('archives with the entitlement, and is otherwise the Release build', () => {
   expect(scheme).toContain('<ArchiveAction buildConfiguration="AppStore"');
   for (const action of ['TestAction', 'LaunchAction', 'ProfileAction']) expect(scheme).not.toContain(`<${action} buildConfiguration="AppStore"`);
 });
+
+it('gives the production account settings to Release and AppStore builds only', () => {
+  const files = Object.fromEntries(Object.entries(configurations['Project']!).map(([name, all]) => [name, all['baseConfigurationReference']]));
+  expect(files).toEqual({ Debug: 'Version.xcconfig', Release: 'Release.xcconfig', AppStore: 'Release.xcconfig' });
+  expect(ios('Version.xcconfig')).not.toContain('#include');
+  // "?" lets simulator builds and GitHub do without the file. A build for a phone then fails in account_settings.py.
+  expect(ios('Release.xcconfig')).toMatch(/^#include "Version.xcconfig"$[^]*^#include\? "Accounts.xcconfig"$/m);
+  // Every setting has a place in the example and in the app, and none has a value in the project.
+  const names = [...ios('Accounts.example.xcconfig').matchAll(/^(WORKOUT_SYNC_\w+) =/gm)].map(([, name]) => name!);
+  expect(names).toHaveLength(6);
+  for (const name of names) {
+    expect(ios('WorkoutGuy-Info.plist')).toContain(`$(${name})`);
+    expect(ios('WorkoutGuy.xcodeproj/project.pbxproj')).not.toContain(name);
+  }
+  // The values that say which project this is stay out of a public repository.
+  for (const name of ['HOST', 'ANON_KEY', 'TURNSTILE_SITE_KEY']) expect(ios('Accounts.example.xcconfig')).toMatch(new RegExp(`^WORKOUT_SYNC_${name} =$`, 'm'));
+});

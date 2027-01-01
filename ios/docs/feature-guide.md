@@ -29,7 +29,8 @@ set units and calendar marks](files-settings.md). Choose [Theme](themes.md)
 to try a preset, follow the system appearance or save custom colors.
 Every screen paints with the chosen theme, system controls included
 ([how, and where three colors fall short](ui-polish.md)).
-Signing in and sync are optional and off in Release builds. Debug builds
-can try them against a synthetic provider ([accounts and sync](auth-sync.md)).
+Without an account, workouts are stored on this iPhone. Signing in is optional
+and adds sync and coaching ([accounts and sync](auth-sync.md)). Debug builds can
+try it against a synthetic provider.
 The [offline training guide](offline-training.md) explains how to reproduce
 the web and iPhone comparisons for these screens, history and corrections.

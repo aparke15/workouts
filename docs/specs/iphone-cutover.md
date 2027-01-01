@@ -60,7 +60,7 @@ first-week notes. Each file has one synthetic 72.5 kg entry and kg settings.
 | [3. VoiceOver, large text and typing](#sitting-3-voiceover-large-text-and-typing) | The smallest phone you can get | Yes. 3.3 waits for the large-text fix to **Log set** |
 | [4. Files, backup and recovery](#sitting-4-files-backup-and-recovery) | One phone and a computer | Yes. 4.9 needs a TestFlight build |
 | [5. Upgrade and speed](#sitting-5-upgrade-and-speed) | The oldest phone that runs iOS 18, and a current one | 5.4 to 5.6 and run B of 5.1, yes. The others need a build with the new bundle ID |
-| [6. Sign-in and sync](#sitting-6-sign-in-and-sync) | One phone and a web browser | After #120, on a test build with live sync on |
+| [6. Sign-in and sync](#sitting-6-sign-in-and-sync) | One phone and a web browser | After #120, on a build for a disposable project |
 | [7. Trainer and client](#sitting-7-trainer-and-client) | Two devices, one of them an iPhone | After #122 |
 | [8. Go or no-go](#sitting-8-go-or-no-go) | The results above | Last |
 
@@ -832,10 +832,11 @@ the times.
 
 S1 to S5 in [transfer and sync](iphone-transfer-sync.md), for #120. Wait until
 sign-in, goal conflicts, opening offline, Sign in with Apple, account deletion
-and signed-in files are merged. Then use a test build with live sync on,
-connected to a disposable Supabase project. Never use the real project.
-[The live gate](../../ios/docs/auth-sync.md#the-live-gate) lists what the build
-needs.
+and signed-in files are merged. Then use a Release build
+whose [account settings](../../ios/docs/account-settings.md) name a disposable
+Supabase project. Never use the real project here. The owner's short
+[checks on test phones](../../ios/docs/auth-sync.md#checks-on-the-test-phones)
+are the ones that do.
 
 Set the project up with the release's [schema.sql](../../supabase/schema.sql).
 After 6.1, when it has an account, run
