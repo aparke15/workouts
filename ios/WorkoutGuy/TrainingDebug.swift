@@ -11,6 +11,8 @@ final class TrainingDebug {
     nonisolated static var testing: Bool {
         UUID(uuidString: ProcessInfo.processInfo.environment["WORKOUT_TEST_ID"] ?? "") != nil
     }
+    /// Keeps an ended Undo notice catching taps long enough for a UI test to try one.
+    static var holdsEndedNotice: Bool { testing && ProcessInfo.processInfo.arguments.contains("-holdEndedNotice") }
     static var initialHistoryZone: TimeZone? {
         testing ? ProcessInfo.processInfo.environment["WORKOUT_TEST_ZONE"].flatMap(TimeZone.init(identifier:)) : nil
     }

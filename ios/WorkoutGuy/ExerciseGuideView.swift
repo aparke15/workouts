@@ -1,19 +1,19 @@
 import SwiftUI
 import WorkoutDomain
 
-/// Presentation belongs to the invoking row, never to the editor or workout.
+/// Opens a guide through the nearest `exerciseGuides()`. The editor or workout stays as it is.
 struct ExerciseGuideButton: View {
     let name: String
     let identifier: String
     var compact = false
     var fullRow = false
     @Environment(\.workoutTheme) private var theme
-    @State private var showing = false
+    @Environment(\.shownGuide) private var shown
 
     var body: some View {
         if let guide = ExerciseGuide.find(name) {
             Button {
-                showing = true
+                shown.wrappedValue = guide
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "book")
@@ -28,10 +28,28 @@ struct ExerciseGuideButton: View {
             .accessibilityLabel("How to do \(guide.entry.name)")
             .accessibilityHint("Opens exercise instructions")
             .accessibilityIdentifier(identifier)
-            .sheet(isPresented: $showing) {
-                ExerciseGuideView(guide: guide).workoutSheet()
-            }
         }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry fileprivate var shownGuide = Binding<ExerciseGuide?>.constant(nil)
+}
+
+extension View {
+    /// Shows the guides that buttons inside ask for. A sheet with such buttons needs its own.
+    /// Keep it outside any list. On iOS 26, a sheet attached to a list row starts over when an
+    /// alert above it closes.
+    func exerciseGuides() -> some View { modifier(ExerciseGuides()) }
+}
+
+private struct ExerciseGuides: ViewModifier {
+    @State private var guide: ExerciseGuide?
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.shownGuide, $guide)
+            .sheet(item: $guide) { ExerciseGuideView(guide: $0).workoutSheet() }
     }
 }
 

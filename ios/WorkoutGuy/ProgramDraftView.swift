@@ -76,10 +76,11 @@ struct ProgramCreation: View {
                 .modifier(DraftField(onCard: onCard))
             if onCard {
                 LabeledContent("Program name") { nameField }
+                    .editsOnTap(reach: 0)
                     .onGeometryChange(for: CGRect.self) {
                         $0.frame(in: .named("program.form"))
                     } action: { nameRow = $0 }
-            } else { nameField }
+            } else { nameField.editsOnTap() }
             if !inputs.usingTemplate {
                 LabeledContent("Weeks") {
                     TextField("Weeks", text: $inputs.weeks).multilineTextAlignment(.trailing)
@@ -87,6 +88,7 @@ struct ProgramCreation: View {
                         .focused($editing, equals: .weeks)
                         .modifier(DraftField(onCard: onCard))
                 }
+                .editsOnTap(reach: onCard ? 0 : 22)
                 .onGeometryChange(for: CGRect.self) { [onCard] geometry in
                     onCard ? geometry.frame(in: .named("program.form")) : .zero
                 } action: { weeksRow = $0 }

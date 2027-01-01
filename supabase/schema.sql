@@ -428,6 +428,46 @@ as $$
   select p_account is not null and not exists (select 1 from auth.users u where u.id = p_account);
 $$;
 
+-- ---------- no passwords ----------
+-- The apps sign in with emailed codes and Google, but anyone with the public key can call signup
+-- with somebody else's address and a password. If the owner then confirms that signup, Auth keeps
+-- the password and the stranger can use it. So no account keeps a password, except those listed in
+-- `password_accounts`. A list of accounts, not addresses: a stranger can't get in first with a
+-- listed address. Only App Review's demo accounts are on it. scripts/app-store/passwords.sql lists
+-- them and sets their passwords, in that order: one set before is gone.
+-- After taking an account off the list, run this file again to clear its password.
+create table if not exists public.password_accounts (
+  user_id uuid primary key references auth.users (id) on delete cascade
+);
+alter table public.password_accounts enable row level security;
+revoke all on public.password_accounts from anon, authenticated;
+
+-- Runs as this file's owner: Auth's own database role can't read the list.
+create or replace function public.clear_password()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.encrypted_password is not null
+    and not exists (select 1 from public.password_accounts p where p.user_id = new.id) then
+    new.encrypted_password := null;
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.clear_password() from public, anon, authenticated;
+
+-- Replaced, not dropped first: only the table's owner, which is Auth, may drop a trigger on it.
+create or replace trigger clear_password before insert or update of encrypted_password on auth.users
+  for each row execute function public.clear_password();
+
+-- Passwords from before. Signing in by code or Google never reads them.
+update auth.users u set encrypted_password = null
+  where u.encrypted_password is not null
+    and not exists (select 1 from public.password_accounts p where p.user_id = u.id);
+
 -- ---------- personal records ----------
 -- Data that belongs to a person rather than a space: body weight entries, account settings, saved
 -- timers and weekly check-ins. It follows the account whichever space a phone is showing. Only its
@@ -1130,7 +1170,7 @@ begin
   -- after both, so it replaces them on every phone. Same time but another goal: an app from before
   -- goal times changed it and kept the time it found, so the newer row's goal gets that row's time.
   -- A removed set isn't merged, and a goal chosen before its set was planned again stays behind.
-  -- The cases are in fixtures/goal-merge.json, for every place that merges set plans.
+  -- The cases are in fixtures/replication/goal-merge.json, for every place that merges set plans.
   update pg_temp.incoming i
     set updated_at = m.updated_at,
       data = (m.base - 'override' - 'overrideAt')

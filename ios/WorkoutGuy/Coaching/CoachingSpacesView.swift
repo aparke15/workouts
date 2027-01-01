@@ -69,6 +69,7 @@ struct CoachingSpacesView: View {
                 .padding(10)
                 .background(theme.raised, in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityIdentifier("clients.add.name")
+                .editsOnTap(reach: 0)
             Button("Add client", systemImage: "person.badge.plus") {
                 Task {
                     if await model.addClient(named: clientName) != nil {
@@ -96,6 +97,7 @@ struct CoachingSpacesView: View {
                 .padding(10)
                 .background(theme.raised, in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityIdentifier("join.code")
+                .editsOnTap(reach: 0)
             Button("Join", systemImage: "person.2") {
                 Task {
                     if let space = await model.join(code: code) {

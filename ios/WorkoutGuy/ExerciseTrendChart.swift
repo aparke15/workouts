@@ -159,7 +159,7 @@ struct ExerciseTrendChart: View {
                         }
                         .contentShape(Rectangle())
                         .onTapGesture { tap in selected = line.nearest(to: tap.x - 8, width: width)?.id }
-                        .gesture(ChartScrub { selected = line.nearest(to: $0 - 8, width: width)?.id })
+                        .gesture(SidewaysDrag { x, _ in selected = line.nearest(to: x - 8, width: width)?.id })
                     }
                 }
                 .frame(height: size.isAccessibilitySize ? 100 : 144)

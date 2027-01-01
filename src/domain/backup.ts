@@ -1,3 +1,4 @@
+import { mergeVersions } from './goalMerge';
 import { ACCOUNT_KINDS, KINDS, RECORD_KINDS, STRUCTURE_KINDS, TRAINED_KINDS, programOf, type AccountKind, type Kind, type RecordKind } from './kinds';
 import { ONE_OFFS_ID } from './oneOff';
 import type { BaseRecord, ID } from './types';
@@ -66,7 +67,8 @@ export function buildBackup(input: { source: Backup['source']; at: number; space
 /**
  * The server's rows with this phone's unpushed changes laid over: a phone row that's waiting to
  * sync (`pending` holds `kind:id`), or that the server refused, replaces the server's when it's
- * at least as new; otherwise the server's stands (the same rule as a pull, replicator.ts).
+ * at least as new; otherwise the server's stands. Either keeps the later goal set by hand (the
+ * same rule as a pull, replicator.ts).
  */
 export function overlay<K extends Kind>(server: KindRows<K>, phone: KindRows<K>, pending: ReadonlySet<string>): KindRows<K> {
   const out: KindRows<K> = {};
@@ -76,7 +78,7 @@ export function overlay<K extends Kind>(server: KindRows<K>, phone: KindRows<K>,
     for (const r of phone[k] ?? []) {
       if (!pending.has(`${k}:${r.id}`)) continue;
       const theirs = rows.get(r.id);
-      if (!theirs || r.updatedAt >= theirs.updatedAt) rows.set(r.id, r);
+      rows.set(r.id, !theirs ? r : r.updatedAt >= theirs.updatedAt ? mergeVersions(k, r, theirs) : mergeVersions(k, theirs, r));
     }
     out[k] = [...rows.values()];
   }
@@ -414,8 +416,9 @@ const isDeleted = (r: BaseRecord | undefined) => r?.deletedAt !== undefined && r
 
 /**
  * The merge, record by record, last write wins (as in a sync): a row only in the file is added;
- * one newer in the file replaces ours; one newer or the same here is kept. Nothing is deleted
- * for being missing from the file. `local` looks up this phone's copy.
+ * one newer in the file replaces ours; one newer or the same here is kept. A set plan keeps the
+ * goal set by hand last, from either (goalMerge.ts), so an older file can't undo a later goal.
+ * Nothing is deleted for being missing from the file. `local` looks up this phone's copy.
  */
 export function planRestore(
   local: (kind: Kind, id: ID) => BaseRecord | undefined,
@@ -433,13 +436,14 @@ export function planRestore(
         }
         const here = local(k, row.id);
         const preferred = here && k === 'setPlans' && opts.preferPlan?.(here, row);
-        if (!preferred && here && here.updatedAt > row.updatedAt) counts.keptNewer++;
-        else if (!preferred && here && here.updatedAt === row.updatedAt) counts.same++;
+        const ours = here && !preferred && here.updatedAt >= row.updatedAt;
+        const put = !here ? row : ours ? mergeVersions(k, here, row) : mergeVersions(k, row, here);
+        if (put === here) counts[here.updatedAt > row.updatedAt ? 'keptNewer' : 'same']++;
         else {
           counts[here ? 'updated' : 'added']++;
-          if (isDeleted(row) && !isDeleted(here)) counts.deleted++;
-          plan.put.push({ kind: k, row });
-          const p = space ? programOf(k as RecordKind, row) : undefined;
+          if (isDeleted(put) && !isDeleted(here)) counts.deleted++;
+          plan.put.push({ kind: k, row: put });
+          const p = space ? programOf(k as RecordKind, put) : undefined;
           if (p) plan.programs.add(p);
         }
       }

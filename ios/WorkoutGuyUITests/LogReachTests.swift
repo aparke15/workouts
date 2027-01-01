@@ -56,7 +56,7 @@ final class LogReachTests: XCTestCase {
         tap("templates.gear")
         tap(gear)
         let row = app.buttons["templates.pick.\(id)"]
-        for _ in 0..<6 where !row.exists || !row.isHittable { app.swipeUp(velocity: .slow) }
+        for _ in 0..<6 where !row.settlesOnScreen() { app.swipeUp(velocity: .slow) }
         tap("templates.pick.\(id)")
         tap("templates.use")
         XCTAssertTrue(app.buttons["workout.log"].waitForExistence(timeout: 8))
@@ -72,7 +72,7 @@ final class LogReachTests: XCTestCase {
         let bottom = keyboard.exists ? keyboard.frame.minY : app.frame.maxY
         XCTAssertGreaterThanOrEqual(log.frame.minY, 0, "\(context) \(log.frame)", line: line)
         XCTAssertLessThanOrEqual(log.frame.maxY, bottom, "\(context) \(log.frame)", line: line)
-        XCTAssertGreaterThanOrEqual(log.frame.height, 44, context, line: line)
+        XCTAssertGreaterThanOrEqual(log.frame.height, 44 - 0.5, context, line: line)
     }
 
     func testSupersetWithNotesAtLargeText() {

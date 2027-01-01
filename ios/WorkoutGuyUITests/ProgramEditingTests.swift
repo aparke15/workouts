@@ -17,9 +17,10 @@ final class ProgramEditingTests: XCTestCase {
     }
 
     private func reveal(_ control: XCUIElement, line: UInt = #line) {
-        if control.exists && control.isHittable { return }
-        if control.wait(for: \.isHittable, toEqual: true, timeout: 2) { return }
-        for _ in 0..<6 where !control.exists || !control.isHittable { app.swipeUp(velocity: .slow) }
+        func reachable() -> Bool { control.exists && control.isHittable && !control.isUnderHomeBar }
+        if reachable() { return }
+        _ = control.wait(for: \.isHittable, toEqual: true, timeout: 2)
+        for _ in 0..<6 where !reachable() { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(control.isHittable, control.description, line: line)
     }
 
@@ -27,6 +28,7 @@ final class ProgramEditingTests: XCTestCase {
         let action = app.buttons[id].firstMatch
         reveal(action, line: line)
         XCTAssertTrue(action.isEnabled || action.wait(for: \.isEnabled, toEqual: true, timeout: 4), id, line: line)
+        app.letAlertOpen()
         action.tap()
     }
 
@@ -39,7 +41,7 @@ final class ProgramEditingTests: XCTestCase {
         reveal(field)
         field.tap()
         field.typeText(text)
-        XCTAssertEqual(field.value as? String, text)
+        field.expectText(text)
     }
 
     private func see(_ title: String, line: UInt = #line) {
@@ -216,9 +218,9 @@ final class ProgramEditingTests: XCTestCase {
         let field = app.textFields[id].firstMatch
         reveal(field, line: line)
         XCTAssertEqual(field.value as? String, old, line: line)
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+        field.focus(atEnd: true)
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + new)
-        XCTAssertEqual(field.value as? String, new, line: line)
+        field.expectText(new, line: line)
         tap("Done", line: line)
     }
 
@@ -317,7 +319,7 @@ final class ProgramEditingTests: XCTestCase {
         field.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
             .withOffset(CGVector(dx: -13, dy: 0)).tap()
         field.typeText(XCUIKeyboardKey.delete.rawValue + "104")
-        XCTAssertEqual(field.value as? String, "104")
+        field.expectText("104")
         tap("Next: edit program")
         tap("Create program")
         see("Week 1 of 104")

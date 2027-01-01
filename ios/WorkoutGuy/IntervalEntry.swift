@@ -8,6 +8,7 @@ struct IntervalEntry: View {
     let log: IntervalLog
     let countdown: Int
     let logPinned: Bool
+    let logRow: ViewMarker
     let logBottom: (CGFloat) -> Void
 
     var body: some View {
@@ -61,6 +62,7 @@ struct IntervalEntry: View {
                 }.buttonStyle(WorkoutButtonStyle(variant: .secondary, expand: false))
             }
             .disabled(model.blockingRepeatTap)
+            .background { logRow }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { logBottom($0) }
         }
     }
@@ -82,7 +84,7 @@ struct IntervalEntry: View {
                 TextField("0", text: text).keyboardType(.decimalPad).multilineTextAlignment(.center)
                     .font(.title2.monospacedDigit()).accessibilityLabel(label)
                     .accessibilityIdentifier("interval.\(key)")
-            }
+            }.editsOnTap(reach: 0)
             Button { adjust(step) } label: { Image(systemName: "plus").frame(minHeight: 28) }
                 .accessibilityLabel("Increase \(label.lowercased())").disabled(amount == nil)
         }.buttonStyle(.bordered).controlSize(.large)

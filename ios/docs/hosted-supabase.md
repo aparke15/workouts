@@ -40,7 +40,8 @@ an empty store and Keychain, a clean browser profile and dedicated test
 identities. Verify the exact trusted host and callback first. Have the
 tester complete any challenge and enter codes directly in the app.
 Record delivery and sign-in outcomes without retaining credentials.
-Do not change the service configuration, apply SQL migrations, seed
+Except for the owner's listed settings, do not change the service
+configuration, apply SQL migrations, seed
 workouts, disturb existing accounts or run the failure scenarios below
 against this project.
 
@@ -52,10 +53,9 @@ Google enabled, codes in both email templates, and the
 [verification page](https://github.com/aparke15/workouts/pull/254) served
 with the Turnstile script and frame allowed.
 
-The redirect list contains `com.aparke15.workoutguy://auth-callback`, an
-address the app no longer uses. The app now declares
-`dev.integratedsoftware.workoutguy` in Debug and Release, so the callback
-check above fails until the new address is allowed. Follow the
+Since 2027-01-01 the redirect list contains the address the app uses in
+Debug and Release, `dev.integratedsoftware.workoutguy://auth-callback`. The
+old `com.aparke15.workoutguy://auth-callback` is still on it too. Follow the
 [steps before live sync](auth-sync.md#before-live-sync-is-turned-on),
 which also list what has been tried by hand and what is still open.
 
@@ -63,7 +63,14 @@ Set `WorkoutSyncVerificationHost` to `workout-guy.pages.dev` when testing
 the release host. Keep the matching public site key in the build settings.
 The page stays inactive when opened outside the iPhone verification sheet.
 
-## Disposable project for isolated exercises
+## Optional separate project
+
+No check before release requires a separate hosted project. The
+[local Supabase test](isolated-supabase.md) covers the failure scenarios, and
+the [checks left for the owner](auth-sync.md#before-live-sync-is-turned-on)
+use the existing project with a test account. The free plan's two projects
+are both in use. If a project becomes available, it can repeat the local
+scenarios against the hosted service:
 
 1. Verify the organization and its [Free plan capacity](https://supabase.com/docs/guides/platform/billing-on-supabase)
    before creating a project. Stop if there is a charge. Do not pause,
@@ -120,7 +127,9 @@ and at least one prerequisite is missing. Exit code 0 covers only the
 configuration checked here. The command never creates a project, applies
 a migration, changes settings, sends email or starts a user session.
 
-## Verify behavior on the disposable project
+## Verify behavior on a separate project
+
+Only if one exists, as described [above](#optional-separate-project).
 
 - Use approved disposable inboxes. Check the reported resend and expiry
   times first. Supabase's [built-in email service](https://supabase.com/docs/guides/auth/auth-smtp)

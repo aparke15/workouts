@@ -36,6 +36,11 @@ These follow web (`src/sync/backup.ts`, `src/domain/backup.ts`,
 - **Restore** offers the file's spaces with web's rules: a trainer's own
   programs only go into their own space, and a client's section only into the
   same trainer's space, where only what a client may write is restored.
+- **Goals after a restore.** A set keeps the goal chosen last, whether that
+  was here, in the file or on another device
+  ([Goals set by hand](replication.md#goals-set-by-hand)). So nobody is asked,
+  also when a second, newer backup is restored. **Review goals** is only for
+  a phone that isn't signed in.
 - A workout in progress blocks backups and restore, as it does signed out.
   Web allows a backup during a workout.
 
@@ -43,14 +48,19 @@ These follow web (`src/sync/backup.ts`, `src/domain/backup.ts`,
 shows progress, handles no connection and saves the file. `onSaved` runs
 after the file is saved.
 
-### Turn on signed-in restore
+### Checking a signed-in restore
 
-Restoring while signed in can still replace a goal set by hand on another
-device until #109 and #111 are fixed. Change `SignedInRestore.on` in
-[PhoneBackup.swift](../WorkoutKit/Sources/WorkoutStore/PhoneBackup.swift) to
-`true` to turn it on. Nothing else checks it. `testSignedInRestoreIsOff` and
-the UI test `testBackupCoversTheAccountAndRestoreStaysOff` then need updating.
-Debug builds with a `WORKOUT_TEST_ID` turn it on with `-signedInRestore`.
+- `testRestoredGoalManifest` replays the recorded web case
+  [second restore signed in](../../fixtures/replication/restored-goals/v1/second-restore-signed-in.json):
+  two backups restored into one account, the second with a later goal and
+  one more logged set. Every record, note and cursor has to match web.
+- [GoalTimeTests](../WorkoutKit/Tests/WorkoutKitTests/GoalTimeTests.swift)
+  restores while another phone has chosen a goal, before and after the file's,
+  on a database with goal times and on one without. Its random order of
+  events includes backups and restores.
+- The UI test `testRestoreGoesIntoTheAccount` restores a file, syncs and
+  looks for the program.
+
 `-syntheticBackupOffline` drops the synthetic server when a backup starts.
 
 ### Web to iPhone to web
@@ -119,8 +129,8 @@ count differently, the restore stops before you can choose goals.
 Check the exercise settings in both copies before trying again.
 
 Choose **Keep this iPhone’s goals** or **Use backup goals** for every
-exercise and week. Nothing is preselected. Keeping a goal saves a new
-local edit. Later open weeks can change. The goal choice preserves
+exercise and week. Nothing is preselected. The goal you keep counts as
+chosen now. Later open weeks can change. The goal choice preserves
 logged actuals. For two different logs on a set the workout displays
 the newer result.
 
@@ -129,8 +139,7 @@ other changes from the preview. **Cancel** leaves the original records
 intact. An unsafe comparison explains why the file is blocked and
 offers no choice or confirmation. Keep both copies and check the source
 records. A changed preview clears every goal selection and requires
-ownership confirmation again. A clock warning lets you correct the
-device time before trying the same choice again.
+ownership confirmation again.
 
 **Retry** is available for temporary storage errors such as a full disk.
 For an incompatible backup, keep the original and choose another copy.
@@ -170,7 +179,9 @@ cannot be cancelled.
    `confirmPhoneRestoreWithSnapshot` to read the training screen inside
    the transaction and publish it only after a successful commit.
 4. Missing or strictly newer rows merge. Ties stay local except for the
-   [restored goal rules](account-recovery.md#s4-restored-goals-109-111-120). One transaction
+   [restored goal rules](account-recovery.md#s4-restored-goals-109-111-120).
+   A set plan keeps the goal set by hand last, whichever row is newer
+   ([Goals set by hand](replication.md#goals-set-by-hand)). One transaction
    marks writes pending and regenerates each affected live, unended program.
    The returned count excludes derived plans. When the file clock leads the
    phone, a regenerated plan keeps its later update time to prevent a repeat
@@ -280,9 +291,8 @@ These checks run separately from the generic v2 replay totals below.
 **Package tests only.** The app has no way to install a trusted restore
 session. The tests supply synthetic membership to a single SQLite writer.
 No authentication, remote membership lookup, push or signed-in export is
-implemented. Keep the signed-in paths closed until #109 and #111 resolve
-restored plan conflicts and the sync coordinator can supply current
-membership, serialize revocations and verify server winners. Program
+implemented. Keep the signed-in paths closed until the sync coordinator can
+supply current membership, serialize revocations and verify server winners. Program
 imports remain separate (B4).
 
 ### Reviewing and confirming a section
@@ -450,7 +460,7 @@ Use **Restore from Files** in Backups for a full `liftlog-backup` file.
   program roots and ambiguous reuse of a slot ID for a different kind.
   For a deleted slot missing its exercise ID, native draws a fresh ID to
   avoid sharing a constant web fallback across repeated imports.
-  Signed-in transfer remains disabled pending #109 and #111.
+  Signed-in transfer remains disabled.
 
 ### Reproduce B4
 

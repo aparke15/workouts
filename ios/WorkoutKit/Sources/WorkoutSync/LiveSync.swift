@@ -147,6 +147,13 @@ package struct SupabaseSessionTransport: SessionTransport {
         try await fetch(request, surface).value
     }
 
+    /// For a saved session, a block is a refusal like any other: it locks the
+    /// training and keeps unsent changes.
+    private func exchangeSaved(_ request: URLRequest) async throws -> RecordValue {
+        do { return try await exchange(request, .auth) }
+        catch SessionError.blocked { throw SessionError.unauthorized }
+    }
+
     /// `refusal` may turn an expected refusal into a reply of its own.
     func fetch(_ request: URLRequest, _ surface: Surface,
                refusal: (RecordValue) -> RecordValue? = { _ in nil }) async throws -> (value: RecordValue, data: Data) {
@@ -181,11 +188,14 @@ package struct SupabaseSessionTransport: SessionTransport {
         if auth {
             switch code {
             case "captcha_failed": return .captchaRequired
-            case "otp_expired", "otp_disabled", "invalid_credentials", "validation_failed": return .invalidCode
+            case "otp_expired", "otp_disabled", "validation_failed": return .invalidCode
+            // One answer for every refusal, so it never says whether an address has an account.
+            case "invalid_credentials", "email_not_confirmed": return .invalidPassword
             case "email_address_invalid", "email_address_not_authorized": return .invalidEmail
             case "bad_code_verifier", "flow_state_not_found", "flow_state_expired": return .staleAttempt
+            case "user_banned": return .blocked
             case "refresh_token_not_found", "refresh_token_already_used", "session_not_found",
-                 "session_expired", "user_not_found", "user_banned", "invalid_grant": return .unauthorized
+                 "session_expired", "user_not_found", "invalid_grant": return .unauthorized
             default: break
             }
             if status == 401 || status == 403 { return .unauthorized }
@@ -233,6 +243,13 @@ package struct SupabaseSessionTransport: SessionTransport {
         return try await credentials(exchange(request("POST", url("auth/v1/verify"), body: .object(body)), .auth))
     }
 
+    package func signIn(email: String, password: String, captcha: String?) async throws -> SessionCredentials {
+        var body: RecordValue.Fields = ["email": .string(email), "password": .string(password)]
+        if let security = Self.security(captcha) { body["gotrue_meta_security"] = security }
+        return try await credentials(exchange(
+            request("POST", url("auth/v1/token", [("grant_type", "password")]), body: .object(body)), .auth))
+    }
+
     func authorizeURL(challenge: String, scheme: String) -> URL? {
         try? url("auth/v1/authorize", [
             ("provider", "google"), ("redirect_to", scheme + "://auth-callback"),
@@ -248,8 +265,8 @@ package struct SupabaseSessionTransport: SessionTransport {
 
     package func resume(_ saved: SessionCredentials) async throws -> SessionCredentials {
         let body: RecordValue = ["refresh_token": .string(saved.refresh)]
-        return try await credentials(exchange(
-            request("POST", url("auth/v1/token", [("grant_type", "refresh_token")]), body: body), .auth))
+        return try await credentials(exchangeSaved(
+            request("POST", url("auth/v1/token", [("grant_type", "refresh_token")]), body: body)))
     }
 
     /// Global scope, as supabase-js signOut(). A session the server already
@@ -257,8 +274,8 @@ package struct SupabaseSessionTransport: SessionTransport {
     /// issued can be used again. Needs isolated-service evidence (#120).
     package func signOut(_ saved: SessionCredentials, instance: UUID) async throws {
         let logout = { (access: String) async throws in
-            _ = try await self.exchange(self.request("POST", self.url("auth/v1/logout", [("scope", "global")]),
-                                                     bearer: access), .auth)
+            _ = try await self.exchangeSaved(self.request("POST", self.url("auth/v1/logout", [("scope", "global")]),
+                                                          bearer: access))
         }
         do { try await logout(saved.access) } catch SessionError.unauthorized {
             let fresh: SessionCredentials

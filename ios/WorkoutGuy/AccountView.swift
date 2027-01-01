@@ -38,10 +38,9 @@ struct AccountView: View {
         let review: AccountPreferences
     }
 
-    private struct Notice: Identifiable {
+    private struct Notice {
         let title, message: String
         var retry: PreferenceRetry?
-        var id: String { title + message }
     }
 
     var body: some View {
@@ -86,13 +85,16 @@ struct AccountView: View {
             AccountDeletionSection().padding([.horizontal, .bottom])
         }
         .task(id: model.historyRevision) { await load() }
-        .alert(item: $notice) { notice in
+        .alert(notice?.title ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
+               presenting: notice) { notice in
             if let retry = notice.retry {
-                return Alert(title: Text(notice.title), message: Text(notice.message),
-                             primaryButton: .default(Text("Retry")) { choose(retry.change, reviewing: retry.review) },
-                             secondaryButton: .cancel())
+                Button("Retry") { choose(retry.change, reviewing: retry.review) }
+                Button("Cancel", role: .cancel) {}
+            } else {
+                Button("OK", role: .cancel) {}
             }
-            return Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .default(Text("OK")))
+        } message: { notice in
+            Text(notice.message)
         }
         .fileExporter(isPresented: $exporting, item: document, contentTypes: [.commaSeparatedText],
                       defaultFilename: document?.filename) { result in
@@ -196,6 +198,7 @@ struct AccountView: View {
             .onSubmit { useOwnEmoji(trimmed) }
             .accessibilityLabel("Your own emoji")
             .accessibilityIdentifier("settings.mark.custom")
+            .editsOnTap(reach: 0)
         Button("Use it") { useOwnEmoji(trimmed) }
             .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small, expand: false, readableWhenDisabled: true))
             .disabled(!CalendarMark.isEmoji(trimmed))

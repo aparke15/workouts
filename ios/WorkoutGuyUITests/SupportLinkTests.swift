@@ -28,6 +28,7 @@ final class SupportLinkTests: XCTestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: 6), title, line: line)
         let message = alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         XCTAssertTrue(message.exists, text, line: line)
+        app.letAlertOpen()
         alert.buttons["OK"].tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 4), line: line)
     }
@@ -45,8 +46,25 @@ final class SupportLinkTests: XCTestCase {
         alert("Opens", support)
         tap("link.email")
         alert("Opens", "mailto:support@integratedsoftware.dev?subject=")
+        tap("link.credit")
+        alert("Opens", "https://repdb.co")
         let version = app.staticTexts["account.version"]
         XCTAssertNotNil(version.label.range(of: #"^Version \d+\.\d+\.\d+ \(\d+\)$"#, options: .regularExpression), version.label)
+    }
+
+    /// RepDB's license asks for this link, in exactly these words.
+    func testExerciseDataCreditIsExactAndReachableAtTheLargestTextSize() {
+        launch(["-showLinks", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        tap("tab.account")
+        let credit = app.otherElements["account.support"].buttons["link.credit"]
+        for _ in 0..<40 where !credit.exists || !credit.settlesOnScreen() { app.swipeUp() }
+        XCTAssertTrue(credit.isHittable)
+        XCTAssertEqual(credit.label, "Exercise data by RepDB (repdb.co)")
+        let window = app.windows.firstMatch.frame
+        XCTAssertGreaterThanOrEqual(credit.frame.minX, window.minX)
+        XCTAssertLessThanOrEqual(credit.frame.maxX, window.maxX)
+        credit.tap()
+        alert("Opens", "https://repdb.co")
     }
 
     /// The simulator has no mail app, so the email link really is refused.
@@ -73,12 +91,12 @@ final class SupportLinkTests: XCTestCase {
         alert("Opens", support)
         // A new account has no space yet, so the gate covers the tabs.
         let email = app.textFields["signIn.email"].firstMatch
-        email.tap()
+        email.focus()
         email.typeText("new@example.invalid")
         tap("signIn.send")
         let code = app.textFields["signIn.code"].firstMatch
         XCTAssertTrue(code.waitForExistence(timeout: 6))
-        code.tap()
+        code.focus()
         code.typeText("000000")
         tap("signIn.verify")
         XCTAssertTrue(app.staticTexts["onboarding.heading"].waitForExistence(timeout: 12))

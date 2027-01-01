@@ -18,8 +18,8 @@ Google return scheme. The repository supplies no live service credentials.
 | App shell | `AccountModel`, `TrainingStore`, `AccountSignInView`, `AccountGateView`, `AccountSyncCard` | app target |
 
 WorkoutSync keeps the access token, refresh token and PKCE verifier.
-The sign-in UI passes an email code, a CAPTCHA response or a Google
-callback URL to the pending action. These values never appear in an
+The sign-in UI passes an email code, a password, a CAPTCHA response or a
+Google callback URL to the pending action. These values never appear in an
 `AccountSnapshot`, a `ScopeToken` or a user-facing error.
 
 ## The seam for feature views
@@ -100,10 +100,19 @@ server contract supports exact replay of the original operation (S4).
   stays closed, which is stricter than web.
 - **Sign-in** follows web Welcome with Google or a 6–10 digit email code.
   Sending the code and checking it each take a fresh CAPTCHA response
-  when one is required. Missing verification settings disable email
+  when one is required. The app insists on both, but Supabase Auth 2.200.0
+  only verifies the first ([what the local run showed](isolated-supabase.md#captcha)). Missing verification settings disable email
   sign-in. Google uses `WebAuthenticationSession` with
   an ephemeral browser session and S256 PKCE. A callback is accepted only
   for the pending attempt and only once. Fragment tokens are rejected.
+- **A password** works only for the accounts that were given one, which are
+  App Review's ([why and how](../../docs/app-store/review.md#how-the-reviewer-signs-in)).
+  **Use a password** swaps the code button for a password field. Each try
+  takes a fresh CAPTCHA response, which Auth does verify here. A wrong
+  password, an ordinary account and an unknown address get the same answer.
+  After it the path is the same as for a code. The password is only in the
+  field, which empties when the sheet closes or the mode changes. There is no
+  sign-up, reset or way to set one. The web app has none of this.
 - **Data already on the phone moves into the account** (#204, web
   `spaceLifecycle.settle`). The sign-in sheet says so first. An active
   workout refuses sign-in before any request, because training closes until
@@ -116,10 +125,12 @@ server contract supports exact replay of the original operation (S4).
     leaves it as it was and the next sync tries again.
   - The first load is staged (ADR 0006): the account's rows merge before
     anything is pushed, and moved programs stay usable meanwhile. For the
-    same record, the later edit wins, as on the server. Goal baselines from
-    a restored backup move too, so an older restored goal can't replace a
-    newer one from another phone. Restores from before those baselines
-    existed have no such protection (#109, #111).
+    same record, the later edit wins, as on the server, except that a goal
+    set by hand [goes by its own time](replication.md#goals-set-by-hand).
+    For goals from before they had one, the baselines of a restored backup
+    move too, so an older restored goal can't replace a newer one from
+    another phone. Restores from before those baselines existed have no
+    such protection.
   - Timers and body weight join the account in whichever space opens first.
     An account that already has settings keeps them. Otherwise the phone's
     settings become the account's.
@@ -169,6 +180,10 @@ server contract supports exact replay of the original operation (S4).
   - The time is `backup_times.synced_at`, one for the account as on web. It
     shows again after a relaunch, once the sign-in is checked, and goes at
     sign-out.
+  - The header repeats the status without the count. It sits beside the
+    space on the first page and beside the title on the others. At the
+    accessibility text sizes it has its own line, which stays there while
+    someone is signed in, so the page doesn't move when a sync starts or ends.
 - **Restored goals** (#109, #111). When a restored backup and the account
   have different goals for a trained week, the first load pauses. Account
   records still sync, but no program or workout is sent. Training stays
@@ -189,10 +204,9 @@ server contract supports exact replay of the original operation (S4).
   - A blocked review has no choices. It says what differs, that nothing was
     replaced, and that signing out deletes unsent changes. Different Sides
     can be matched in the exercise's settings here or on another device,
-    then "Check again" compares once more. A difference nobody can match,
-    such as two versions of one logged set, has no way out in the app yet
-    except signing out and discarding. Web now offers to keep both copies
-    (#223). Native recovery must also preserve both before live use.
+    then "Check again" compares once more. For a difference nobody can
+    match, such as two versions of one logged set, the owner can
+    [keep both copies](account-recovery.md#keeping-both-copies).
 - **Refused edits.** A permission error (42501, HTTP 403) never ends the
   session. The phone checks its membership again, marks only the row the
   server won't take as refused and sends the rest. A client isn't offered
@@ -240,6 +254,9 @@ server contract supports exact replay of the original operation (S4).
   a connection. Refresh tokens are single use, so a renewed token is kept
   even if the space changes or the Keychain refuses the write meanwhile.
   Revocation locks the store and keeps unsent edits for the same owner.
+  The server's records don't ask Auth, so a phone that is open when its
+  session ends keeps syncing until its access token runs out, an hour at most
+  with the hosted default. A relaunch locks at once.
   Another account cannot take them over (`otherAccount`).
 - **Sign-out** syncs first. Unsent or refused edits, or an active
   workout, need an explicit "Sign out and discard". If the server step
@@ -324,8 +341,9 @@ the Google PKCE flow. Only the pending authentication session can finish
 the exchange. A custom test scheme requires the same change in its
 isolated project's allowed redirects.
 
-The adapter uses only calls the web client already makes. GoTrue:
-`/auth/v1/otp`, `/auth/v1/verify`, `/auth/v1/token?grant_type=pkce|refresh_token`,
+The adapter uses only calls the web client already makes, and
+`grant_type=password`. GoTrue: `/auth/v1/otp`, `/auth/v1/verify`,
+`/auth/v1/token?grant_type=pkce|refresh_token|password`,
 `/auth/v1/logout?scope=global` and `/auth/v1/authorize?provider=google`.
 PostgREST: `my_spaces`, `push_records`, `push_account_records`,
 `my_account_type`, `set_account_type`, `create_space`, and GET on
@@ -345,49 +363,69 @@ by sending it again or signing in again.
 
 Features still to build:
 
-1. **Goals that review can't settle.** The iPhone needs a way to keep both
-   programs from a blocked review (#223). A goal regenerated outside a
-   first load can still replace one set by hand on another device
-   (#109, #111).
-2. **Leaving and deleting a space** (#122). A signed-in person can't leave
+1. **Leaving and deleting a space** (#122). A signed-in person can't leave
    a trainer or delete a client's space on iPhone until the server contract
    in [trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)
    exists and supports exact replay after a lost reply.
-3. **Sign in with Apple**, next to Google.
-4. **Opening offline while signed in.** A relaunch without a connection
+2. **Sign in with Apple**, next to Google.
+3. **Opening offline while signed in.** A relaunch without a connection
    stays closed today.
 
-Checks still to do on an isolated hosted project unless noted:
+Proven locally, by [the local Supabase test](isolated-supabase.md) on macOS
+unless noted. No hosted test project is needed for these:
 
-1. Expired and reused email codes, and single use of each Turnstile
-   response from the iPhone sheet.
-2. A revoked session, refresh-token reuse under the hosted rotation
-   settings, and a lost global sign-out reply.
-3. Two-identity revocation, `remove_client` while the phone is offline,
-   and web and iPhone convergence.
-4. The protected Keychain on a signed physical iPhone. The
+- Wrong, expired and used email codes. A refused, spent or missing CAPTCHA
+  answer sends no email and signs nobody in.
+- A phone killed before it saved a renewed session, a session the server
+  ended, a blocked account and a lost sign-out reply. Unsent workouts stay
+  closed, go up once after the same owner signs in, and never reach another
+  account. [What an open phone can still do](isolated-supabase.md#ended-sessions-and-blocked-accounts)
+  is listed there.
+- Two accounts on one phone, a client removed while the phone is offline,
+  and web, iPhone and server ending up the same.
+
+Left for the owner, by hand, with a test account and never a personal one.
+These need a signed build with live sync on, connected to the production
+project. They change nothing there except the test account's own data:
+
+1. **Real emails.** On the iPhone, ask for a code. Check that the email
+   arrives, isn't in spam and has a code that works. Ask for another, wait
+   until it expires, and check that it's refused.
+2. **The real Turnstile check.** Tap "Email me a code", cancel the check, and
+   see that the email address is still there. Tap it again and finish the
+   check. "Sign in" must open a second check and keep the typed code.
+3. **Google's new return address.** After step 1 of the settings below,
+   choose "Continue with Google". The app must come back signed in. Sign
+   out, try again and cancel. The app must stay signed out.
+4. **The Keychain on a signed iPhone.** Sign in, force-quit the app and open
+   it again. It must open without a new sign-in. Repeat after restarting the
+   iPhone. Sign out, force-quit and open it. It must be signed out. The
    [S5 Keychain results](account-recovery.md#storage-and-verification-limits)
    cover simulators only.
 
+The hosted project's own settings can differ from the local ones. The
+[read-only check](hosted-supabase.md#read-only-server-checks) reports whether
+rotation is on and the reuse interval, without a sign-in.
+
 Settings to change, in this order:
 
-1. Allow `dev.integratedsoftware.workoutguy://auth-callback` in the
-   production Supabase project's redirect list. It only allows the old
-   `com.aparke15.workoutguy://auth-callback` so far.
-2. Repeat the Google sign-in check with a build that uses the new address.
-3. Remove the old address once the new one works.
+1. Repeat the Google sign-in check with a build that uses the new return
+   address, `dev.integratedsoftware.workoutguy://auth-callback`.
+2. Once that works, remove the old `com.aparke15.workoutguy://auth-callback`
+   from the production Supabase project's redirect list.
 
 Done:
 
+- **New return address, 2027-01-01.** The production project's redirect list
+  allows `dev.integratedsoftware.workoutguy://auth-callback`. Cancelled
+  Google sign-ins, sent without the app, returned to the new address and
+  still to the old one.
 - **Manual check, 2026-12-30.** Signing in with an emailed code and with
   both Google sign-in options worked. Google used the old return address,
   `com.aparke15.workoutguy://auth-callback`. This check didn't cover
   expired or reused codes, or a revoked session.
 - The [local Supabase runs](isolated-supabase.md#recorded-results) cover
-  codes delivered to Mailpit, including wrong, spent and expired ones,
-  refresh rotation, sign-out after a lost reply, a second account on the
-  same installation, revocation, and comparison of browser and Swift data
-  against PostgREST.
+  the points under "Proven locally" above.
 
 ## Email verification page
 
@@ -420,8 +458,8 @@ Run the local browser test with
 `ios/scripts/verify.sh --filter testLiveSyncVerification -only-testing:WorkoutGuyUITests/AccountSyncTests/testEmailVerificationCancelRetryAndFreshCheckForEachStep`.
 The browser test substitutes a script for Cloudflare. The simulator loads
 an in-memory HTML fixture in WebKit. Both use synthetic answers. Neither
-proves the disposable host's widget, domain registration or server-side
-validation. The [open checks](#before-live-sync-is-turned-on) list what is left.
+proves the real widget or its domain registration. The local Supabase test
+covers the server's side with Cloudflare's test keys. The [open checks](#before-live-sync-is-turned-on) list what is left.
 
 ## Local web and iPhone sign-in rehearsal
 
@@ -465,9 +503,12 @@ same disposable PostgreSQL database with real Auth and PostgREST. It
 keeps email inside Mailpit. The host run uses an in-memory vault and
 the simulator run uses the disposable simulator's Keychain.
 
-For these hosted exercises, run the [read-only preflight](hosted-supabase.md)
-before any sign-in or test email. Use a disposable project with the
-repository's [schema](../../supabase/schema.sql),
+The local test covers this table except cancelling the check or Google's
+browser, which UI tests cover with synthetic answers, and the four
+[checks left for the owner](#before-live-sync-is-turned-on). A hosted test
+project is optional. If one becomes available, run the
+[read-only preflight](hosted-supabase.md) before any sign-in or test email.
+Use a project with the repository's [schema](../../supabase/schema.sql),
 a fresh browser profile and a separately identified test app with an empty
 store and Keychain. Check that the project, web build, verification host,
 email inboxes and Google redirect all belong to the test environment
@@ -548,9 +589,12 @@ text size and at `UICTContentSizeCategoryAccessibilityM`. Use a fresh
 | Sign-in sheet | `account.signIn` | `signIn.sheet` |
 | Local programs notice | Create a program, then `account.signIn` | `signIn.moves` |
 | Code sent | Enter `a@example.invalid`, `signIn.send` | `signIn.sent` |
+| Password | `signIn.usePassword`, then `coach@example.invalid` with `synthetic-password` | `signIn.password` |
+| Blocked account | Sign in as `blocked@example.invalid` | The alert |
 | CAPTCHA build | Add `-syntheticCaptcha` | `signIn.send` |
 | Choose account type | Sign in as `new@example.invalid` | `onboarding.heading` |
 | Ready, synced | Sign in as `a@example.invalid`, Account tab | `account.syncStatus` |
+| Header shortcut | Sign in as `a@example.invalid`, Workout tab | `account.openSync` |
 | Client role | Sign in as `client@example.invalid`, Account tab | `account.space` |
 | Switcher | Sign in as `both@example.invalid`, Workout tab, `workout.space` | `spaces.row.space-both` |
 | First load stopped | Sign in with `-syntheticLoadFails` | `gate.loadingStopped` |

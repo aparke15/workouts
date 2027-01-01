@@ -1,3 +1,5 @@
+import type { Locator } from '@playwright/test';
+import { contrast } from '../src/domain/theme';
 import { expect, test } from './fixtures';
 import { createFromTemplate, signIn, startWorkout, uniqueEmail } from './helpers';
 
@@ -111,4 +113,40 @@ test('an AMRAP in a workout: rounds counted on the timer are logged with the set
   // Progress shows it as rounds.
   await page.getByRole('button', { name: 'progress', exact: true }).click();
   await expect(page.getByRole('button', { name: /kettlebell amrap/ })).toContainText('best 3 rounds + 2');
+});
+
+/** How well an element's text stands out from what's painted behind it, as WCAG measures it. */
+async function contrastOf(text: Locator): Promise<number> {
+  const [ink, back] = await text.evaluate((el) => {
+    const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const paint = (color: string) => {
+      pen.clearRect(0, 0, 1, 1);
+      pen.fillStyle = color;
+      pen.fillRect(0, 0, 1, 1);
+      return [...pen.getImageData(0, 0, 1, 1).data];
+    };
+    const hex = (c: number[]) => `#${c.slice(0, 3).map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+    let behind: Element = el;
+    while (paint(getComputedStyle(behind).backgroundColor)[3] === 0 && behind.parentElement) behind = behind.parentElement;
+    return [hex(paint(getComputedStyle(el).color)), hex(paint(getComputedStyle(behind).backgroundColor))];
+  });
+  return contrast(ink!, back!);
+}
+
+test('the hold timer and the red buttons can be read', async ({ page }) => {
+  await signIn(page, uniqueEmail('hold'));
+  await page.getByRole('button', { name: 'account', exact: true }).click();
+  await page.getByRole('radiogroup', { name: 'get-ready countdown' }).getByRole('radio', { name: '3s' }).click();
+  expect.soft(await contrastOf(page.getByRole('button', { name: 'sign out' }))).toBeGreaterThanOrEqual(4.5);
+
+  await page.getByRole('button', { name: 'workout', exact: true }).click();
+  await createFromTemplate(page);
+  await expect(page.getByText('on week 1 of 6')).toBeVisible();
+  await startWorkout(page, 'strength a');
+  await page.getByRole('button', { name: /plank/ }).click();
+  await page.clock.install();
+  await page.getByRole('button', { name: '▶ start timer' }).click();
+  expect.soft(await contrastOf(page.getByText('get ready', { exact: true }))).toBeGreaterThanOrEqual(4.5);
+  await page.clock.fastForward(3_000);
+  expect.soft(await contrastOf(page.getByText('tap to stop', { exact: true }))).toBeGreaterThanOrEqual(4.5);
 });

@@ -177,23 +177,6 @@ public struct BackupFile: Sendable {
     }
 }
 
-/// Restoring into a signed-in account can still replace a goal set by hand on
-/// another device (#109, #111). It is built and tested, and stays off until
-/// those are fixed. This is the one place to turn it on.
-public enum SignedInRestore {
-    private static let on = false
-
-    public static var isEnabled: Bool {
-        #if DEBUG
-        // UI tests over the synthetic account, in their own disposable folder.
-        let process = ProcessInfo.processInfo
-        if process.arguments.contains("-signedInRestore"),
-           UUID(uuidString: process.environment["WORKOUT_TEST_ID"] ?? "") != nil { return true }
-        #endif
-        return on
-    }
-}
-
 /// One space in a reviewed file, and why it can't go into the shown space.
 public struct RestoreSection: Sendable, Equatable {
     public let label: String
@@ -262,16 +245,9 @@ extension StoreCommand {
     /// it rolls back the merge.
     public func confirmRestore(_ preview: PhoneRestorePreview, _ stamp: TrainingWrite,
                                resolution: GoalResolution? = nil) throws -> (merged: Int, snapshot: TrainingSnapshot) {
-        try confirmRestore(preview, stamp, resolution: resolution, signedIn: SignedInRestore.isEnabled)
-    }
-
-    /// Tests pass `signedIn` to run the restore while it's off in the app.
-    package func confirmRestore(_ preview: PhoneRestorePreview, _ stamp: TrainingWrite, resolution: GoalResolution?,
-                                signedIn: Bool) throws -> (merged: Int, snapshot: TrainingSnapshot) {
         guard preview.connection == db.connectionID else { throw PhoneBackupError.stalePreview }
         guard preview.destination == space else { throw StoreError.wrongSpace }
         try checkBackupReady()
-        guard space.owner == .anonymous || signedIn else { throw PhoneBackupError.unsupportedDestination }
         // The role can change between the review and now.
         guard preview.section == nil || preview.asClient == client else { throw PhoneBackupError.stalePreview }
         return try applyRestore(preview.plan, revision: preview.revision, asClient: preview.asClient, stamp,
@@ -300,15 +276,16 @@ extension WorkoutStore {
 }
 
 extension StoreCommand {
-    // Read only the indexed comparison fields unless a one-off could
-    // overwrite trainer structure. Preserve typed IDs in the lookup.
+    // Read only the indexed comparison fields, except for plans, which are
+    // merged, and one-offs that could overwrite trainer structure. Preserve
+    // typed IDs in the lookup.
     func planRestore(section: RecordValue, account: RecordValue, asClient: Bool) throws -> RecordValue {
         let saved = try space.owner == .anonymous ? savedGoals() : [:]
         let selection = try goalSelection(saved, logs: section["records"]["setLogs"].elements ?? [])
         return try BackupRules().planRestore(section: section, account: account, asClient: asClient,
                                              preferPlan: selection.prefers) { kind, id in
             try Task.checkCancellation()
-            if (asClient && kind.role == .structure) || (kind == .setPlans && saved[id] != nil) {
+            if kind == .setPlans || (asClient && kind.role == .structure) {
                 guard let local = try record(kind, key: id) else { return nil }
                 return try RecordValue(json: Data(local.payload.utf8))
             }
@@ -335,12 +312,19 @@ extension StoreCommand {
         guard let puts = plan["put"].elements, let programs = plan["programs"].elements
         else { throw StoreError.invalidRecord }
         var decisions = GoalDecisions()
+        // As on web, notes about restored goals are for a phone that signs in
+        // later. Signed in, the goal chosen last stays, and nobody is asked.
+        let signedOut = space.owner == .anonymous
         if let preview {
-            let saved = try savedGoals()
+            let saved = try signedOut ? savedGoals() : [:]
             if !saved.isEmpty || resolution != nil {
                 let plans = puts.filter { $0["kind"] == "setPlans" }.map { $0["row"] }
                 let logs = puts.filter { $0["kind"] == "setLogs" }.map { $0["row"] }
-                decisions = try decideGoals(records: preview.records, plans: plans, logs: logs, saved: saved,
+                // Deciding can write one of the file's own plans, like the rows below.
+                let own = try (preview.records["setPlans"].elements ?? []).map { try $0.sanitizedFileRow() }
+                var records = preview.records.fields ?? [:]
+                records["setPlans"] = .array(own)
+                decisions = try decideGoals(records: .object(records), plans: plans, logs: logs, saved: saved,
                                             source: preview.reviewID, writable: true,
                                             resolution: resolution, stamp: { stamp })
             }
@@ -348,7 +332,7 @@ extension StoreCommand {
         // Signed out, the check at the end finds these. Signed in, that check lets
         // through what other devices synced, so the file's own rows are checked here.
         let future = puts.count { ($0["row"]["updatedAt"].number ?? 0) > Double(stamp.at) + Double(BackupRules.maxAhead) }
-        guard future == 0 || space.owner == .anonymous else {
+        guard future == 0 || signedOut else {
             throw PhoneBackupError.rowsWouldBeSkipped(["invalid": 0, "unknownKind": 0, "tooLarge": 0, "future": .integer(Int64(future))])
         }
         for put in puts {
@@ -360,7 +344,7 @@ extension StoreCommand {
             let row = try put["row"].sanitizedFileRow()
             if kind == .setPlans, decisions.retained.contains(row.id) { continue }
             try write(kind, row)
-            if preview != nil, kind == .setPlans, row["deletedAt"] == .null { try saveBaseline(row) }
+            if signedOut, preview != nil, kind == .setPlans, row["deletedAt"] == .null { try saveBaseline(row) }
         }
         // Tombstones still count. Bound plan expansion before a large
         // program can generate more slots than a phone backup can hold.

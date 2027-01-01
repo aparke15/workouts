@@ -1,4 +1,4 @@
-# Privacy, support and version
+# Privacy manifest, version and bundle ID
 
 [Back to the iPhone guide](../README.md)
 
@@ -9,15 +9,16 @@ The policy and support pages are web pages, built from
 [support.html](../../src/legal/support.html). [SupportView.swift](../WorkoutGuy/SupportView.swift)
 links to them from the Account tab, the sign-in sheet and the account gate,
 so the policy is readable before signing in. Offline, or with no mail app,
-the app shows the address and offers to copy it.
-
-When the app stores or sends something new, update the policy, the manifest
-below and the App Privacy answers in App Store Connect together.
+the app shows the address and offers to copy it. The card on the Account tab
+also credits RepDB for the exercise data. Its license asks for that link, in
+those words.
 
 ## Privacy manifest
 
 [PrivacyInfo.xcprivacy](../WorkoutGuy/PrivacyInfo.xcprivacy) covers the app
 and WorkoutKit, which is linked into it. There are no third-party SDKs.
+When the app stores or sends something new, update the manifest, the privacy
+policy and the [App Privacy answers](../../docs/app-store/answers.md) together.
 
 | Required reason API | Where | Reason |
 | --- | --- | --- |
@@ -82,10 +83,16 @@ test of that part.
    **Account → Backups → Export to Files** and save the file outside the app,
    such as in iCloud Drive.
 2. Install the new app. Both apps are now on the phone.
-3. In the new app, before signing in (restoring while signed in is still
-   off), choose **Account → Backups → Restore from Files**, pick
-   that file and choose **Include account records**, which brings body
-   weight, saved timers and settings.
+3. In the new app, before logging or changing anything, choose
+   **Account → Backups → Restore from Files** and pick that file. Choose
+   **Include account records**, which brings body weight, saved timers and
+   settings. Turn on **This is my backup** and tap **Restore records**.
+   This works signed in or not:
+   - **Signed out**, the records stay on this iPhone. Signing in later moves
+     them into the account.
+   - **Signed in**, they go into the account and sync. Open your own
+     programs first. The file can't be restored into a trainer's or a
+     client's space.
 4. Compare the two apps: programs, the current week, recent workouts and
    their notes, body weight, timers and settings.
 5. Log only in the new app from then on. Delete the old app only after

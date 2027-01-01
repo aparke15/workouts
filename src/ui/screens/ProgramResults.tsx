@@ -55,7 +55,7 @@ function Breakdown({ c, big }: { c: Counts; big?: boolean }) {
     ['skipped', c.skipped, 'text-dim'],
   ];
   return (
-    <span className={cx('flex flex-wrap gap-x-3', big ? 'text-base' : 'text-sm')}>
+    <span className={cx('flex flex-wrap gap-x-3', big ? 'text-md' : 'text-sm')}>
       {parts
         .filter(([, n]) => n > 0 || big)
         .map(([label, n, cls]) => (

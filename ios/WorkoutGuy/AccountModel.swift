@@ -325,6 +325,14 @@ final class AccountModel {
         sync()
     }
 
+    /// Each try takes its own check, as Auth asks for one here too.
+    func signIn(with password: String, email address: String, verification: String? = nil) {
+        let token = captcha(verification)
+        guard !snapshot.captchaRequired || token != nil else { return report(AccountError.captchaRequired) }
+        run(user: true) { service, _ in try await service.signIn(email: address, password: password, captcha: token) }
+        sync()
+    }
+
     func useDifferentEmail() {
         email = ""
         run { service, _ in await service.cancelSignIn() }
@@ -650,13 +658,8 @@ final class AccountModel {
     /// Only a sign-out may offer to discard. The same failures refuse a space switch.
     private func report(_ error: Error, signingOut: Bool = false) {
         if error is CancellationError { return }
-        if let refusal = error as? GoalReviewError {
-            problem = switch refusal {
-            case .changed:
-                AccountProblem(title: "Goals changed", message: "Goals or workouts changed after you opened this review. Nothing was saved. Compare them and choose again.")
-            case .clock:
-                AccountProblem(title: "Check the clock", message: "Nothing was saved. To keep this iPhone’s goals, try again when the device clock is later than both versions.")
-            }
+        if error is GoalReviewError {
+            problem = AccountProblem(title: "Goals changed", message: "Goals or workouts changed after you opened this review. Nothing was saved. Compare them and choose again.")
             return
         }
         let failure = error as? AccountError
@@ -686,11 +689,13 @@ final class AccountModel {
         switch error {
         case .invalidEmail?: "Enter a valid email address."
         case .invalidCode?: "That code didn’t work. Check the latest email and try again."
-        case .captchaRequired?: "Verification isn’t available. Try again later."
+        case .invalidPassword?: "That email and password don’t match."
+        case .captchaRequired?: "The verification didn’t go through. Try again."
         case .staleAttempt?, .expired?: "That sign-in expired. Start again."
         case .cancelled?: "Google sign-in was cancelled."
         case .offline?: "Your workouts stay on this iPhone. Try again when you’re connected."
         case .refused?: "Too many attempts. Wait a little and try again."
+        case .blocked?: AccountError.blockedMessage
         case .signInAgain?: "Sign in again to keep syncing. Unsent changes stay on this iPhone."
         case .otherAccount?: "This iPhone holds data for another account. Sign in with that account, or close this and choose Remove account data."
         case .activeWorkout?: "Finish or discard the workout in progress first."

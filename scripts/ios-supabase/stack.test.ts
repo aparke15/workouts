@@ -48,6 +48,40 @@ it('owns only its named stack and removes the temporary project after a client f
   await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
+it('changes Auth on the same stack, and keeps the service key out of what clients get', async () => {
+  vi.stubEnv('WORKOUT_SUPABASE_CLI', undefined);
+  vi.stubEnv('WORKOUT_SUPABASE_CACHE', undefined);
+  const commands: string[][] = [];
+  let port = 51234;
+  execute.mockImplementation((_file, args: string[], _options, callback) => {
+    commands.push(args);
+    callback(null, { stdout: args[0] === '--version' ? cliVersion
+      : `API_URL='http://127.0.0.1:${port}'\nMAILPIT_URL='${mail}'\nANON_KEY='fixture'\nSERVICE_ROLE_KEY='private'` });
+  });
+  const send = vi.fn(async () => Response.json({}));
+  vi.stubGlobal('fetch', send);
+  const account = '7f0c2a4e-0000-4000-8000-000000000000';
+  await withStack(async (stack, scratch, control) => {
+    expect(JSON.stringify(stack)).not.toContain('private');
+    const auth = async () => JSON.parse(await readFile(join(scratch, 'supabase/config.jsonc'), 'utf8')).auth;
+    expect(await auth()).not.toHaveProperty('captcha');
+    await control.configure({ captcha: 'spent' });
+    expect(await auth()).toMatchObject({
+      captcha: { enabled: true, provider: 'turnstile', secret: '3x0000000000000000000000000000000AA' },
+      enable_refresh_token_rotation: true, refresh_token_reuse_interval: 10, jwt_expiry: 3600,
+    });
+    await control.block(account, true);
+    expect(send).toHaveBeenCalledExactlyOnceWith(api + '/auth/v1/admin/users/' + account,
+      expect.objectContaining({ method: 'PUT', redirect: 'error', body: '{"ban_duration":"24h"}' }));
+    await expect(control.block('../settings', true)).rejects.toThrow('Could not change the account');
+    port = 51240;
+    await expect(control.configure({ accessSeconds: 8 })).rejects.toThrow('The restarted stack moved');
+  });
+  const name = commands[1]![commands[1]!.indexOf('--stack') + 1];
+  for (const args of commands.slice(1)) expect(args[args.indexOf('--stack') + 1]).toBe(name);
+  expect(commands.filter(args => args[0] === 'stop')).toHaveLength(2);
+});
+
 it('redacts CLI errors and cleans up even if startup only partially succeeds', async () => {
   vi.stubEnv('WORKOUT_SUPABASE_CLI', undefined);
   vi.stubEnv('WORKOUT_SUPABASE_CACHE', undefined);

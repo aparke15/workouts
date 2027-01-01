@@ -133,15 +133,17 @@ extension TrainingCase {
     }
     fileprivate func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[label].firstMatch
-        if !button.settlesOnScreen() { app.swipeUp() }
+        // The home indicator takes the taps on a button behind it.
+        if !button.settlesOnScreen() || button.frame.midY > app.frame.maxY - 34 { app.swipeUp() }
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 5), label, file: file, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 3))
+        app.letAlertOpen()
         button.tap()
     }
     fileprivate func enter(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let field = app.textFields[label].firstMatch
         XCTAssertTrue(field.exists || field.waitForExistence(timeout: 5), label, file: file, line: line)
-        field.tap()
+        field.focus()
         field.typeText(text)
     }
     fileprivate func checkGuard() {
@@ -158,10 +160,10 @@ extension TrainingCase {
             field.tap()
             field.typeText(text)
         } else {
-            field.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+            field.focus(atEnd: true)
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + text)
         }
-        XCTAssertEqual(field.value as? String, text)
+        field.expectText(text)
     }
 }
 
@@ -227,6 +229,7 @@ extension TrainingTests {
         seeLog("25 lb × 0 logged")
         tap("Finish workout")
         enter("Active minutes", "10081")
+        app.textFields["Active minutes"].firstMatch.expectText("10081")
         XCTAssertFalse(app.buttons["Save and finish"].isEnabled)
         tap("Cancel")
         see("3 of 3 sets logged")
@@ -1316,6 +1319,7 @@ extension TimerTrainingTests {
         XCTAssertEqual(app.textFields["interval.actualRounds"].value as? String, "3")
         tap("Increase extra reps")
         tap("Increase extra reps")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "A button beside the field started editing")
         tap("Workout options")
         tap("Workout note")
         enter("Workout note", "Last round")
@@ -1582,10 +1586,11 @@ extension TimerTrainingTests {
 
 extension TimerTrainingTests {
     private func timerRepeats(_ increase: Bool) {
-        let stepper = app.steppers.firstMatch
-        for _ in 0..<4 where !stepper.isHittable { app.swipeUp() }
-        XCTAssertTrue(stepper.isHittable)
-        stepper.buttons.element(boundBy: increase ? 1 : 0).tap()
+        // On iOS 18 the stepper itself never counts as hittable, only its buttons.
+        let button = app.steppers.firstMatch.buttons.element(boundBy: increase ? 1 : 0)
+        for _ in 0..<4 where !button.isHittable { app.swipeUp() }
+        XCTAssertTrue(button.isHittable)
+        button.tap()
     }
 
     func testStandaloneTimerHiddenRestAndTrial() {
@@ -1615,9 +1620,9 @@ extension TimerTrainingTests {
         timerRepeats(true)
         let rest = app.textFields["Rest between"]
         XCTAssertEqual(rest.value as? String, "45")
-        rest.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+        rest.focus(atEnd: true)
         rest.typeText("oops")
-        XCTAssertEqual(rest.value as? String, "45oops")
+        rest.expectText("45oops")
         tap("Done")
         timerRepeats(false)
         tap("Save changes")
@@ -1650,6 +1655,47 @@ extension TimerTrainingTests {
         tap("Save timer")
         see("Timer saved")
         XCTAssertEqual(app.textFields["Timer name"].value as? String, "Bike")
+    }
+
+    /// On iOS 18, a timer opened right after another one could keep the other's name and times.
+    /// Saving it would have overwritten the timer that was tapped.
+    func testStandaloneTimerOpensWithItsOwnValues() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        launch(minutes: 0)
+        tap("workout.timers")
+        let name = app.textFields["Timer name"], rounds = app.textFields["Block 1 rounds"]
+        func save(_ text: String) {
+            enter("Timer name", text)
+            tap("Done")
+            tap("Save timer")
+            see("Timer saved")
+        }
+        func open(_ button: String, _ title: String, _ block: String, _ count: String) {
+            tap("Back to timers")
+            tap(button)
+            XCTAssertTrue(rounds.waitForExistence(timeout: 5), button)
+            XCTAssertEqual(name.value as? String, title, button)
+            XCTAssertEqual(rounds.value as? String, count, button)
+            see("Block 1 · \(block)")
+        }
+        tap("timers.Tabata")
+        replace("Block 1 rounds", from: "8", with: "4")
+        tap("Done")
+        save("Trial")
+        // The form of a new timer stays open once it's saved.
+        XCTAssertTrue(app.buttons["Save changes"].exists)
+        XCTAssertEqual(name.value as? String, "Trial")
+        XCTAssertEqual(rounds.value as? String, "4")
+        // An empty name reads as its placeholder.
+        open("timers.EMOM", "Timer name", "EMOM", "10")
+        save("Other")
+        open("Edit Trial", "Trial", "Tabata", "4")
+        open("Edit Other", "Other", "EMOM", "10")
+        open("timers.Tabata", "Timer name", "Tabata", "8")
+        enter("Timer name", "Never saved")
+        tap("Done")
+        open("timers.EMOM", "Timer name", "EMOM", "10")
     }
 
     func testStandaloneTimerStaleSaveAndStart() {
@@ -1950,6 +1996,9 @@ extension GymTrainingTests {
         enter("Exercise name", "Row")
         enter("Starting weight", "100")
         tap("Done")
+        // On an iPhone 16 this row is under the home indicator, where a tap doesn't open its menu.
+        let lastSet = app.buttons["exercise.lastSet"]
+        if lastSet.settlesOnScreen(), lastSet.frame.maxY > app.frame.maxY - 34 { app.swipeUp(velocity: .slow) }
         tap("exercise.lastSet")
         tap("AMRAP")
         tap("Save exercise")

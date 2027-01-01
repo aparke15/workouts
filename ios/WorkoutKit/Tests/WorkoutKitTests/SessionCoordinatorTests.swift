@@ -122,6 +122,12 @@ private final class SyntheticAuth: SessionTransport {
         return issue()
     }
 
+    func signIn(email: String, password: String, captcha: String?) async throws -> SessionCredentials {
+        XCTAssertTrue(email == "sample@example.invalid" && password == "password")
+        try await reply(.verify)
+        return issue()
+    }
+
     func exchangeGoogle(code: String, verifier: String) async throws -> SessionCredentials {
         let hash = Data(SHA256.hash(data: Data(verifier.utf8))).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")

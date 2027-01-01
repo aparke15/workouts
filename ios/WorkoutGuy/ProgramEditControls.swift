@@ -82,7 +82,7 @@ struct ProgramNotesField: View {
             .padding(10).frame(minHeight: 72, alignment: .topLeading)
             .background(theme.base, in: .rect(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(focus.wrappedValue == id ? theme.ink : theme.dim))
-            .contentShape(Rectangle())
+            .editsOnTap(reach: 0)
             .accessibilityLabel(label).accessibilityIdentifier(id)
         if notes.utf16.count > Limits.notes {
             Text("Notes can contain up to \(Limits.notes) characters.").foregroundStyle(theme.bad)

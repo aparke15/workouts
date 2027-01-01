@@ -144,8 +144,8 @@ struct ProgramEditor: View {
                         Button("Cancel", systemImage: "xmark") { model.editor = nil }
                             .labelStyle(.iconOnly).disabled(model.saving)
                     }
-                    ToolbarItem(placement: .keyboard) { DismissKeyboard() }
                 }
+                .keyboardDone()
         } else if editing {
             // The other forms have no title. Even an empty one moves them down on iOS 26,
             // and the starting weight ends up behind the keyboard's bar.
@@ -165,7 +165,7 @@ struct ProgramEditor: View {
             case .load(let target, let exercise):
                 ExerciseLoadEditor(target: target, exercise: exercise)
             case .renameDraft(let row, let review):
-                TextField("Program name", text: $name).onAppear { name = row["name"].text ?? "" }
+                TextField("Program name", text: $name).editsOnTap().onAppear { name = row["name"].text ?? "" }
                 Button("Save name") {
                     let title = name
                     model.save { tx, stamp in try tx.renameDraft(row.id, to: title, reviewing: review, stamp) }
@@ -175,14 +175,14 @@ struct ProgramEditor: View {
             case .finished(let entry, let lineup, let startNext):
                 ProgramLineupView(lineup: lineup, finished: entry, startNext: startNext)
             case .day:
-                TextField("Day name", text: $name)
+                TextField("Day name", text: $name).editsOnTap()
                 Button("Save day") {
                     let title = name.trimmed, id = program
                     model.save { tx, stamp in try tx.addDay(program: id, name: title, stamp) }
                 }.disabled(!name.validName)
             case .oneOff:
                 ThemedSection("One-off workout") {
-                    TextField("Workout name (optional)", text: $name)
+                    TextField("Workout name (optional)", text: $name).editsOnTap()
                     Button("Start blank workout") { startOneOff() }
                         .disabled(name.trimmed.utf16.count > Limits.name)
                 }
@@ -208,7 +208,7 @@ struct ProgramEditor: View {
             case .workoutNote(let target, let exercise, let current):
                 ThemedSection(exercise["name"].text ?? "") {
                     TextField("Workout note", text: $note, axis: .vertical)
-                        .lineLimit(3...8)
+                        .lineLimit(3...8).editsOnTap()
                         .onChange(of: exercise.id, initial: true) { note = current }
                         .task(id: exercise.id) {
                             guard let week = model.snapshot?.session?.week else { return }
@@ -261,7 +261,7 @@ struct ProgramEditor: View {
                     if rest == was.rest { rest = now.rest }
                     if progression == was.progression { progression = now.progression }
                 }
-                TextField("Exercise name", text: $name).autocorrectionDisabled()
+                TextField("Exercise name", text: $name).autocorrectionDisabled().editsOnTap()
                     .loadingHistories($pastNames)
                 DoneBeforeNames(name: name, metric: metric.rawValue, histories: pastNames) { name = $0 }
                 if metric == .interval {
@@ -273,7 +273,7 @@ struct ProgramEditor: View {
                     LabeledContent("Starting weight") {
                         TextField("Starting weight", text: $weight, prompt: Text("Optional"))
                             .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                    }
+                    }.editsOnTap()
                     HistoryFills(exercise: ["name": .string(name), "metric": .string(metric.rawValue),
                                             "progression": ["unit": .string(unit)]], histories: pastNames) { load, _ in
                         weight = RecordValue.numeric(load).entryText
@@ -288,6 +288,7 @@ struct ProgramEditor: View {
                 if metric != .interval {
                     let rangeLabel = metric == .time ? "Time range" : "Rep range"
                     LabeledContent(rangeLabel) { TextField(rangeLabel, text: $range).multilineTextAlignment(.trailing) }
+                        .editsOnTap()
                 }
                 if metric == .time && !validRange {
                     Text("Use seconds or minutes, like 30s-45s or 1m.").font(.footnote)
@@ -295,7 +296,7 @@ struct ProgramEditor: View {
                 LabeledContent("Rest (seconds)") {
                     TextField("0–3600", text: $rest).keyboardType(.numberPad)
                         .multilineTextAlignment(.trailing).accessibilityIdentifier("exercise.rest")
-                }
+                }.editsOnTap()
                 if metric == .weighted {
                     Picker("Unit", selection: $unit) {
                         Text("kg").tag("kg")
@@ -311,7 +312,7 @@ struct ProgramEditor: View {
                         LabeledContent("Increment") {
                             TextField("Increment", text: $increment).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                                 .accessibilityIdentifier("exercise.increment")
-                        }
+                        }.editsOnTap()
                     }
                 }
                 if metric != .interval {
@@ -327,7 +328,7 @@ struct ProgramEditor: View {
                     }
                 }
                 TextField("Notes", text: $note, prompt: Text("Notes: cues, setup, tempo"), axis: .vertical)
-                    .lineLimit(2...6)
+                    .lineLimit(2...6).editsOnTap()
                 if note.trimmed.utf16.count > Limits.exerciseNote {
                     Text("Shorten notes to \(Limits.exerciseNote) characters or fewer to save.")
                         .font(.footnote).foregroundStyle(.themeBad)
@@ -368,7 +369,7 @@ struct ProgramEditor: View {
                         Text("Goal weight (\(exercise.unit))")
                         TextField("Weight", text: $weight).keyboardType(.decimalPad)
                             .accessibilityLabel("Goal weight").accessibilityIdentifier("goal.weight")
-                    }.multilineTextAlignment(.trailing)
+                    }.multilineTextAlignment(.trailing).editsOnTap()
                 }
                 // Historical sets can use a different counting convention.
                 let units = timed ? "seconds" : "reps"
@@ -381,7 +382,7 @@ struct ProgramEditor: View {
                     Text(label)
                     TextField(timed ? "Seconds" : "Reps", text: $reps).keyboardType(weighted ? .numberPad : .decimalPad)
                         .accessibilityLabel(label).accessibilityIdentifier(timed ? "goal.seconds" : "goal.reps")
-                }.multilineTextAlignment(.trailing)
+                }.multilineTextAlignment(.trailing).editsOnTap()
                 if weighted {
                     HistoryFills(exercise: exercise, histories: pastNames, fillsReps: true) { load, amount in
                         weight = RecordValue.numeric(load).entryText
@@ -458,8 +459,8 @@ struct ProgramEditor: View {
                     }.disabled(model.saving)
                 }
             }
-            ToolbarItem(placement: .keyboard) { DismissKeyboard() }
         }
+        .keyboardDone()
     }
 
     private var editScope: String {

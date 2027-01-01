@@ -1,9 +1,9 @@
 import Network
 import SwiftUI
 
-/// The policy, help and contact. The pages are built from src/legal on the web.
-enum AppLink: String, CaseIterable, Identifiable {
-    case privacy, support, email
+/// The policy, help, contact and the exercise data's credit. Our pages are built from src/legal on the web.
+enum AppLink: String, Identifiable {
+    case privacy, support, email, credit
 
     static let address = "support@integratedsoftware.dev"
     var id: Self { self }
@@ -13,6 +13,8 @@ enum AppLink: String, CaseIterable, Identifiable {
         case .privacy: "Privacy policy"
         case .support: "Support"
         case .email: "Email support"
+        // RepDB's license asks for this link, in these words (web Sync.tsx).
+        case .credit: "Exercise data by RepDB (repdb.co)"
         }
     }
 
@@ -21,6 +23,7 @@ enum AppLink: String, CaseIterable, Identifiable {
         case .privacy: "hand.raised"
         case .support: "questionmark.circle"
         case .email: "envelope"
+        case .credit: "link"
         }
     }
 
@@ -30,6 +33,7 @@ enum AppLink: String, CaseIterable, Identifiable {
         case .privacy: "workout-guy.pages.dev/privacy.html"
         case .support: "workout-guy.pages.dev/support.html"
         case .email: Self.address
+        case .credit: "repdb.co"
         }
     }
 
@@ -131,13 +135,14 @@ struct SupportCard: View {
                 Text("Questions or problems? Write to \(AppLink.address).")
                     .foregroundStyle(theme.dim)
                     .fixedSize(horizontal: false, vertical: true)
-                ForEach(AppLink.allCases) { link in
+                ForEach([AppLink.privacy, .support, .email]) { link in
                     AppLinkButton(link: link, style: WorkoutButtonStyle(variant: .secondary))
                 }
                 Text("Version \(AppVersion.text)")
                     .font(.footnote).foregroundStyle(theme.dim)
                     .textSelection(.enabled)
                     .accessibilityIdentifier("account.version")
+                AppLinkButton(link: .credit, style: WorkoutButtonStyle(variant: .ghost, size: .small), showsIcon: false)
             }
         }
         .accessibilityElement(children: .contain)

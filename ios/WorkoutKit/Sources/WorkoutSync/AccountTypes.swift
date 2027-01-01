@@ -281,7 +281,7 @@ public enum SessionTransition: Sendable, Equatable {
 /// User-facing failures. Provider text, codes, callback URLs and credentials
 /// never reach this type.
 public enum AccountError: Error, Equatable, Sendable {
-    case notConfigured, invalidEmail, invalidCode, captchaRequired, staleAttempt, cancelled
+    case notConfigured, invalidEmail, invalidCode, invalidPassword, captchaRequired, staleAttempt, cancelled
     case busy, offline, signInAgain, expired, unavailable, storage, refused
     case locked, pendingSignOut, scopeChanged, otherAccount
     case unsentChanges, activeWorkout, pendingDecision, denied, loading
@@ -289,6 +289,11 @@ public enum AccountError: Error, Equatable, Sendable {
     case removalUnfinished
     /// The server refused to delete the account. Nothing was deleted.
     case deletionRefused
+    /// The owner blocked the account, so nobody can sign in to it.
+    case blocked
+
+    /// Here rather than in the app, so the package tests cover it.
+    public static let blockedMessage = "This account is blocked. Write to support@integratedsoftware.dev if you think that’s a mistake."
 
     /// Package errors become AccountError. Anything else passes through.
     static func from(_ error: Error, signingIn: Bool = false) -> Error {
@@ -298,6 +303,7 @@ public enum AccountError: Error, Equatable, Sendable {
             return switch error {
             case .invalidEmail: AccountError.invalidEmail
             case .invalidCode: AccountError.invalidCode
+            case .invalidPassword: AccountError.invalidPassword
             case .captchaRequired: AccountError.captchaRequired
             case .staleAttempt: AccountError.staleAttempt
             case .busy: AccountError.busy
@@ -311,6 +317,7 @@ public enum AccountError: Error, Equatable, Sendable {
             case .scopeChanged: AccountError.scopeChanged
             case .refused: AccountError.refused
             case .denied: AccountError.denied
+            case .blocked: AccountError.blocked
             case .deleted: AccountError.scopeChanged
             }
         }
@@ -344,6 +351,7 @@ public enum AccountError: Error, Equatable, Sendable {
 public enum GoogleCallback: Sendable, Equatable {
     case code(String)
     case cancelled
+    case blocked
     case failed
 
     public static func parse(_ url: URL, scheme: String) -> GoogleCallback? {
@@ -351,12 +359,14 @@ public enum GoogleCallback: Sendable, Equatable {
               parts.scheme?.lowercased() == scheme.lowercased(), parts.host == "auth-callback",
               parts.user == nil, parts.password == nil, parts.port == nil, parts.percentEncodedPath.isEmpty
         else { return nil }
-        if let fragment = parts.fragment, !fragment.isEmpty { return .failed }
         let items = parts.queryItems ?? []
         let errors = items.filter { $0.name == "error" }
+        // Auth repeats an error in the fragment, and calls a block access_denied too.
         if let error = errors.first {
-            return errors.count == 1 && error.value == "access_denied" ? .cancelled : .failed
+            guard errors.count == 1, error.value == "access_denied" else { return .failed }
+            return items.contains { $0.name == "error_code" && $0.value == "user_banned" } ? .blocked : .cancelled
         }
+        if let fragment = parts.fragment, !fragment.isEmpty { return .failed }
         let codes = items.filter { $0.name == "code" }
         guard codes.count == 1, let code = codes[0].value, (8...512).contains(code.utf8.count),
               code.utf8.allSatisfy({ byte in

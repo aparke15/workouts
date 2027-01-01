@@ -6,7 +6,7 @@ import type { Program, SetPlan } from '../domain/types';
 import { SNOOZED_UNTIL, applyRestore, firstDataAt, localLookup, snoozeNudge, snoozedUntil } from './backup';
 import { settingScope } from '../sync/spaceLifecycle';
 import { db, withoutSyncMark } from './db';
-import { loadProgram } from './repo';
+import { clearGoalOverride, loadProgram, logSet, setGoalOverride } from './repo';
 import { TEST_TEMPLATE } from './testFixtures';
 import { createFromTemplate } from './templates';
 import { undoable } from './undo';
@@ -79,6 +79,31 @@ describe('restoring a backup on this phone', () => {
     expect(reverted.name).toBe(other.name);
     expect(reverted.updatedAt).toBeGreaterThanOrEqual(before);
     expect(reverted).toMatchObject({ dirty: 1 });
+  });
+
+  it('keeps the goals set by hand last, whichever rows are newer', async () => {
+    const id = await createFromTemplate(TEST_TEMPLATE, 'my block');
+    const plans = (await db.setPlans.where('programId').equals(id).toArray()).filter((p) => p.week === 3 && p.setNumber === 1);
+    const [kept, brought, cleared] = plans.map((p) => p.id) as [string, string, string];
+    await setGoalOverride(brought, { weight: 70, reps: 5 }, 'week');
+    await setGoalOverride(cleared, { weight: 70, reps: 5 }, 'week');
+    const file = await fileNow();
+    const filed = (planId: string) => file.spaces[0]!.records.setPlans!.find((p) => p.id === planId)! as SetPlan;
+    // Since the backup: one goal set, one cleared. Then the goals were worked out again on the phone the file is from.
+    await setGoalOverride(kept, { weight: 80, reps: 5 }, 'week');
+    await clearGoalOverride(cleared);
+    for (const planId of [kept, cleared]) filed(planId).updatedAt = Date.now() + 1000;
+    // And a goal here that never had a time, in a newer row, as an app from before goal times leaves it.
+    await db.setPlans.update(brought, { override: undefined, overrideAt: undefined, updatedAt: Date.now() + 1000 });
+
+    const { undo } = await restore(file);
+    const goals = async () => (await db.setPlans.bulkGet([kept, brought, cleared])).map((p) => p?.override?.weight);
+    expect(await goals()).toEqual([80, 70, undefined]);
+    await logSet((await db.setPlans.where('programId').equals(id).first())!.id, { weight: 45, reps: 5 });
+    expect(await goals()).toEqual([80, 70, undefined]);
+    expect((await restore(file)).plan.put).toEqual([]);
+    await undo();
+    expect(await goals()).toEqual([80, undefined, undefined]);
   });
 
   it('a second restore of the same file writes nothing', async () => {
