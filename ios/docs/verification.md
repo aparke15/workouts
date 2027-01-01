@@ -8,7 +8,9 @@
 GitHub's Macs, on iOS 18, the oldest version the app supports, iOS 26 and
 iOS 27. Pushing a `release/ios-*` branch starts it. For any other branch,
 push it and start the run by hand. The branch needs the workflow file, so
-merge `main` into an older one first.
+merge `main` into an older one first. The
+[checks of a pull request](../../.github/workflows/test.yml) only cover the web
+app and the shared fixtures, so link the iPhone run in the pull request.
 
 ```sh
 # Everything on one iOS version: 27, 26 or 18
@@ -42,8 +44,8 @@ The account gets five Macs at once, shared by all runs of all branches. A
 full run on one iOS version has three parts on three Macs, so two are left
 for shorter jobs. On all versions it takes all five: each version has five
 parts, and each Mac gets one part of every version, so they finish at about
-the same time. That takes two and a half hours if no other run needs a Mac.
-Shorter jobs then wait for the next free Mac.
+the same time. That takes two and a half to three hours if no other run needs
+a Mac. Shorter jobs then wait for the next free Mac.
 
 Sometimes it is a job's turn, but GitHub has no machine for it. On December
 31, 2026 such jobs started 4 to 30 minutes late, and three were dropped after
@@ -146,10 +148,15 @@ settings of `verify.sh` that Gaius doesn't need:
 
 | Setting | Effect |
 | --- | --- |
-| `SIMULATOR_SLIM=1` | Starts the simulator without the iOS services the app doesn't use, such as widgets, Siri and iCloud. A normal one overloads the machine for ten minutes or longer. [slim.py](../scripts/slim.py) has the list. Shorten it when the app starts to use one of them. It also turns off iOS's noisiest logs, which makes UI tests about a quarter faster |
+| `SIMULATOR_SLIM=1` | Starts the simulator without the iOS services the app doesn't use, such as widgets, Siri and iCloud. A normal one overloads the machine for ten minutes or longer. [slim.py](../scripts/slim.py) has the list. Shorten it when the app starts to use one of them. It also turns off iOS's two noisiest logs, which makes UI tests up to a quarter faster |
 | `SIMULATOR_WORKERS=1` | One simulator at a time, not up to three |
 | `SIMULATOR_IOS=27` | An iPhone 17 on the newest iOS 27, not the one Gaius has. For 18 it's an iPhone 16 |
 | `--build`, `--products`, `--part`, `--report` | Build once, test one part of the suite on each machine, and write what ran for `report` |
+
+A UI test passes on these Macs too if it waits for what it needs, not for a
+fixed time. Ask `settlesOnScreen()` before a tap that follows something
+moving, such as a closing sheet. Check typed text with `expectText()`,
+because `typeText` can return before the app has taken in the last keys.
 
 ## Verify from the repository root
 
@@ -162,12 +169,16 @@ runtime under iOS 26.3.
 ios/scripts/verify.sh
 ```
 
-Run once before merging. The default runs every test once, about 45 minutes
-on Gaius. It builds into empty scratch directories, runs SwiftPM with four
-workers, and creates and deletes a fresh simulator. Add `--passes 2` to
-repeat everything on a second fresh simulator from the same build. Use it
-for changes to shared test helpers, the runner or the Xcode version, and
-before a release. Look for one flaky test by repeating that test alone.
+The full run before a merge belongs on GitHub. Gaius does one run at a time,
+so use it for quick rebuilds while editing Swift, the visual tests, and iOS
+26.3 or 27.3.
+
+The default runs every test once, about 45 minutes on Gaius. It builds into
+empty scratch directories, runs SwiftPM with four workers, and creates and
+deletes a fresh simulator. Add `--passes 2` to repeat everything on a second
+fresh simulator from the same build. Use it for changes to shared test
+helpers, the runner or the Xcode version. Look for one flaky test by
+repeating that test alone.
 The UI target distributes classes across up to three workers. Training
 journeys share helpers and have four classes so long tests can overlap.
 
@@ -217,31 +228,26 @@ test require macOS. The runner fails on missing results or duplicate IDs.
 When moving tests, compare identities and review exclusions and minimum
 counts. New methods run on the simulator by default.
 
-For changes outside `ios/` and `fixtures/`, skip Gaius when the desktop
-checks also confirm that generated parity and replication inputs are
-unchanged. Run native verification if either input changes.
+For changes outside `ios/` and `fixtures/`, skip the iPhone tests when the
+desktop checks also confirm that generated parity and replication inputs are
+unchanged. Run them if either input changes.
 
-### Comparing the two simulator runtimes
+### Comparing iOS versions
 
-The [workflow for pull requests](../../.github/workflows/test.yml) runs on
-Linux. It exercises the web app and shared fixtures. Record the native result
-against the proposed merge tree separately. For the iOS 26 and 27
-regression check in [#216](https://github.com/aparke15/workouts/issues/216),
-use the same checkout and Xcode for both runs.
+A run on all versions on GitHub tests one commit on iOS 18, 26 and 27. Each
+version has its own Xcode there, so when a test fails on only one of them, the
+cause can be iOS or Xcode. To tell them apart, repeat that test on Gaius, where
+one Xcode has both iOS 26.3 and 27.3:
 
 ```sh
-git rev-parse HEAD 'HEAD^{tree}'
-xcodebuild -version
 xcrun simctl list devices available
 # Set IOS26 and IOS27 to the corresponding iPhone 17 UDIDs from that list.
-SIMULATOR_UDID="${IOS26:?choose the iOS 26.3 device}" ios/scripts/verify.sh --passes 2
-SIMULATOR_UDID="${IOS27:?choose the iOS 27.3 device}" ios/scripts/verify.sh --passes 2
+SIMULATOR_UDID="${IOS26:?choose the iOS 26.3 device}" ios/scripts/verify.sh -only-testing:WorkoutGuyUITests/GymTrainingTests
+SIMULATOR_UDID="${IOS27:?choose the iOS 27.3 device}" ios/scripts/verify.sh -only-testing:WorkoutGuyUITests/GymTrainingTests
 ```
 
-Compare the test identifiers across the passes. Record any failure,
-the first failing interaction, and whether a replay on a fresh simulator
-reproduced it. A focused replay helps diagnose a problem. The full runs
-on the repaired source establish the result for the merge.
+Write down the first step that fails, and whether it fails again on a fresh
+simulator.
 
 For changes to backup and import, the [recovery rehearsal](../../docs/specs/iphone-cutover.md)
 uses temporary stores to check the web and Swift exports in both directions.
