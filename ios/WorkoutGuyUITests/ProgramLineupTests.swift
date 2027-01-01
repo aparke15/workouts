@@ -20,6 +20,7 @@ final class ProgramLineupTests: XCTestCase {
         if !button.settlesOnScreen() { app.swipeUp() }
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 5), name, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 4), name, line: line)
+        app.letAlertOpen()
         button.tap()
     }
 

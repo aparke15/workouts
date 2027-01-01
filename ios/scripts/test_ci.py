@@ -20,29 +20,40 @@ def case(name):
 
 class PlanTests(unittest.TestCase):
     def test_everything_is_a_build_and_parts_for_each_version(self):
-        jobs = ci.plan("", "both")
-        self.assertEqual([leg["ios"] for leg in jobs["builds"]], ["27", "26"])
-        self.assertEqual(len(jobs["parts"]), 2 * ci.PARTS)
+        jobs = ci.plan("", "all")
+        self.assertEqual([leg["ios"] for leg in jobs["builds"]], ["27", "26", "18"])
+        self.assertEqual(len(jobs["parts"]), 3 * 5)
         self.assertEqual(jobs["focused"], [])
         self.assertEqual(list(jobs["reports"]), ["swift", *(part["name"] for part in jobs["parts"])])
         self.assertEqual({leg["ios"] for leg in ci.plan("", "26")["parts"]}, {"26"})
 
-    def test_full_runs_leave_two_macs_to_a_few_tests(self):
-        self.assertEqual([part["mac"] for part in ci.plan("", "both")["parts"]], [1, 2, 3] * 2)
+    def test_every_mac_gets_one_part_of_each_version(self):
+        macs = {}
+        for part in ci.plan("", "all")["parts"]:
+            macs.setdefault(part["mac"], []).append((part["ios"], part["part"]))
+        self.assertEqual(sorted(macs), [1, 2, 3, 4, 5])
+        for mine in macs.values():
+            self.assertEqual([ios for ios, _ in mine], ["27", "26", "18"])
+            self.assertEqual(len({part for _, part in mine}), 3, "Not the same tests every time")
+
+    def test_one_version_leaves_two_macs_to_a_few_tests(self):
+        parts = ci.plan("", "18")["parts"]
+        self.assertEqual(sorted(part["mac"] for part in parts), [1, 2, 3])
+        self.assertEqual([part["part"] for part in parts], ["1/3", "2/3", "3/3"])
 
     def test_a_few_tests_take_one_job_for_each_version(self):
-        jobs = ci.plan("--filter 'testA|test B' -only-testing:WorkoutGuyUITests/TrainingTests", "both")
-        self.assertEqual(list(jobs["reports"]), ["focused-ios27", "focused-ios26"])
+        jobs = ci.plan("--filter 'testA|test B' -only-testing:WorkoutGuyUITests/TrainingTests", "all")
+        self.assertEqual(list(jobs["reports"]), ["focused-ios27", "focused-ios26", "focused-ios18"])
         self.assertEqual((jobs["builds"], jobs["parts"]), ([], []))
 
     def test_swift_tests_alone_need_one_job(self):
-        self.assertEqual(list(ci.plan("--filter testReplay", "both")["reports"]), ["focused-ios27"])
+        self.assertEqual(list(ci.plan("--filter testReplay", "all")["reports"]), ["focused-ios27"])
 
     def test_the_report_knows_jobs_by_their_names_in_the_workflow(self):
         workflow = Path(__file__).parents[2] / ".github/workflows/ios-tests.yml"
         names = re.findall(r"^    name: (.+)", workflow.read_text(encoding="utf-8"), re.MULTILINE)
         for tests in ("", "-only-testing:WorkoutGuyUITests"):
-            jobs = ci.plan(tests, "both")
+            jobs = ci.plan(tests, "all")
             for leg in (*jobs["focused"], *jobs["swift"], *jobs["parts"]):
                 filled = [re.sub(r"\$\{\{ matrix\.(\w+) \}\}", lambda key: str(leg.get(key[1])), name) for name in names]
                 self.assertIn(jobs["reports"][leg.get("name", "swift")], filled)
@@ -50,7 +61,7 @@ class PlanTests(unittest.TestCase):
     def test_other_options_stop_the_run_before_it_needs_a_mac(self):
         for tests in ("--part 1/5", "--passes 2", "--filter x --report y", "-only-testing:", "testReplay"):
             with self.subTest(tests), self.assertRaises(SystemExit), patch("sys.stderr"):
-                ci.plan(tests, "both")
+                ci.plan(tests, "all")
 
 
 class ReportTests(unittest.TestCase):

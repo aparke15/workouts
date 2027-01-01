@@ -11,10 +11,12 @@ import verify
 # One GitHub image per iOS version. The Xcode 27 image has no iOS 26, and an iOS 26 downloaded onto it
 # shuts down partway through a run (https://github.com/actions/runner-images/issues/15374).
 MACHINES = {"27": {"runner": "xcode-27", "xcode": "/Applications/Xcode_27.3.app"},
-            "26": {"runner": "macos-26", "xcode": "/Applications/Xcode_26.6.app"}}
-# GitHub runs at most five Macs at once for the whole account. The parts of all full runs share three of them (the
-# concurrency groups of the part jobs), so a few tests don't have to wait until a full run is over.
-PARTS = 3
+            "26": {"runner": "macos-26", "xcode": "/Applications/Xcode_26.6.app"},
+            "18": {"runner": "macos-15", "xcode": "/Applications/Xcode_26.3.app"}}
+# GitHub runs at most five Macs at once for the whole account. Everything on every version, as for a release, takes all
+# five: each version has five parts, and each Mac gets one part of every version. Everything on one version takes three,
+# so other branches can still run a few tests. The concurrency groups of the part jobs hold all runs to this.
+MACS, MACS_FOR_ONE = 5, 3
 SWIFT = "Swift on the Mac"
 # SwiftPM's results only say which tests failed.
 NO_MESSAGE = "The message is in the log of the job that ran it."
@@ -26,14 +28,16 @@ def plan(tests, ios):
     args, only = verify.parse(shlex.split(tests))
     if args.build or args.products or args.part or args.report or args.passes > 1:
         sys.exit("Only --filter and -only-testing: work here")
-    legs = [{"ios": version, **MACHINES[version]} for version in (MACHINES if ios == "both" else [ios])]
+    legs = [{"ios": version, **MACHINES[version]} for version in (MACHINES if ios == "all" else [ios])]
     if args.filter or only:
         # Swift tests run on the Mac itself, so without a simulator test one job is enough.
         focused = [{**leg, "name": f"focused-ios{leg['ios']}"} for leg in (legs if only else legs[:1])]
         return {"focused": focused, "swift": [], "builds": [], "parts": [],
                 "reports": {job["name"]: f"focused, iOS {job['ios']}" for job in focused}}
-    parts = [{**leg, "mac": part, "part": f"{part}/{PARTS}", "name": f"ios{leg['ios']}-{part}of{PARTS}"}
-             for leg in legs for part in range(1, PARTS + 1)]
+    macs = MACS if ios == "all" else MACS_FOR_ONE
+    # A part has the same tests on every version. Its Mac changes, so a long one doesn't make one Mac finish last.
+    parts = [{**leg, "mac": (part + 2 * turn) % macs + 1, "part": f"{part}/{macs}", "name": f"ios{leg['ios']}-{part}of{macs}"}
+             for turn, leg in enumerate(legs) for part in range(1, macs + 1)]
     return {"focused": [], "swift": legs[:1], "builds": legs, "parts": parts,
             "reports": {"swift": f"swift, Xcode {legs[0]['ios']}",
                         **{part["name"]: f"iOS {part['ios']}, part {part['part']}" for part in parts}}}

@@ -20,6 +20,7 @@ final class BackupTests: XCTestCase {
         let button = app.buttons[title].firstMatch
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 6), title, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 3), title, line: line)
+        app.letAlertOpen()
         button.tap()
     }
 
@@ -251,8 +252,8 @@ final class BackupTests: XCTestCase {
         // The picker is a process of its own. Its first start takes over 10 seconds on GitHub's Macs.
         XCTAssertTrue(bar.waitForExistence(timeout: 30), action)
         let cancel = bar.buttons["Cancel"].firstMatch
-        // On iOS 26 the picker for exports opens inside a folder, without a Cancel. The list one level up has it.
-        if !cancel.waitForExistence(timeout: 2) { bar.buttons["BackButton"].firstMatch.tap() }
+        // The picker for exports can open inside a folder, without a Cancel. The list one level up has it.
+        if !cancel.waitForExistence(timeout: 2) { bar.backButton.tap() }
         XCTAssertTrue(cancel.wait(for: \.isHittable, toEqual: true, timeout: 5), action)
         cancel.tap()
         XCTAssertTrue(app.buttons[action].wait(for: \.isHittable, toEqual: true, timeout: 5), action)

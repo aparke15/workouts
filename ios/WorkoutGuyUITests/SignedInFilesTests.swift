@@ -36,6 +36,7 @@ final class SignedInFilesTests: XCTestCase {
         XCTAssertTrue(button.waitForExistence(timeout: 10), title, line: line)
         for _ in 0..<6 where !button.settlesOnScreen() { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 6), title, line: line)
+        app.letAlertOpen()
         button.tap()
     }
 

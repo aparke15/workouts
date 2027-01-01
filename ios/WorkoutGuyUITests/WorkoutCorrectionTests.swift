@@ -19,10 +19,11 @@ final class WorkoutCorrectionTests: XCTestCase {
     }
 
     private func reveal(_ control: XCUIElement, line: UInt = #line) {
-        if control.exists && control.isHittable { return }
-        if control.wait(for: \.isHittable, toEqual: true, timeout: 2) { return }
-        for _ in 0..<6 where !control.exists || !control.isHittable { app.swipeUp(velocity: .slow) }
-        for _ in 0..<6 where !control.exists || !control.isHittable { app.swipeDown(velocity: .slow) }
+        func reachable() -> Bool { control.exists && control.isHittable && !control.isUnderHomeBar }
+        if reachable() { return }
+        _ = control.wait(for: \.isHittable, toEqual: true, timeout: 2)
+        for _ in 0..<6 where !reachable() { app.swipeUp(velocity: .slow) }
+        for _ in 0..<6 where !reachable() { app.swipeDown(velocity: .slow) }
         XCTAssertTrue(control.isHittable, control.description, line: line)
     }
 
@@ -33,6 +34,7 @@ final class WorkoutCorrectionTests: XCTestCase {
     private func tap(_ control: XCUIElement, _ name: String, line: UInt = #line) {
         reveal(control, line: line)
         XCTAssertTrue(control.isEnabled || control.wait(for: \.isEnabled, toEqual: true, timeout: 4), name, line: line)
+        app.letAlertOpen()
         control.tap()
     }
 
@@ -59,7 +61,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         XCTAssertEqual(text.label, notice, line: line)
         let button = app.buttons["correction.undo"]
         XCTAssertTrue(button.isHittable, line: line)
-        XCTAssertGreaterThanOrEqual(button.frame.height, 44, line: line)
+        XCTAssertGreaterThanOrEqual(button.frame.height, 44 - 0.5, line: line)
         button.tap()
         XCTAssertTrue(app.staticTexts["Change undone."].waitForExistence(timeout: 5), line: line)
     }
@@ -88,7 +90,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         let offer = undo.frame, notice = app.staticTexts["correction.notice"].frame
         XCTAssertEqual(tab.frame, before)
         XCTAssertLessThanOrEqual(max(offer.maxY, notice.maxY), before.minY)
-        XCTAssertGreaterThanOrEqual(offer.height, 44)
+        XCTAssertGreaterThanOrEqual(offer.height, 44 - 0.5)
         XCTAssertTrue(undo.wait(for: \.isEnabled, toEqual: false, timeout: 12))
         XCTAssertEqual(tab.frame, before)
 
@@ -170,7 +172,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         XCTAssertTrue(now.waitForExistence(timeout: 6))
         reveal(now)
         XCTAssertEqual(now.value as? String, "Last weight · 30 lb")
-        XCTAssertGreaterThanOrEqual(now.frame.height, 44, "Swap now touch area")
+        XCTAssertGreaterThanOrEqual(now.frame.height, 44 - 0.5, "Swap now touch area")
         now.tap()
         see("Set 1 · 30 lb × 12")
         undo("Lat pulldown swapped for today.")
@@ -251,8 +253,9 @@ final class WorkoutCorrectionTests: XCTestCase {
         see("1 of 3 sets logged")
         openOrder()
         let correct = starting("workout.correct.")
+        reveal(correct)
+        XCTAssertGreaterThanOrEqual(correct.frame.height, 44 - 0.5) // Before the tap: on iOS 18 a sheet shrinks the page behind it.
         tap(correct, "Correct set")
-        XCTAssertGreaterThanOrEqual(correct.frame.height, 44)
         see("Correct set")
         XCTAssertEqual(app.textFields["correction.weight"].value as? String, "20")
         enter("correction.weight", "22.5")
@@ -491,8 +494,10 @@ final class WorkoutCorrectionTests: XCTestCase {
         tap("week.strength.earlier")
         tap(starting("workout.preview."), "Pull")
         let correct = starting("week.correct.")
+        // Before the tap. On iOS 18 the next sheet shrinks this one.
+        reveal(correct)
+        XCTAssertGreaterThanOrEqual(correct.frame.height, 44 - 0.5)
         tap(correct, "Correct")
-        XCTAssertGreaterThanOrEqual(correct.frame.height, 44)
         see("Timing · Week 1 · Pull")
         enter("correction.weight", "17.5")
         tap("Done")

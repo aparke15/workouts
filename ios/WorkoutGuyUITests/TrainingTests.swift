@@ -133,15 +133,17 @@ extension TrainingCase {
     }
     fileprivate func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[label].firstMatch
-        if !button.settlesOnScreen() { app.swipeUp() }
+        // The home indicator takes the taps on a button behind it.
+        if !button.settlesOnScreen() || button.frame.midY > app.frame.maxY - 34 { app.swipeUp() }
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 5), label, file: file, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 3))
+        app.letAlertOpen()
         button.tap()
     }
     fileprivate func enter(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let field = app.textFields[label].firstMatch
         XCTAssertTrue(field.exists || field.waitForExistence(timeout: 5), label, file: file, line: line)
-        field.tap()
+        field.focus()
         field.typeText(text)
     }
     fileprivate func checkGuard() {
@@ -1584,10 +1586,11 @@ extension TimerTrainingTests {
 
 extension TimerTrainingTests {
     private func timerRepeats(_ increase: Bool) {
-        let stepper = app.steppers.firstMatch
-        for _ in 0..<4 where !stepper.isHittable { app.swipeUp() }
-        XCTAssertTrue(stepper.isHittable)
-        stepper.buttons.element(boundBy: increase ? 1 : 0).tap()
+        // On iOS 18 the stepper itself never counts as hittable, only its buttons.
+        let button = app.steppers.firstMatch.buttons.element(boundBy: increase ? 1 : 0)
+        for _ in 0..<4 where !button.isHittable { app.swipeUp() }
+        XCTAssertTrue(button.isHittable)
+        button.tap()
     }
 
     func testStandaloneTimerHiddenRestAndTrial() {
@@ -1993,6 +1996,9 @@ extension GymTrainingTests {
         enter("Exercise name", "Row")
         enter("Starting weight", "100")
         tap("Done")
+        // On an iPhone 16 this row is under the home indicator, where a tap doesn't open its menu.
+        let lastSet = app.buttons["exercise.lastSet"]
+        if lastSet.settlesOnScreen(), lastSet.frame.maxY > app.frame.maxY - 34 { app.swipeUp(velocity: .slow) }
         tap("exercise.lastSet")
         tap("AMRAP")
         tap("Save exercise")

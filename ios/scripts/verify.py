@@ -106,7 +106,8 @@ def template():
         matches = [(runtime, d) for runtime, d in rows if d["udid"] == override]
     else:
         wanted = rf"{re.escape(major)}-\d+(?:-\d+)?" if major else r"26-3(?:-\d+)?"
-        matches = [(runtime, d) for runtime, d in rows if d["name"] == "iPhone 17"
+        phone = "iPhone 16" if major == "18" else "iPhone 17"  # The iPhone 17 came with iOS 26.
+        matches = [(runtime, d) for runtime, d in rows if d["name"] == phone
                    and re.fullmatch(r"com\.apple\.CoreSimulator\.SimRuntime\.iOS-" + wanted, runtime)]
         if major:  # The newest iOS of that version.
             matches = sorted(matches, key=lambda m: [int(n) for n in re.findall(r"\d+", m[0])])[-1:]
@@ -253,6 +254,9 @@ def simulator(name, device_type, runtime):
             if small_mac:
                 slim.turn_off(udid)
             if boot(udid):
+                # Otherwise iOS explains swipe typing on top of the first keyboard that a test opens.
+                simctl("spawn", udid, "defaults", "write", "com.apple.keyboard.preferences",
+                       "DidShowContinuousPathIntroduction", "-bool", "true")
                 if small_mac:
                     slim.turn_off_logs(udid)
                     slim.report(udid)

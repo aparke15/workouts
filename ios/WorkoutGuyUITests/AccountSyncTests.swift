@@ -24,13 +24,21 @@ final class AccountSyncTests: XCTestCase {
         let button = app.buttons[id].firstMatch
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 8), id, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 6), id, line: line)
+        app.letAlertOpen()
         button.tap()
+    }
+
+    /// Taps a button of the page that checks for a person. iOS 27 once took more than eight seconds to
+    /// load it on GitHub's Macs. The app waits 30.
+    private func tapInCheck(_ name: String, line: UInt = #line) {
+        XCTAssertTrue(app.buttons[name].firstMatch.waitForExistence(timeout: 30), name, line: line)
+        tap(name, line: line)
     }
 
     private func type(_ text: String, into id: String, line: UInt = #line) {
         let field = app.textFields[id].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 6), id, line: line)
-        field.tap()
+        field.focus()
         field.typeText(text)
     }
 
@@ -809,13 +817,13 @@ final class AccountSyncTests: XCTestCase {
         tap("signIn.usePassword")
         typePassword("wrong")
         tap("signIn.withPassword")
-        tap("Complete check")
+        tapInCheck("Complete check")
         dismissAlert("That email and password don’t match.")
         tap("signIn.useCode")
         tap("signIn.usePassword")
         typePassword("synthetic-password")
         tap("signIn.withPassword")
-        tap("Complete check")
+        tapInCheck("Complete check")
         XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
         tap("tab.workout")
         see("Own plan", timeout: 12)
@@ -829,7 +837,8 @@ final class AccountSyncTests: XCTestCase {
         let keyboard = app.keyboards.firstMatch, screen = app.windows.firstMatch.frame
         let top = app.navigationBars["Sign in"].frame.maxY
         func gap() -> CGFloat {
-            let bottom = (keyboard.exists ? keyboard.frame.minY - 20 : screen.maxY - 40), frame = button.frame
+            // At its end, the page leaves 16 points below its last button.
+            let bottom = (keyboard.exists ? keyboard.frame.minY - 12 : screen.maxY - 40), frame = button.frame
             return frame.maxY > bottom ? frame.maxY - bottom : min(0, frame.minY - top)
         }
         for _ in 0..<8 where gap() != 0 {
@@ -878,11 +887,11 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["signIn.sent"].exists)
 
         tap("signIn.send")
-        tap("Expire check")
+        tapInCheck("Expire check")
         XCTAssertTrue(app.staticTexts["verification.failed"].waitForExistence(timeout: 6))
         XCTAssertFalse(app.staticTexts["signIn.sent"].exists)
         tap("verification.retry")
-        tap("Complete check")
+        tapInCheck("Complete check")
         XCTAssertTrue(app.staticTexts["signIn.sent"].waitForExistence(timeout: 6))
         type("000000", into: "signIn.code")
         tap("signIn.verify")
@@ -890,7 +899,7 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(app.buttons["verification.cancel"].waitForNonExistence(timeout: 5))
         XCTAssertEqual(app.textFields["signIn.code"].value as? String, "000000")
         tap("signIn.verify")
-        tap("Complete check")
+        tapInCheck("Complete check")
         XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
         tap("tab.workout")
         see("Program A", timeout: 12)
@@ -926,7 +935,7 @@ extension AccountSyncTests {
 
     private func revealEdit(_ id: String, line: UInt = #line) -> XCUIElement {
         let button = app.buttons[id].firstMatch
-        for _ in 0..<6 where !button.settlesOnScreen() {
+        for _ in 0..<6 where !button.settlesOnScreen() || button.isUnderHomeBar {
             let surface = editSurface(for: id)
             if button.exists, let frame = try? button.snapshot().frame,
                !frame.isEmpty, frame.midY < app.frame.midY {

@@ -73,7 +73,7 @@ class VerificationTests(unittest.TestCase):
     def simulators(self, *names, **settings):
         found = {f"com.apple.CoreSimulator.SimRuntime.iOS-{name}":
                  [{"udid": f"{name}-{phone}", "name": phone, "deviceTypeIdentifier": phone}
-                  for phone in ("iPhone 17", "iPhone Air")] for name in names}
+                  for phone in ("iPhone 16", "iPhone 17", "iPhone Air")] for name in names}
         with patch.object(verify, "output", return_value=json.dumps({"devices": found})), patch.dict(
                 verify.os.environ, settings), patch("builtins.print"):
             return verify.template()[0]
@@ -81,6 +81,7 @@ class VerificationTests(unittest.TestCase):
     def test_the_simulator_is_the_pinned_one_or_the_newest_of_a_version(self):
         self.assertEqual(self.simulators("26-2", "26-3-1", "27-0"), "26-3-1-iPhone 17")
         self.assertEqual(self.simulators("26-2", "26-10", "26-9", "27-0", SIMULATOR_IOS="26"), "26-10-iPhone 17")
+        self.assertEqual(self.simulators("18-5", "18-6", "26-3", SIMULATOR_IOS="18"), "18-6-iPhone 16")
         self.assertEqual(self.simulators("26-3", SIMULATOR_UDID="26-3-iPhone Air"), "26-3-iPhone Air")
         with self.assertRaisesRegex(SystemExit, "SIMULATOR_UDID"):
             self.simulators("26-3", SIMULATOR_IOS="27")
@@ -124,9 +125,9 @@ class VerificationTests(unittest.TestCase):
 
     def test_a_simulator_that_hangs_is_replaced_once(self):
         steps, _ = self.use_a_simulator()
-        self.assertEqual(steps, ["create A", "bootstatus A", "test on A", "delete A"])
+        self.assertEqual(steps, ["create A", "bootstatus A", "spawn A", "test on A", "delete A"])
         steps, log = self.use_a_simulator("bootstatus A")
-        self.assertEqual(steps, ["create A", "bootstatus A", "delete A", "create B", "bootstatus B", "test on B", "delete B"])
+        self.assertEqual(steps, ["create A", "bootstatus A", "delete A", "create B", "bootstatus B", "spawn B", "test on B", "delete B"])
         self.assertIn("Simulator A didn't finish starting in 10 minutes", log)
         steps, _ = self.use_a_simulator("bootstatus A", "bootstatus B")
         self.assertEqual(steps, ["create A", "bootstatus A", "delete A", "create B", "bootstatus B", "delete B",
@@ -142,8 +143,8 @@ class VerificationTests(unittest.TestCase):
         def fail():
             raise SystemExit("1 failed")
         steps, _ = self.use_a_simulator("delete A", tests=fail)
-        self.assertEqual(steps, ["create A", "bootstatus A", "test on A", "delete A", "1 failed"])
-        self.assertEqual(self.use_a_simulator("delete A")[0], ["create A", "bootstatus A", "test on A", "delete A"])
+        self.assertEqual(steps, ["create A", "bootstatus A", "spawn A", "test on A", "delete A", "1 failed"])
+        self.assertEqual(self.use_a_simulator("delete A")[0], ["create A", "bootstatus A", "spawn A", "test on A", "delete A"])
 
     def passes(self, *extra):
         with TemporaryDirectory() as folder, patch.object(verify, "run", return_value=0) as run, patch.object(

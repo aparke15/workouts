@@ -45,6 +45,13 @@ extension XCUIElement {
             .withOffset(CGVector(dx: atEnd ? -margin : 0, dy: 0)).tap()
     }
 
+    /// The back button in this navigation bar, or in the app's. Before iOS 26 it
+    /// has no identifier, only the title of the screen before.
+    var backButton: XCUIElement {
+        if #available(iOS 26, *) { return buttons["BackButton"].firstMatch }
+        return (elementType == .navigationBar ? self : navigationBars.firstMatch).buttons.firstMatch
+    }
+
     /// Checks what this field holds, once the app has had time to take in the
     /// last keys. On a slow Mac, typeText returns before that.
     func expectText(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -68,6 +75,13 @@ extension XCUIElement {
 
 @MainActor
 extension XCUIApplication {
+    /// Call before a tap that can be on an alert. iOS 18 ignores taps until the
+    /// alert has finished opening, about half a second.
+    func letAlertOpen() {
+        if #available(iOS 26, *) { return }
+        if alerts.firstMatch.exists { RunLoop.current.run(until: .now.addingTimeInterval(0.6)) }
+    }
+
     func expandWorkoutDay(_ name: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
         let previews = buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'workout.preview.'"))
         let day = name.map { previews.matching(NSPredicate(format: "label CONTAINS[c] %@", $0)).firstMatch }
