@@ -106,6 +106,6 @@ final class ParityTests: XCTestCase {
             "Parity v2 | \(ported.count)/\(operations.count) operations | \(replayed) replayed | \(skipped) skipped | \(used.count) exceptions"
         )
         XCTAssertEqual(ported.count, 48)
-        XCTAssertEqual(replayed, 444)
+        XCTAssertEqual(replayed, 447)
     }
 }

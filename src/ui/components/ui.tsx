@@ -30,7 +30,7 @@ export function Button({
     ghost: 'text-ink active:bg-raised',
     danger: 'bg-raised text-bad border border-bad-line active:bg-bad-pressed',
   };
-  const sizes = { sm: 'h-10 px-3 text-sm', md: 'h-12 px-4 text-base', lg: 'h-16 px-5 text-xl' };
+  const sizes = { sm: 'h-10 px-3 text-sm', md: 'h-12 px-4 text-md', lg: 'h-16 px-5 text-xl' };
   return (
     <button
       type="button"
@@ -257,7 +257,7 @@ export function TabBar() {
             type="button"
             onClick={() => go(t.route)}
             aria-current={t.active ? 'page' : undefined}
-            className={cx('h-16 flex-1 text-base font-bold narrow:text-[5vw]', t.active ? 'text-ink' : 'text-faint')}
+            className={cx('h-16 flex-1 text-md font-bold narrow:text-[5vw]', t.active ? 'text-ink' : 'text-faint')}
           >
             {t.label}
           </button>

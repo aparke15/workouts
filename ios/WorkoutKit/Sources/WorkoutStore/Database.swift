@@ -67,6 +67,7 @@ final class Database {
     #endif
     private var isUsable = true
     private var inTransaction = false
+    private var apart: Int64 = 0
 
     init(url: URL, readOnly: Bool = false) throws {
         self.url = url
@@ -91,7 +92,16 @@ final class Database {
 
     deinit { sqlite3_close_v2(handle) }
 
-    var changes: Int64 { sqlite3_total_changes64(handle) }
+    /// Rows written so far, without those written apart.
+    var changes: Int64 { sqlite3_total_changes64(handle) - apart }
+
+    /// Writes that are no part of the shown space. They leave `changes`, and
+    /// so the space's version, as they were: an open page stays up to date.
+    func apart(_ body: () throws -> Void) rethrows {
+        let before = changes
+        defer { apart += changes - before }
+        try body()
+    }
 
     func enableWAL() throws {
         guard try first("PRAGMA journal_mode = WAL", read: { $0.text(0) }) == "wal" else {

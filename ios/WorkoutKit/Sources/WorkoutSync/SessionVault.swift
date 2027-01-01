@@ -22,7 +22,7 @@ package struct KeychainSessionVault: SessionVault {
     private func query(adding: Bool = false) -> [String: Any] {
         var fields: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "com.aparke15.WorkoutGuy.session." + namespace.uuidString,
+            kSecAttrService as String: "dev.integratedsoftware.workoutguy.session." + namespace.uuidString,
             kSecAttrAccount as String: "current",
             kSecAttrSynchronizable as String: false,
         ]

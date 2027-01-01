@@ -151,7 +151,8 @@ their trainer.
 - The last card on the Account tab, "Trainers and clients"
   (`account.coaching`), opens `CoachingEntryView`. The app root pushes it,
   because a switch rebuilds the Account tab underneath.
-- `AccountCoaching` follows the session. A new scope drops everything the
+- `CoachingSession` follows the session from outside the `NavigationStack`,
+  so it keeps working while the coaching screen is open. A new scope drops everything the
   screen held, and an ended session closes it. There is one `CoachingModel`.
 - The overview sorts by needs attention (the default), quietest or name.
   Quietest puts the longest time since a finished workout first, as on web.

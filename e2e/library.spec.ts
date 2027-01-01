@@ -68,6 +68,7 @@ test('the exercise library: suggestions as you type, a new exercise shared for r
   const admin = await phone();
   await signIn(admin, uniqueEmail('library-admin'));
   await admin.getByRole('button', { name: 'account', exact: true }).click();
+  await expect(admin.getByRole('link', { name: 'Exercise data by RepDB (repdb.co)' })).toHaveAttribute('href', 'https://repdb.co');
   await admin.getByRole('button', { name: /review suggestions \(\d+ waiting\)/ }).click();
   const item = admin.getByRole('article', { name: `suggestion ${name}` });
   await expect(item).toContainText('suggested by 1 account');

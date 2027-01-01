@@ -4,7 +4,8 @@ import WorkoutDomain
 /// This account's copy of the shared exercise library, and its suggestions
 /// not yet sent (web src/db/library.ts). Both belong to the account, so they
 /// survive a space switch and go when it signs out. Signed out there is
-/// neither. Everything is checked again on the way out.
+/// neither. Everything is checked again on the way out. Saving them never
+/// raises the shown space's version.
 extension StoreCommand {
     static let maxWaitingSuggestions = 50
 
@@ -45,7 +46,9 @@ extension StoreCommand {
         guard case .account = space.owner else { return }
         let all = SharedLibrary.combine(list, waiting: try waitingSuggestions())
         try save(.entries, all.compactMap(SharedLibrary.recordValue))
-        try db.execute("UPDATE shared_library SET fetched_at = ? WHERE owner = ?", [.integer(time), owner])
+        try db.apart {
+            try db.execute("UPDATE shared_library SET fetched_at = ? WHERE owner = ?", [.integer(time), owner])
+        }
     }
 
     private var owner: Value { .text(space.owner.namespace) }
@@ -58,7 +61,7 @@ extension StoreCommand {
 
     private func save(_ column: LibraryColumn, _ rows: [RecordValue]) throws {
         let text = String(decoding: try RecordValue.array(rows).jsonData(), as: UTF8.self)
-        try db.execute(column.write, [owner, .text(text)])
+        try db.apart { try db.execute(column.write, [owner, .text(text)]) }
     }
 }
 

@@ -223,15 +223,15 @@ Every operation is in `scripts/parity/ops.ts`; the table below is generated from
 | `perSide.guessPerSide` | check | src/domain/perSide.ts guessPerSide | `{ name: string, metric: Metric }` | PerSide | 13 |
 | `programImport.exportKinds` | check | src/domain/programImport.ts | `{}` | { EXPORT_FORMAT, EXPORT_VERSION, EXPORTED_KINDS, NOT_EXPORTED } | 1 |
 | `repo.addCycles` | command | src/db/repo.ts addCycles | `{ programId: ID, cycles: number }` | null | 2 |
-| `repo.addDay` | command | src/db/repo.ts addDay | `{ programId: ID, name: string, type: DayType }` | ID | 4 |
-| `repo.addExercise` | command | src/db/repo.ts addExercise | `{ dayId: ID, input: ExerciseInput, weeks?: { from?, until? } }` | ID | 15 |
+| `repo.addDay` | command | src/db/repo.ts addDay | `{ programId: ID, name: string, type: DayType }` | ID | 6 |
+| `repo.addExercise` | command | src/db/repo.ts addExercise | `{ dayId: ID, input: ExerciseInput, weeks?: { from?, until? } }` | ID | 22 |
 | `repo.addWeek` | command | src/db/repo.ts addWeek | `{ programId: ID }` | null | 1 |
 | `repo.archiveExercise` | command | src/db/repo.ts archiveExercise | `{ id: ID }` | null | 3 |
 | `repo.changeSetCount` | command | src/db/repo.ts changeSetCount | `{ exerciseId: ID, week: number, delta: number, scope: 'week' \| 'future' }` | null | 4 |
 | `repo.clearGoalOverride` | command | src/db/repo.ts clearGoalOverride | `{ planId: ID }` | null | 1 |
 | `repo.clearLog` | command | src/db/repo.ts clearLog | `{ planId: ID }` | null | 1 |
 | `repo.copyProgram` | command | src/db/repo.ts copyProgram | `{ sourceId: ID, opts: CopyOptions } (a startWeights value of null is the web’s undefined: in the map, no weight)` | ID | 2 |
-| `repo.createProgram` | command | src/db/repo.ts createProgram | `{ input: { name, weeks, isTemplate, notes?, draft?, type? } }` | ID | 6 |
+| `repo.createProgram` | command | src/db/repo.ts createProgram | `{ input: { name, weeks, isTemplate, notes?, draft?, type? } }` | ID | 8 |
 | `repo.deleteDay` | command | src/db/repo.ts deleteDay | `{ id: ID }` | null | 1 |
 | `repo.deleteProgram` | command | src/db/repo.ts deleteProgram | `{ id: ID }` | null | 2 |
 | `repo.endProgram` | command | src/db/repo.ts endProgram | `{ id: ID }` | ID \| null (the program started after it) | 2 |
@@ -241,10 +241,10 @@ Every operation is in `scripts/parity/ops.ts`; the table below is generated from
 | `repo.listDrafts` | query | src/db/repo.ts listDrafts | `{}` | **projection:** the program ids. ID[] | 1 |
 | `repo.listPrograms` | query | src/db/repo.ts listPrograms | `{}` | **projection:** each entry’s program id and name, programType(program) and status. { id, name, type, status }[] | 6 |
 | `repo.listRecentlyDeleted` | query | src/db/repo.ts listRecentlyDeleted | `{ at?: number (default now) }` | **projection:** the program ids. ID[] | 2 |
-| `repo.logSet` | command | src/db/repo.ts logSet | `{ planId: ID, actual: Actuals, done?: boolean (default true) }` | null | 47 |
+| `repo.logSet` | command | src/db/repo.ts logSet | `{ planId: ID, actual: Actuals, done?: boolean (default true) }` | null | 48 |
 | `repo.programHasTraining` | query | src/db/repo.ts programHasTraining | `{ id: ID }` | boolean | 1 |
 | `repo.queueNext` | command | src/db/repo.ts queueNext | `{ id: ID }` | null | 1 |
-| `repo.recommendationsFor` | query | src/db/repo.ts recommendationsFor | `{ sourceId: ID, finishedId: ID }` | ExerciseRecommendation[] ({ exercise, matched?, rec }) | 1 |
+| `repo.recommendationsFor` | query | src/db/repo.ts recommendationsFor | `{ sourceId: ID, finishedId: ID }` | ExerciseRecommendation[] ({ exercise, matched?, rec }) | 4 |
 | `repo.removeLastWeek` | command | src/db/repo.ts removeLastWeek | `{ programId: ID }` | null | 1 |
 | `repo.removeSet` | command | src/db/repo.ts removeSet | `{ planId: ID, scope: 'week' \| 'future' }` | null | 2 |
 | `repo.reopenProgram` | command | src/db/repo.ts reopenProgram | `{ id: ID }` | null | 1 |
@@ -394,7 +394,7 @@ Deliberately out of scope (see the deferred journeys below and `notes` in each c
 | [w1-superset-round-undo-retry](v2/cases/w1-superset-round-undo-retry.json) | America/Chicago | 28 | 14 | programs 1, days 2, exercises 3, setPlans 14, setLogs 5, workouts 1, programStates 1 |
 | [program-regeneration](v2/cases/program-regeneration.json) | Europe/Berlin | 27 | 14 | programs 1, days 2, exercises 6, setPlans 95, setLogs 4, programStates 1 |
 | [program-states](v2/cases/program-states.json) | America/Los_Angeles | 19 | 18 | programs 4, days 4, exercises 10, setPlans 78, programStates 4 |
-| [recommendations-next-goals](v2/cases/recommendations-next-goals.json) | Australia/Sydney | 23 | 36 | programs 3, days 6, exercises 15, setPlans 117, setLogs 12, programStates 1 |
+| [recommendations-next-goals](v2/cases/recommendations-next-goals.json) | Australia/Sydney | 38 | 48 | programs 5, days 8, exercises 22, setPlans 151, setLogs 13, programStates 1 |
 | [w2-workout-timing-pause-resume](v2/cases/w2-workout-timing-pause-resume.json) | America/New_York | 22 | 23 | programs 1, days 2, exercises 5, setPlans 39, setLogs 13, workouts 2, programStates 1 |
 | [w3-quick-swap-give-back-discard](v2/cases/w3-quick-swap-give-back-discard.json) | Europe/London | 34 | 25 | programs 2, days 3, exercises 10, setPlans 48, setLogs 10, exerciseNotes 1, workouts 1, programStates 1 |
 | [w4-finish-early-twice-midnight-edit-delete](v2/cases/w4-finish-early-twice-midnight-edit-delete.json) | America/New_York | 17 | 15 | programs 1, days 2, exercises 5, setPlans 39, setLogs 6, workouts 1, programStates 1 |
