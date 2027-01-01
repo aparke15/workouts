@@ -68,6 +68,7 @@ struct ExerciseHistorySheet: View {
         }) { selected in
             NavigationStack {
                 SetCorrectionView(log: selected.log, onDone: { saved = true })
+                    .keyboardDone("correction.keyboard.done")
             }
             .interactiveDismissDisabled(model.saving)
         }

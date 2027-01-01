@@ -64,7 +64,10 @@ def prepare(ref):
                                 NotificationCenter.default.post(name: .init("controls.scroll"), object: nil)
                             }""")
     replace(workout, "        List {", "        ScrollViewReader { scroll in\n        List {")
-    toolbar = ".toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }"
+    # The keyboard's Done button. Older baselines used the system's bar for it.
+    toolbar = ".keyboardDone(above: logRow, editing: $editing)"
+    if toolbar not in workout.read_text(encoding="utf-8"):
+        toolbar = ".toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }"
     # The transient scroll indicator fades independently of UIKit animations.
     replace(workout, toolbar, toolbar + """
         .scrollIndicators(.hidden)
