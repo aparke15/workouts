@@ -582,6 +582,25 @@ extension WorkoutStoreTests {
         }
     }
 
+    /// Which goal a program copy keeps of several for one set. The web app runs the same cases.
+    func testCopiedGoalCases() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "copied-goals", withExtension: "json"))
+        let file = try JSON(json: Data(contentsOf: url))
+        let plan = try XCTUnwrap(file["plan"].fields)
+        let cases = try XCTUnwrap(file["cases"].elements)
+        XCTAssertFalse(cases.isEmpty)
+        for item in cases {
+            let name = item["name"].text ?? ""
+            let plans = try XCTUnwrap(item["versions"].elements).map { row in
+                JSON.object(plan.merging(try XCTUnwrap(row.fields)) { _, own in own })
+            }
+            XCTAssertTrue(plans.allSatisfy(RecordKind.setPlans.isValid), name)
+            for order in [plans, plans.reversed()] {
+                XCTAssertEqual(GoalMerge.choicePerSet(order).map(\.id), item["kept"].key.map { [$0] } ?? [], name)
+            }
+        }
+    }
+
     private func dated(_ weight: Double?, at: Int64? = nil, updated: Int64 = 1_000, base: Int64 = 20) -> JSON {
         var fields = manual.fields ?? [:]
         fields["override"] = weight.map { GoalPhones.goal($0) }

@@ -35,6 +35,13 @@ list of spaces. The web account tab says "signed in with Apple". Clients were
 always shown by the name their trainer typed. Codes sent to a hidden address
 arrive only after [step 6](#setup).
 
+**Names.** The iPhone asks Apple for the address only. Web can't: Supabase always
+asks for `email` and `name`. Apple sends the name, which the person can edit,
+only when they first allow the app. Supabase saves it in the user's metadata as
+`name` and `full_name` ([its code](https://github.com/supabase/auth/blob/master/internal/api/provider/apple.go)),
+although its guide says the name isn't available there. Neither app reads it,
+and deleting the account deletes it. The privacy policy has to mention it.
+
 **A second account.** Supabase joins sign-ins that share an email address.
 Someone who used email or Google before and now hides their address gets a new,
 empty account. Both sign-in screens warn about this. The first screen of a
@@ -133,7 +140,8 @@ project out of this repository.
    as well as domains, and shows whether the source passes its SPF check. If the
    Gmail address fails, codes need to come from a domain of ours with SPF and DKIM.
    Repeat this step whenever the sending address changes.
-7. **Privacy policy.** Check that it mentions Apple before either button shows.
+7. **Privacy policy.** Check that it mentions Apple, including the name from web,
+   before either button shows.
 8. **Web.** Set `VITE_APPLE_SIGN_IN=true` for a preview build, test it, then set it
    for production and redeploy.
 9. **iPhone.** Select the company's team for the app target and archive. The archive
@@ -154,7 +162,8 @@ Each step can invalidate the ones after it, so keep the order.
 1. iPhone, "Hide My Email". Check that Supabase shows one user with the Apple
    provider. A refusal here is usually the client ID list or the nonce.
 2. Web, same Apple Account. It must reach the **same** user. If it doesn't, the
-   Services ID isn't grouped with the App ID from step 1 of the setup.
+   Services ID isn't grouped with the App ID from step 1 of the setup. Then start
+   on web with a new Apple Account and check which name Supabase saved.
 3. Sign out and ask for an email code at the hidden address. It must arrive.
 4. An account made with email first, then Apple sharing that same address: one
    user. Then the same with a hidden address: a second user, the "new account"

@@ -165,15 +165,14 @@ public enum ProgramAssignment {
         }
         var overrides = [RecordValue]()
         if keepWeights {
-            for plan in sourcePlans where plan["exerciseId"].key == ex.id && plan["override"].fields != nil
-                && !plan.has("deletedAt") {
+            let live = sourcePlans.filter { $0["exerciseId"].key == ex.id && !$0.has("deletedAt") }
+            for plan in GoalMerge.choicePerSet(live) where plan["override"].fields != nil {
                 var fields = plan.fields ?? [:]
                 for key in ["id", "createdAt", "updatedAt", "programId", "exerciseId"] { fields[key] = nil }
                 guard let row = slot(fields) else { throw ProgramAssignmentError.invalidSource }
                 overrides.append(row)
             }
         }
-        guard Set(overrides.map(\.id)).count == overrides.count else { throw ProgramAssignmentError.invalidSource }
         let changes = Goals.generate(exercise: copy, weeks: weeks, plans: overrides, logs: [], frozen: [], current: 1)
         let removed = Set(changes.remove)
         let updated = Dictionary(changes.update.map { ($0.id, $0.goals) }, uniquingKeysWith: { _, last in last })

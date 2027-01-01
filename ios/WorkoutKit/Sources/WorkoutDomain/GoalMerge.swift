@@ -51,6 +51,30 @@ public enum GoalMerge {
         return .object(fields)
     }
 
+    /// For each set (exercise, week, set number) where someone set or cleared
+    /// the goal by hand, the plan with the choice made last. A program can have
+    /// several live plans for one set, from phones that were offline, but a copy
+    /// has one. A tie goes to the newer row, then to the later ID. The source
+    /// itself doesn't go by the choice: it lists them all, and planning it again
+    /// keeps the first ID. The web picks the same way (choicePerSet in
+    /// goalMerge.ts): fixtures/replication/copied-goals.json has the cases.
+    public static func choicePerSet(_ plans: [RecordValue]) -> [RecordValue] {
+        func order(_ plan: RecordValue) -> (Double, Double, RecordKey) {
+            (time(plan), plan["updatedAt"].number ?? 0, plan.id)
+        }
+        var kept = [RecordValue](), index = [[RecordValue]: Int]()
+        for plan in plans where plan["override"].fields != nil || time(plan) != 0 {
+            let set = [plan["exerciseId"], .numeric(plan["week"].number ?? 0), .numeric(plan["setNumber"].number ?? 0)]
+            if let i = index[set] {
+                if order(kept[i]) < order(plan) { kept[i] = plan }
+            } else {
+                index[set] = kept.count
+                kept.append(plan)
+            }
+        }
+        return kept
+    }
+
     /// `picked` over `other`, as someone decided at `at`: newer than both, and
     /// a choice of goal if the goals differ.
     public static func pick(_ picked: RecordValue, over other: RecordValue, at: Int64) -> RecordValue {

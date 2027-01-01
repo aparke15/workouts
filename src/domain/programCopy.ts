@@ -1,4 +1,5 @@
 import { LIMITS } from './checks';
+import { choicePerSet } from './goalMerge';
 import { generatePlans } from './goals';
 import { planIdFor } from './ids';
 import { swapWeek } from './swap';
@@ -28,7 +29,8 @@ export interface CopyRecords {
 }
 
 /**
- * - `keep`: start weights and goal changes (overrides) come along.
+ * - `keep`: start weights and goal changes (overrides) come along. If the source has several plans
+ *   for one set, the goal chosen last does.
  * - `clear`: no start weights and no goal changes.
  * - `startWeights`: an exercise in the map (by source id) starts at the map's value (undefined:
  *   no weight goal); one missing from it keeps the source's. New start weights mean old goal
@@ -120,8 +122,8 @@ export function copyProgram(src: ProgramSource, opts: CopyOptions): CopyRecords 
     });
     const overrides =
       weights === 'keep'
-        ? src.plans
-            .filter((p) => p.exerciseId === ex.id && p.override && p.deletedAt === undefined)
+        ? choicePerSet(src.plans.filter((p) => p.exerciseId === ex.id && p.deletedAt === undefined))
+            .filter((p) => p.override)
             .map(({ id: _i, createdAt: _c, updatedAt: _u, programId: _p, exerciseId: _x, ...p }) => plan(p))
         : [];
     const r = generatePlans({ exercise: copy, programWeeks: program.weeks, plans: overrides, logs: [], frozenWeeks: new Set(), currentWeek: 1 });

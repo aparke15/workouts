@@ -88,19 +88,17 @@ public enum Recommendations {
 }
 
 extension Recommendations {
-    /// Raw repository behavior is retained for web transcript replay.
-    public enum HistoryMode: Sendable { case raw, nextDraft }
-
     /// Live source exercises, matched against the completed program including
     /// archived exercises. Preserve the input order of each exercise's logs.
+    /// Weights are converted to the source exercise's unit. Sets counted
+    /// differently are left out. Web recommendationsFor does the same.
     public static func forProgram(
-        days: [RecordValue], source: [RecordValue], finished: [RecordValue], logs: [RecordValue],
-        history: HistoryMode = .raw
+        days: [RecordValue], source: [RecordValue], finished: [RecordValue], logs: [RecordValue]
     ) -> [RecordValue] {
         func key(_ e: RecordValue) -> String { normalizeName(e["name"].text ?? "") }
         let byName = Dictionary(grouping: finished, by: key)
         let byID = Dictionary(finished.map { ($0["id"], $0) }, uniquingKeysWith: { first, _ in first })
-        let sides = history == .nextDraft ? byID.mapValues { Equipment.perSide(of: $0) } : [:]
+        let sides = byID.mapValues { Equipment.perSide(of: $0) }
         var byLift = [String: [(exercise: RecordValue, set: SetResult)]]()
         for log in logs {
             guard let ex = byID[log["exerciseId"]], let set = SetResult(log) else { continue }
@@ -114,7 +112,7 @@ extension Recommendations {
         return sorted.map { exercise in
             let matches = byName[key(exercise)] ?? []
             let unit = exercise["progression"]["unit"]
-            let target = history == .nextDraft ? Equipment.perSide(of: exercise) : [:]
+            let target = Equipment.perSide(of: exercise)
             func differs(_ ex: RecordValue, _ field: String) -> Bool {
                 (sides[ex["id"]]?[field] == true) != (target[field] == true)
             }
@@ -132,7 +130,7 @@ extension Recommendations {
                     continue
                 }
                 var set = logged
-                if history == .nextDraft, ex["progression"]["unit"] != unit { set.convert(to: unit) }
+                if ex["progression"]["unit"] != unit { set.convert(to: unit) }
                 if set.weight > 0 { sets.append(set) }
             }
             let range = RepRange(exercise["repRange"].text ?? "")

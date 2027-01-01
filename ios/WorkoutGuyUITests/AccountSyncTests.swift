@@ -803,6 +803,7 @@ final class AccountSyncTests: XCTestCase {
         tap("gate.signIn")
         finishSignIn("b@example.invalid")
         XCTAssertTrue(app.alerts["Can’t sign in here yet"].waitForExistence(timeout: 8))
+        app.letAlertOpen()
         app.alerts.buttons["OK"].tap()
         never("sets logged")
         finishSignIn("a@example.invalid")
@@ -821,6 +822,7 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@",
             "including any changes that hadn’t synced")).firstMatch.exists)
         keepScreenshot("offline-removed")
+        app.letAlertOpen()
         alert.buttons["OK"].tap()
         never("Coach plan")
     }
@@ -829,7 +831,7 @@ final class AccountSyncTests: XCTestCase {
         let field = app.textFields["signIn.email"]
         XCTAssertTrue(field.waitForExistence(timeout: 6))
         if let old = field.value as? String, old.contains("@example.invalid") {
-            field.tap()
+            field.focus(atEnd: true)
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
         }
         type(email, into: "signIn.email")

@@ -272,7 +272,7 @@ server contract supports exact replay of the original operation (S4).
   Revocation locks the store and keeps unsent edits for the same owner.
   The server's records don't ask Auth, so a phone that is open when its
   session ends keeps syncing until its access token runs out, an hour at most
-  with the hosted default. A relaunch locks at once.
+  with the hosted default. After a relaunch the first sync locks it.
   Another account cannot take them over (`otherAccount`).
 - **Sign-out** syncs first. Unsent or refused edits, or an active
   workout, need an explicit "Sign out and discard". If the server step
@@ -307,7 +307,7 @@ server, so it needs a connection. "Save a backup" there is the same
 [whole-account backup](phone-backups.md#signed-in-files-119) as on the
 Backups screen, and the account can't be deleted while it's being made.
 
-Sign in with Apple will revoke its token in `AccountModel.deleteAccount`,
+Sign in with Apple ends its access in `AccountModel.deleteAccount`,
 just before the service call. It needs Apple's sheet for a new code, so it
 can't live in the transport, and the account is deleted even if it fails.
 
@@ -397,11 +397,20 @@ decides whether the account may use it.
 
 ### Before live sync is turned on
 
-First, run the current `supabase/schema.sql` on the production database.
-Without `depart_space`, the iPhone sends people to the web to leave a
-trainer or delete a client's space.
-Without `account_deleted`, a deletion that loses its reply can only finish
-by sending it again or signing in again.
+Since 2027-01-01 the production database has account deletion, the password
+rule and goal times. Only the part of `supabase/schema.sql` for leaving and
+deleting a space is missing: the `departures` table, an id for each stay in
+`space_members.membership`, which `my_spaces` returns, and `depart_space`.
+The privacy policy has to name that record first. Until then the iPhone
+sends people to the web to leave a trainer or delete a client's space.
+Running the file again is safe. Afterwards `supabase/checks/goal-times.sql`
+must still pass, and all three values here must be `true`:
+
+```sql
+select public.account_deleted(gen_random_uuid()) as account_deleted,
+  to_regprocedure('public.depart_space(uuid, text, uuid, uuid)') is not null as depart_space,
+  not exists (select 1 from public.space_members where membership is null) as stays;
+```
 
 Features still to build:
 
@@ -437,10 +446,11 @@ project. They change nothing there except the test account's own data:
    out, try again and cancel. The app must stay signed out.
 4. **The Keychain on a signed iPhone.** Sign in, force-quit the app and open
    it again. It must open without a new sign-in. Repeat after restarting the
-   iPhone. Sign out, force-quit and open it. It must be signed out. The
+   iPhone, and in airplane mode. Sign out, force-quit and open it. It must be signed out. The
    [S5 Keychain results](account-recovery.md#storage-and-verification-limits)
    cover simulators only.
-5. Leaving a trainer and deleting a client's space with a lost reply. The
+5. **Leaving and deleting.** Leave a trainer, and delete a client's space,
+   once with a connection that drops after the tap. The
    service needs the current `supabase/schema.sql`: until it has
    `depart_space`, the iPhone sends people to the web for both
    ([trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)).
@@ -451,14 +461,17 @@ rotation is on and the reuse interval, without a sign-in.
 
 Settings to change, in this order:
 
-1. Allow `dev.integratedsoftware.workoutguy://auth-callback` in the
-   production Supabase project's redirect list. It only allows the old
-   `com.aparke15.workoutguy://auth-callback` so far.
-2. Repeat the Google sign-in check with a build that uses the new address.
-3. Remove the old address once the new one works.
+1. Repeat the Google sign-in check with a build that uses the new return
+   address, `dev.integratedsoftware.workoutguy://auth-callback`.
+2. Once that works, remove the old `com.aparke15.workoutguy://auth-callback`
+   from the production Supabase project's redirect list.
 
 Done:
 
+- **New return address, 2027-01-01.** The production project's redirect list
+  allows `dev.integratedsoftware.workoutguy://auth-callback`. Cancelled
+  Google sign-ins, sent without the app, returned to the new address and
+  still to the old one.
 - **Manual check, 2026-12-30.** Signing in with an emailed code and with
   both Google sign-in options worked. Google used the old return address,
   `com.aparke15.workoutguy://auth-callback`. This check didn't cover
@@ -543,7 +556,7 @@ keeps email inside Mailpit. The host run uses an in-memory vault and
 the simulator run uses the disposable simulator's Keychain.
 
 The local test covers this table except cancelling the check or Google's
-browser, which UI tests cover with synthetic answers, and the four
+browser, which UI tests cover with synthetic answers, and the five
 [checks left for the owner](#before-live-sync-is-turned-on). A hosted test
 project is optional. If one becomes available, run the
 [read-only preflight](hosted-supabase.md) before any sign-in or test email.

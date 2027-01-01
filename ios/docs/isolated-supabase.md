@@ -117,8 +117,13 @@ starts from an empty database. All program names and results are synthetic.
 
 On 2026-12-31 the whole run passed on macOS 27.3 with the in-memory vault, at
 [`8972fbc`](https://github.com/aparke15/workouts/commit/8972fbc), in 165 s
-including the Swift build. The tools were the ones above. It hasn't run on a
-simulator yet, because new ones didn't finish starting on Gaius that day.
+including the Swift build. The tools were the ones above.
+
+On 2027-01-01 the whole run also passed on an iPhone 17 simulator with iOS
+26.3.1 and the iOS Keychain, at
+[`d575557`](https://github.com/aparke15/workouts/commit/d5755570), in 225 s.
+Nothing here covers iOS 27 with the later additions, a real iPhone's
+Keychain, the CAPTCHA sheet, Google or real emails.
 
 The first scenario has gained two things since the table above. The second
 account is deleted from the phone, the reply is lost, and a reopened app
@@ -178,7 +183,7 @@ session, so it accepts it until then.
 | --- | --- | --- |
 | Open, online | Reads and sends until the access token runs out, then locks | The same |
 | Open, offline | Training stays open, also past that time. Locks at the first sync after it | Not tested separately. It is the same code |
-| Closed | Nothing opens offline. With a connection it locks at once | The same. A correct email code is refused until the account is unblocked |
+| Closed | Training opens, as the phone can't know yet. It locks at the first sync, which a launch with a connection starts at once | The same. A correct email code is refused until the account is unblocked |
 
 Locked means that no workout can be read, nothing is sent, and the unsent
 changes are kept. After the owner signs in again each set goes up once, and

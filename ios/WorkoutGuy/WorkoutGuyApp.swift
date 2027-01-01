@@ -146,6 +146,7 @@ struct WorkoutGuyApp: App {
                 .workoutAppTheme(appTheme, model: model)
                 .scrollingEndsPresses()
             }
+            .modifier(CoachingSession())
             .environment(model)
             .environment(account)
             .environment(coaching)

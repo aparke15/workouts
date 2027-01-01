@@ -396,8 +396,10 @@ final class IsolatedSupabaseTests: XCTestCase {
         try await editOffline(reopened, XCTUnwrap(synced.trainingScope), recovery: true)
         try await driver.step("logout")
         let recovery = try open()
-        let offline = await recovery.start(online: false)
-        XCTAssertNil(offline.trainingScope)
+        // Offline the phone can't know that the session has ended.
+        let reopenedAgain = await recovery.start(online: false)
+        XCTAssertEqual(reopenedAgain.activity, .offline)
+        XCTAssertNotNil(reopenedAgain.trainingScope)
         let expired = await recovery.sync(online: true)
         XCTAssertEqual(expired.phase, .locked(.signInAgain))
         XCTAssertNil(expired.context)

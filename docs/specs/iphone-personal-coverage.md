@@ -29,15 +29,13 @@ The shared exercise library and the other account features are tracked on #119 t
 - Ending a workout early and deleting a workout ask first. Web does it right away and offers Undo.
 - The app works without an account in version 1. Web builds with sync open on a sign-in page.
 
-**Waiting for a decision under #123:**
+**Approved on January 1, 2027, under #123.** All of these stay for version 1:
 
-| On iPhone | On the web | Suggestion |
+| On iPhone | On the web | Decision |
 | --- | --- | --- |
 | During a workout you can't change programs, correct earlier sets, start a separate timer, back up, restore or switch spaces | All of these work during a workout | Keep for version 1. The one to revisit is switching spaces: a trainer can't look at a client while their own workout is running |
 | Discarding a workout or draft, clearing a set and deleting a timer ask first | Right away, with Undo | Keep, like the approved ones |
 | Opening an outside search from a how-to asks first | Opens it | Keep |
-| Suggested weights for the next program convert between kg and lb, and leave out exercises counted differently per side | Compares the plain numbers, so 100 lb becomes 102.5 in a kg program | Keep, and fix web |
-| Copying a program is refused if two goals set by hand exist for the same set | Copies it, and can leave that set out | Keep, and fix web |
 | The warm-up summary counts only the steps you can see | Can count hidden ones too | Keep |
 | You can add a drop set after the last set of the last day, until you finish | That week can already count as past | Keep |
 | Plates have a **Save** button | Saves each change | Keep |
@@ -114,12 +112,12 @@ Manual goals and logs remain with the source. Activation is a separate choice.
   Native suggestions check effective weight and rep counting with the
   same explicit and inferred settings as web `perSideOf`. They apply
   `weightIn` before the target increment and disclose conversions only
-  for the contributing week. Web `recommendationsFor` and raw fixture
-  replay compare unconverted numbers across counting conventions.
+  for the contributing week. Web `recommendationsFor` does the same, and
+  both replay `recommendations-next-goals`.
 - `testProgramResultsWeightAndRepCountingAfterRestore` checks both
   per-side top sets and their change, excluded history and original or
   blank template weights. The web report omits the per-side qualifier.
-  These web differences, physical VoiceOver and large text remain open.
+  This web difference, physical VoiceOver and large text remain open.
 
 ## Personal program copies update
 

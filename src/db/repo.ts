@@ -6,12 +6,13 @@ import { copyProgram as copyRecords, staysInCopy } from '../domain/programCopy';
 import { cleanTags } from '../domain/tags';
 import { canUnskip, currentWeek, frozenWeeksFor, type ProgramSnapshot } from '../domain/progress';
 import { activeOf, effectiveState, entriesOf, programType, resolved, transition, type ProgramAction, type ProgramEntry, type Transition } from '../domain/programState';
-import { normalizeName, recommendStartWeight, type LoggedSet, type Recommendation } from '../domain/recommend';
+import { weightIn } from '../domain/history';
+import { countsForStart, lastWeekSets, normalizeName, recommendStartWeight, type LoggedSet, type Recommendation } from '../domain/recommend';
 import { parseRepRange } from '../domain/repRange';
 import { judgedAgainstGoal } from '../domain/setTypes';
 import { LIMITS } from '../domain/validate';
 import { linkToNext } from '../domain/superset';
-import type { PerSide } from '../domain/perSide';
+import { perSideOf, type PerSide } from '../domain/perSide';
 import type { Bar } from '../domain/plates';
 import type { IntervalTimer } from '../domain/intervals';
 import type {
@@ -432,14 +433,21 @@ export async function copyProgram(sourceId: ID, opts: CopyOptions): Promise<ID> 
 
 export interface ExerciseRecommendation {
   exercise: Exercise;
-  /** The matching exercise in the finished program, if any. */
+  /** The matching exercise in the finished program, if any: the same name, counted the same way. */
   matched?: Exercise;
   rec: Recommendation;
+  /** The week `rec` is from has sets logged in the other unit. */
+  converted?: true;
+  /** Sets were left out because this was per side in one program and not in the other. */
+  excluded?: 'weight' | 'amount' | 'both';
 }
 
 /**
  * Start-weight recommendations for every weighted exercise in `sourceId` (the structure the
  * next program will copy), based on what was logged in `finishedId`. Matched by exercise name.
+ * Weights are converted to the source exercise's unit. Sets whose weight or reps were counted
+ * differently (per side or not) are left out, never halved or doubled. The iPhone app does the same
+ * (Recommendations.swift); both replay fixtures/parity/v2/cases/recommendations-next-goals.json.
  */
 export async function recommendationsFor(sourceId: ID, finishedId: ID): Promise<ExerciseRecommendation[]> {
   const source = await mustLoad(sourceId);
@@ -455,12 +463,31 @@ export async function recommendationsFor(sourceId: ID, finishedId: ID): Promise<
     .sort((a, b) => (dayOrder.get(a.dayId) ?? 0) - (dayOrder.get(b.dayId) ?? 0) || a.order - b.order)
     .map((exercise) => {
       const matches = byName.get(normalizeName(exercise.name)) ?? [];
-      const ids = new Set(matches.map((m) => m.id));
-      const sets: LoggedSet[] = finished.logs
-        .filter((l) => ids.has(l.exerciseId))
-        .map((l) => ({ week: l.week, weight: l.actualWeight, reps: l.actualReps, done: l.done, type: l.type }));
-      const rec = recommendStartWeight(sets, parseRepRange(exercise.repRange), exercise.progression.increment);
-      return { exercise, matched: matches[0], rec };
+      const { unit, increment } = exercise.progression;
+      const side = perSideOf(exercise);
+      const differs = (e: Exercise, what: keyof PerSide) => (perSideOf(e)[what] === true) !== (side[what] === true);
+      const byId = new Map(matches.map((m) => [m.id, { unit: m.progression.unit, weight: differs(m, 'weight'), amount: differs(m, 'amount') }]));
+      const left = { weight: false, amount: false };
+      const sets: (LoggedSet & { converted: boolean })[] = [];
+      for (const l of finished.logs) {
+        const from = byId.get(l.exerciseId);
+        const set = { week: l.week, weight: l.actualWeight, reps: l.actualReps, done: l.done, type: l.type };
+        if (!from || !countsForStart(set)) continue;
+        if (from.weight || from.amount) {
+          left.weight ||= from.weight;
+          left.amount ||= from.amount;
+        } else sets.push({ ...set, weight: weightIn(set.weight!, from.unit, unit), converted: from.unit !== unit });
+      }
+      const rec = recommendStartWeight(sets, parseRepRange(exercise.repRange), increment);
+      const converted = rec.kind !== 'none' && lastWeekSets(sets).some((s) => s.converted);
+      const excluded = left.weight && left.amount ? 'both' : left.weight ? 'weight' : left.amount ? 'amount' : undefined;
+      return {
+        exercise,
+        matched: matches.find((m) => !differs(m, 'weight') && !differs(m, 'amount')),
+        rec,
+        ...(converted ? { converted } : {}),
+        ...(excluded ? { excluded } : {}),
+      };
     });
 }
 

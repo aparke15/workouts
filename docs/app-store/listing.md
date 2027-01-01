@@ -11,7 +11,7 @@
 | Oldest supported version | iOS 18 (from the build, not typed in) |
 | Primary language | English (U.S.) |
 
-The bundle ID can't change after the first build is uploaded. It isn't shown to people, so it also works if the app gets another name. The project gets this ID from `feat/privacy-and-support`.
+The bundle ID can't change after the first build is uploaded. It isn't shown to people, so it also works if the app gets another name. The Xcode project uses this ID.
 
 ## Name
 

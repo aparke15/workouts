@@ -67,6 +67,10 @@ export default function AccountScreen() {
         <a className="text-center text-sm text-dim underline underline-offset-2" href="/privacy.html">
           privacy policy
         </a>
+        {/* RepDB's license asks for this link, in these words. */}
+        <a className="text-center text-sm text-dim underline underline-offset-2" href="https://repdb.co" target="_blank" rel="noopener noreferrer">
+          Exercise data by RepDB (repdb.co)
+        </a>
       </main>
     </>
   );

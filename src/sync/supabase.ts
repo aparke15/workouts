@@ -116,7 +116,11 @@ export async function signInWithGoogle(): Promise<void> {
   fail(error);
 }
 
-/** Apple: the same redirect as Google's. Supabase asks Apple for the address, which the person may hide. */
+/**
+ * Apple: the same redirect as Google's. Supabase always asks Apple for the address, which the person may hide,
+ * and a name. Apple sends the name only the first time, and Supabase keeps it in the user's metadata.
+ * The app never reads it.
+ */
 export async function signInWithApple(): Promise<void> {
   const { error } = await must().auth.signInWithOAuth({ provider: 'apple', options: { redirectTo: `${location.origin}/` } });
   fail(error);

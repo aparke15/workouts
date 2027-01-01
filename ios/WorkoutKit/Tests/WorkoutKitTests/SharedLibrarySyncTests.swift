@@ -78,6 +78,44 @@ final class SharedLibrarySyncTests: XCTestCase {
         XCTAssertEqual(names.count, 2, "a failed refresh keeps the saved copy")
     }
 
+    /// A page holds the lineup it showed and refuses to act on an older one.
+    /// The library is no part of it, so a refresh can't refuse the next tap.
+    func testLibraryChangesNeverMakeAnOpenPageOutOfDate() async throws {
+        let remote = server()
+        remote.seedLibrary()
+        let phone = try await phone(remote), scope = phone.scope
+        let lineup = try await phone.account.perform(in: scope) { try $0.programLineup() }
+        func stillCurrent(_ message: String, line: UInt = #line) async throws {
+            do { try await phone.account.perform(in: scope) { try $0.checkLineup(lineup) } }
+            catch { XCTFail("\(message): \(error)", line: line) }
+        }
+        let changed = await phone.refresh()
+        XCTAssertTrue(changed)
+        try await stillCurrent("after a refresh")
+        try await phone.share("Synthetic one")
+        try await stillCurrent("after queueing a suggestion")
+        await phone.refresh()
+        let waiting = try await phone.waiting()
+        XCTAssertEqual(waiting, [])
+        try await stillCurrent("after sending it")
+        try await phone.account.perform(in: scope) {
+            try $0.checkLineup(lineup)
+            try $0.startWorkout(program: "program-a", day: "program-a-day", week: 1, TrainingWrite(at: 1, ids: SystemIDs()))
+        }
+
+        // Saved together with a record, it still counts.
+        let item = try XCTUnwrap(LibrarySuggestion(name: "Synthetic two", metric: "time"))
+        let before = try await phone.account.perform(in: scope) { try $0.programLineup() }
+        try await phone.account.perform(in: scope) {
+            try $0.setActiveSession(nil)
+            try $0.queueSuggestion(item)
+        }
+        do {
+            try await phone.account.perform(in: scope) { try $0.checkLineup(before) }
+            XCTFail("a changed workout must make the page out of date")
+        } catch {}
+    }
+
     func testSuggestionsWaitOfflineThenShowAsPendingUntilApproved() async throws {
         let remote = server()
         let phone = try await phone(remote), other = try await self.phone(remote, "b@example.invalid")

@@ -217,7 +217,7 @@ export function IntervalRunner({
           {phase.label && <div className="max-w-full truncate text-3xl font-bold">{phase.label}</div>}
           <div className="text-[min(32vw,9rem)] font-bold leading-none tabular-nums">{clock(leftWhole)}</div>
           {sub && <div className="text-lg font-semibold opacity-80">{sub}</div>}
-          {phases[pos.index + 1] && <div className="text-base opacity-75">{nextLine(phases[pos.index + 1])}</div>}
+          {phases[pos.index + 1] && <div className="text-md opacity-75">{nextLine(phases[pos.index + 1])}</div>}
         </div>
       )}
 
