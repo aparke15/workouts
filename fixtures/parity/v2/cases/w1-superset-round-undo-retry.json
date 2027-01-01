@@ -1702,8 +1702,8 @@
   },
   "setup": [],
   "source": {
-    "commit": "4d00fdb3c2a82b2d60a265207f81c3fcc526c2ee",
-    "tree": "414f1dc5f839550eac4825e119abd9bf3d24e1cd"
+    "commit": "a8dc8e50daaf0491afe2c7256cf3f4e48c0e97bb",
+    "tree": "56821aa885e9b877e204d9d839dfe8c827409834"
   },
   "title": "W1: two-day program with a superset and a manual goal; log a round, undo the last set and record it again; a failed write changes nothing and the retry lands",
   "zone": "America/Chicago"
