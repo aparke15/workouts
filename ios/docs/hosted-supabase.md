@@ -53,10 +53,9 @@ Google enabled, codes in both email templates, and the
 [verification page](https://github.com/aparke15/workouts/pull/254) served
 with the Turnstile script and frame allowed.
 
-The redirect list contains `com.aparke15.workoutguy://auth-callback`, an
-address the app no longer uses. The app now declares
-`dev.integratedsoftware.workoutguy` in Debug and Release, so the callback
-check above fails until the new address is allowed. Follow the
+Since 2027-01-01 the redirect list contains the address the app uses in
+Debug and Release, `dev.integratedsoftware.workoutguy://auth-callback`. The
+old `com.aparke15.workoutguy://auth-callback` is still on it too. Follow the
 [steps before live sync](auth-sync.md#before-live-sync-is-turned-on),
 which also list what has been tried by hand and what is still open.
 
