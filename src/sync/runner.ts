@@ -623,6 +623,9 @@ export async function refreshLibrary(force = false): Promise<void> {
 
 export const libraryIsAdmin = () => sb.libraryIsAdmin();
 export const libraryPending = () => sb.libraryPending();
+/** What everyone has now, for an admin to withdraw from. Fresh, not this phone's copy. */
+export const libraryApproved = async (): Promise<SharedEntry[]> =>
+  ((await sb.libraryList()) ?? []).map(parseSharedEntry).filter((x): x is SharedEntry => x?.status === 'approved');
 
 export async function libraryReview(...args: Parameters<typeof sb.libraryReview>): Promise<void> {
   await sb.libraryReview(...args);

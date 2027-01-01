@@ -10,6 +10,8 @@ import {
   type HowToSection,
 } from '../domain/howto';
 import { findInLibrary, libraryKey, mainMuscles, type LibraryEntry, type SharedEntry } from '../domain/library';
+import { canReport } from '../domain/report';
+import { ReportProblem } from './Report';
 import { useLibrary } from './components/LibraryPicker';
 import { BottomSheet, Button, inputCls } from './components/ui';
 
@@ -212,6 +214,7 @@ export function HowTo({ entry, howto }: { entry: LibraryEntry | SharedEntry; how
         </a>
       )}
       <p className="text-xs text-dim">general guidance; your trainer&apos;s notes come first.</p>
+      {canReport(entry) && <ReportProblem about={entry} />}
     </div>
   );
 }

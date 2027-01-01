@@ -9,8 +9,6 @@ interface ImportMetaEnv {
   readonly VITE_GOOGLE_SIGN_IN?: string;
   /** "true" shows "Continue with Apple". Set the Apple provider up in Supabase first (ios/docs/apple-sign-in.md). */
   readonly VITE_APPLE_SIGN_IN?: string;
-  /** Contact address shown on the privacy policy (read at build time only). */
-  readonly VITE_CONTACT_EMAIL?: string;
   /** Cloudflare Turnstile site key. Set it once CAPTCHA is on in Supabase (Authentication → Attack Protection). */
   readonly VITE_TURNSTILE_SITE_KEY?: string;
 }

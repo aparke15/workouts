@@ -14,6 +14,7 @@ struct AccountGateView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 content
+                SupportLinks()
             }
             .padding()
             .frame(maxWidth: 560)
