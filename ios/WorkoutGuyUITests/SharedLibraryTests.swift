@@ -66,6 +66,7 @@ final class SharedLibraryTests: XCTestCase {
     }
 
     private func addToProgramA() {
+        app.expandWorkoutDay()
         let add = app.buttons["Add exercise to A"].firstMatch
         see(add, timeout: 15)
         reveal(add)
@@ -170,7 +171,6 @@ final class SharedLibraryTests: XCTestCase {
 
         // Another metric is chosen first: the name brings back how it was logged.
         let add = app.buttons["Add exercise for today"].firstMatch
-        see(add)
         reveal(add)
         add.tap()
         tap("Reps only")
