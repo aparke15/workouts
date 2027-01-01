@@ -254,6 +254,9 @@ final class CoachingRuleTests: XCTestCase {
         }
         let rows: [(String, ClientSummary?)] = [("b", summary(0, 5)), ("a", summary(1, 9)), ("c", nil), ("d", summary(1, 2))]
         XCTAssertEqual(ClientOverviewRules.sortNeedsAttention(rows, name: { $0.0 }, summary: { $0.1 }).map { $0.0 }, ["d", "a", "c", "b"])
+        XCTAssertEqual(ClientOverviewRules.sortQuietest(rows, name: { $0.0 }, summary: { $0.1 }).map { $0.0 }, ["c", "d", "b", "a"])
+        let ties: [(String, ClientSummary?)] = [("riley", summary(2, 5)), ("Casey", summary(0, 5)), ("sam", summary(0, nil))]
+        XCTAssertEqual(ClientOverviewRules.sortQuietest(ties, name: { $0.0 }, summary: { $0.1 }).map { $0.0 }, ["sam", "Casey", "riley"])
         XCTAssertEqual(rules.sinceLabel(rules.dates.startOfDay(now), now: now), "today")
         XCTAssertEqual(rules.sinceLabel(rules.dates.startOfDay(now - CoachingCalendar.dayMs), now: now), "yesterday")
         XCTAssertEqual(rules.sinceLabel(rules.dates.startOfDay(now - 20 * CoachingCalendar.dayMs), now: now), "2 weeks ago")

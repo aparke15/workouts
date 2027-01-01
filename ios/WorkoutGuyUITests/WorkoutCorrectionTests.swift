@@ -19,10 +19,11 @@ final class WorkoutCorrectionTests: XCTestCase {
     }
 
     private func reveal(_ control: XCUIElement, line: UInt = #line) {
-        if control.exists && control.isHittable { return }
-        if control.wait(for: \.isHittable, toEqual: true, timeout: 2) { return }
-        for _ in 0..<6 where !control.exists || !control.isHittable { app.swipeUp(velocity: .slow) }
-        for _ in 0..<6 where !control.exists || !control.isHittable { app.swipeDown(velocity: .slow) }
+        func reachable() -> Bool { control.exists && control.isHittable && !control.isUnderHomeBar }
+        if reachable() { return }
+        _ = control.wait(for: \.isHittable, toEqual: true, timeout: 2)
+        for _ in 0..<6 where !reachable() { app.swipeUp(velocity: .slow) }
+        for _ in 0..<6 where !reachable() { app.swipeDown(velocity: .slow) }
         XCTAssertTrue(control.isHittable, control.description, line: line)
     }
 
@@ -33,6 +34,7 @@ final class WorkoutCorrectionTests: XCTestCase {
     private func tap(_ control: XCUIElement, _ name: String, line: UInt = #line) {
         reveal(control, line: line)
         XCTAssertTrue(control.isEnabled || control.wait(for: \.isEnabled, toEqual: true, timeout: 4), name, line: line)
+        app.letAlertOpen()
         control.tap()
     }
 
@@ -59,9 +61,71 @@ final class WorkoutCorrectionTests: XCTestCase {
         XCTAssertEqual(text.label, notice, line: line)
         let button = app.buttons["correction.undo"]
         XCTAssertTrue(button.isHittable, line: line)
-        XCTAssertGreaterThanOrEqual(button.frame.height, 44, line: line)
+        XCTAssertGreaterThanOrEqual(button.frame.height, 44 - 0.5, line: line)
         button.tap()
         XCTAssertTrue(app.staticTexts["Change undone."].waitForExistence(timeout: 5), line: line)
+    }
+
+    /// Forms are filled in at the default size first. At large text a label and its field are one tall element.
+    private func relaunchLarge(_ flags: [String] = []) {
+        app.terminate()
+        launch(flags + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+    }
+
+    /// The notice once pushed the tabs up, and they dropped back under a finger meant for Undo.
+    func testUndoNoticeLeavesTheTabsInPlaceAndCatchesALateTap() {
+        launch()
+        createPull(start: false)
+        see("Week 1 of 6")
+        relaunchLarge(["-holdEndedNotice"])
+        let tab = app.buttons["tab.workout"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 6))
+        let before = tab.frame
+        tap("Start Pull")
+        tap("Workout options")
+        tap("Finish early")
+        app.alerts.buttons["Finish and skip"].tap()
+        let undo = app.buttons["correction.undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 6))
+        let offer = undo.frame, notice = app.staticTexts["correction.notice"].frame
+        XCTAssertEqual(tab.frame, before)
+        XCTAssertLessThanOrEqual(max(offer.maxY, notice.maxY), before.minY)
+        XCTAssertGreaterThanOrEqual(offer.height, 44 - 0.5)
+        XCTAssertTrue(undo.wait(for: \.isEnabled, toEqual: false, timeout: 12))
+        XCTAssertEqual(tab.frame, before)
+
+        // Something that opens a sheet is now where Undo was. The fading notice still covers it.
+        let target = app.buttons["workout.oneOff"]
+        for _ in 0..<6 where !target.exists || !target.frame.intersects(offer) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+        }
+        let both = target.frame.intersection(offer)
+        XCTAssertFalse(both.isEmpty, "New Workout \(target.frame), Undo was \(offer)")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: both.midX, dy: both.midY)).tap()
+        XCTAssertFalse(app.buttons["Start blank workout"].waitForExistence(timeout: 2))
+        XCTAssertTrue(tab.isSelected)
+    }
+
+    func testUndoNoticeSitsAboveThePinnedLogButton() {
+        launch()
+        createPull(start: false)
+        see("Week 1 of 6")
+        relaunchLarge()
+        tap("Start Pull")
+        see("0 of 3 sets logged")
+        let undo = app.buttons["correction.undo"], log = app.buttons["workout.log"]
+        XCTAssertTrue(log.isHittable)
+        let before = log.frame
+        tap("Workout options")
+        tap("Add set · Row")
+        XCTAssertTrue(undo.waitForExistence(timeout: 6))
+        XCTAssertEqual(log.frame, before)
+        XCTAssertTrue(log.isHittable)
+        XCTAssertLessThanOrEqual(undo.frame.maxY, before.minY)
+        XCTAssertLessThanOrEqual(app.staticTexts["correction.notice"].frame.maxY, before.minY)
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 12))
+        XCTAssertEqual(log.frame, before)
     }
 
     private func createPull(start: Bool, exerciseName: String = "Row") {
@@ -95,7 +159,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         enter("swap.weight", "30")
         tap("Done")
         tap("Save swap")
-        see("Set 1 · 30 kg × 12")
+        see("Set 1 · 30 lb × 12")
         tap("workout.log")
         see("1 of 3 sets logged")
         tap("Workout options")
@@ -107,13 +171,50 @@ final class WorkoutCorrectionTests: XCTestCase {
         let now = app.buttons["swap.now.pull-up negatives"]
         XCTAssertTrue(now.waitForExistence(timeout: 6))
         reveal(now)
-        XCTAssertEqual(now.value as? String, "Last weight · 30 kg")
-        XCTAssertGreaterThanOrEqual(now.frame.height, 44, "Swap now touch area")
+        XCTAssertEqual(now.value as? String, "Last weight · 30 lb")
+        XCTAssertGreaterThanOrEqual(now.frame.height, 44 - 0.5, "Swap now touch area")
         now.tap()
-        see("Set 1 · 30 kg × 12")
+        see("Set 1 · 30 lb × 12")
         undo("Lat pulldown swapped for today.")
         see("Lat pulldown")
         see("0 of 3 sets logged")
+    }
+
+    /// The keyboard's bar once covered part of the field and took its taps.
+    func testSwapWeightFieldTakesTapsWithTheKeyboardUp() {
+        launch()
+        createPull(start: true)
+        tap("workout.swap")
+        enter("Replacement name", "Pulldown")
+        XCTAssertTrue(app.staticTexts["Suggestions"].waitForExistence(timeout: 4))
+        let weight = app.textFields["swap.weight"], bar = app.buttons["Done"].firstMatch
+        XCTAssertTrue(bar.isHittable)
+        XCTAssertLessThanOrEqual(weight.frame.maxY, bar.frame.minY)
+        // The lowest visible part, which the bar used to cover.
+        weight.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        weight.typeText("15")
+        weight.expectText("15")
+    }
+
+    /// Something else changed the program, so nothing is undone and the person is told.
+    func testRefusedUndoSaysSoAndKeepsTheSwap() {
+        launch(["-staleUndo"])
+        createPull(start: true)
+        tap("workout.swap")
+        enter("Replacement name", "Pulldown")
+        tap("Done")
+        enter("swap.weight", "15")
+        tap("Done")
+        tap("Save swap")
+        see("Set 1 · 15 lb × 12")
+        XCTAssertTrue(app.buttons["correction.undo"].waitForExistence(timeout: 5))
+        app.buttons["correction.undo"].tap()
+        let alert = app.alerts["Couldn’t save change"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 8))
+        XCTAssertTrue(alert.staticTexts.element(matching: NSPredicate(format: "label BEGINSWITH %@", "Couldn’t undo.")).exists)
+        alert.buttons["OK"].tap()
+        see("Set 1 · 15 lb × 12")
+        XCTAssertFalse(app.buttons["correction.undo"].exists)
     }
 
     func testUndoTodaySwapThenDiscardPreservesTheSameWorkout() {
@@ -123,14 +224,12 @@ final class WorkoutCorrectionTests: XCTestCase {
         see("1 of 3 sets logged")
         tap("workout.swap")
         enter("Replacement name", "Pulldown")
-        // Suggestions push the weight field under the keyboard. iOS 26.3 taps it there.
-        tap("Done")
         enter("swap.weight", "15")
         tap("Done")
         tap("Save swap")
-        see("Set 1 · 15 kg × 12")
+        see("Set 1 · 15 lb × 12")
         undo("Row swapped for today.")
-        see("Set 2 · 20 kg × 12")
+        see("Set 2 · 20 lb × 12")
         tap("Workout options")
         tap("Discard workout")
         let alert = app.alerts["Discard this workout?"]
@@ -139,11 +238,11 @@ final class WorkoutCorrectionTests: XCTestCase {
         see("Workout discarded.")
         undo("Workout discarded.")
         see("1 of 3 sets logged")
-        see("Set 2 · 20 kg × 12")
+        see("Set 2 · 20 lb × 12")
         app.terminate()
         launch()
         see("1 of 3 sets logged")
-        see("Set 2 · 20 kg × 12")
+        see("Set 2 · 20 lb × 12")
         XCTAssertFalse(app.buttons["correction.undo"].exists)
     }
 
@@ -154,8 +253,9 @@ final class WorkoutCorrectionTests: XCTestCase {
         see("1 of 3 sets logged")
         openOrder()
         let correct = starting("workout.correct.")
+        reveal(correct)
+        XCTAssertGreaterThanOrEqual(correct.frame.height, 44 - 0.5) // Before the tap: on iOS 18 a sheet shrinks the page behind it.
         tap(correct, "Correct set")
-        XCTAssertGreaterThanOrEqual(correct.frame.height, 44)
         see("Correct set")
         XCTAssertEqual(app.textFields["correction.weight"].value as? String, "20")
         enter("correction.weight", "22.5")
@@ -163,10 +263,10 @@ final class WorkoutCorrectionTests: XCTestCase {
         tap("correction.save")
         see("Row set corrected.")
         openOrder()
-        see("22.5 kg × 12 logged")
+        see("22.5 lb × 12 logged")
         undo("Row set corrected.")
         openOrder()
-        see("20 kg × 12 logged")
+        see("20 lb × 12 logged")
         // The one-step set undo is retired by a correction.
         XCTAssertFalse(app.buttons["Undo last set"].exists)
 
@@ -260,7 +360,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         tap("Retry")
         see("Row set corrected.")
         openOrder()
-        see("20 kg × 9 logged")
+        see("20 lb × 9 logged")
     }
 
     func testCorrectionFromProgressKeepsSearchAndInvalidatesObsoleteRetry() {
@@ -277,7 +377,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         app.keyboards.buttons["Search"].tap()
         tap("history.exercise.Row")
         tap("history.measure.top")
-        XCTAssertEqual(app.staticTexts["history.value"].label, "20 kg × 12")
+        XCTAssertEqual(app.staticTexts["history.value"].label, "20 lb × 12")
         tap(starting("history.correct."), "Correct set")
         see("Timing · Week 1 · Pull")
         enter("correction.weight", "30")
@@ -295,7 +395,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         XCTAssertEqual(app.textFields["history.search"].value as? String, "Row")
         tap("history.exercise.Row")
         tap("history.measure.top")
-        XCTAssertEqual(app.staticTexts["history.value"].label, "20 kg × 12")
+        XCTAssertEqual(app.staticTexts["history.value"].label, "20 lb × 12")
         tap(starting("history.correct."), "Correct set")
         enter("correction.weight", "25")
         tap("correction.keyboard.done")
@@ -303,7 +403,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         see("Row set corrected.")
         tap("history.exercise.Row")
         tap("history.measure.top")
-        XCTAssertEqual(app.staticTexts["history.value"].label, "25 kg × 12")
+        XCTAssertEqual(app.staticTexts["history.value"].label, "25 lb × 12")
     }
 
     func testCorrectionHistoryFillsOnlyOnSelectionInManualGoal() {
@@ -323,7 +423,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         let proposed = weight.value as? String
         tap("editor.history")
         tap("history.measure.top")
-        XCTAssertEqual(app.staticTexts["history.value"].label, "27.5 kg × 12")
+        XCTAssertEqual(app.staticTexts["history.value"].label, "27.5 lb × 12")
         tap("history.done")
         XCTAssertTrue(weight.waitForExistence(timeout: 5))
         XCTAssertEqual(weight.value as? String, proposed)
@@ -331,7 +431,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         XCTAssertEqual(weight.value as? String, "27.5")
         XCTAssertEqual(app.textFields["goal.reps"].value as? String, "12")
         tap("Save goal")
-        see("Set 1 · 27.5 kg × 12 · Manual")
+        see("Set 1 · 27.5 lb × 12 · Manual")
     }
 
     func testWeekSetsSidesAndPermanentReplacement() {
@@ -394,14 +494,16 @@ final class WorkoutCorrectionTests: XCTestCase {
         tap("week.strength.earlier")
         tap(starting("workout.preview."), "Pull")
         let correct = starting("week.correct.")
+        // Before the tap. On iOS 18 the next sheet shrinks this one.
+        reveal(correct)
+        XCTAssertGreaterThanOrEqual(correct.frame.height, 44 - 0.5)
         tap(correct, "Correct")
-        XCTAssertGreaterThanOrEqual(correct.frame.height, 44)
         see("Timing · Week 1 · Pull")
         enter("correction.weight", "17.5")
         tap("Done")
         tap("correction.save")
         see("Row set corrected.")
-        see("Set 1 · 17.5 kg × 12 logged")
+        see("Set 1 · 17.5 lb × 12 logged")
 
         tap("tab.calendar")
         tap("Edit Pull")

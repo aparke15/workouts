@@ -38,10 +38,9 @@ struct AccountView: View {
         let review: AccountPreferences
     }
 
-    private struct Notice: Identifiable {
+    private struct Notice {
         let title, message: String
         var retry: PreferenceRetry?
-        var id: String { title + message }
     }
 
     var body: some View {
@@ -54,7 +53,7 @@ struct AccountView: View {
                     Label("On this iPhone", systemImage: "iphone").font(.title3.bold())
                         .accessibilityAddTraits(.isHeader)
                     Text(model.store?.isLocal == false
-                         ? "Signed in. Backups, program files and CSV export cover workouts made while signed out."
+                         ? "Signed in. A backup covers your whole account. Program files and CSV export cover the space you’re in."
                          : account.snapshot.phase == .unavailable
                             ? "Your workouts are stored locally. Sync is off."
                             : "Your workouts are stored locally until you sign in.")
@@ -82,15 +81,19 @@ struct AccountView: View {
             preferencesCard.padding(.horizontal)
             exportCard.padding()
             CoachingAccountCard().padding([.horizontal, .bottom])
+            AccountDeletionSection().padding([.horizontal, .bottom])
         }
         .task(id: model.historyRevision) { await load() }
-        .alert(item: $notice) { notice in
+        .alert(notice?.title ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
+               presenting: notice) { notice in
             if let retry = notice.retry {
-                return Alert(title: Text(notice.title), message: Text(notice.message),
-                             primaryButton: .default(Text("Retry")) { choose(retry.change, reviewing: retry.review) },
-                             secondaryButton: .cancel())
+                Button("Retry") { choose(retry.change, reviewing: retry.review) }
+                Button("Cancel", role: .cancel) {}
+            } else {
+                Button("OK", role: .cancel) {}
             }
-            return Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .default(Text("OK")))
+        } message: { notice in
+            Text(notice.message)
         }
         .fileExporter(isPresented: $exporting, item: document, contentTypes: [.commaSeparatedText],
                       defaultFilename: document?.filename) { result in
@@ -194,6 +197,7 @@ struct AccountView: View {
             .onSubmit { useOwnEmoji(trimmed) }
             .accessibilityLabel("Your own emoji")
             .accessibilityIdentifier("settings.mark.custom")
+            .editsOnTap(reach: 0)
         Button("Use it") { useOwnEmoji(trimmed) }
             .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small, expand: false, readableWhenDisabled: true))
             .disabled(!CalendarMark.isEmoji(trimmed))
@@ -371,8 +375,6 @@ struct AccountView: View {
             "Another change is still saving. Try again in a moment."
         case PreferenceError.invalid:
             "Choose one of the listed options or a single emoji."
-        case PhoneBackupError.unsupportedDestination, StoreError.wrongSpace:
-            "Exports are available only for the personal space on this iPhone while signed out."
         default: BackupFiles.message(error)
         }
         notice = Notice(title: title, message: message, retry: retry)

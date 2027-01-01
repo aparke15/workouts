@@ -36,6 +36,7 @@ private extension ProgramFileStatus {
 
 struct ProgramFilesView: View {
     @Environment(TrainingModel.self) private var model
+    @Environment(AccountModel.self) private var account
     @Environment(\.dismiss) private var dismiss
     @Environment(\.workoutTheme) private var theme
     @State private var entries: [ProgramFileEntry]?
@@ -49,10 +50,9 @@ struct ProgramFilesView: View {
     @State private var operation: Task<Void, Never>?
     @State private var notice: Notice?
 
-    private struct Notice: Identifiable {
+    private struct Notice {
         let title, message: String
         var retry = false
-        var id: String { title }
     }
 
     var body: some View {
@@ -106,13 +106,18 @@ struct ProgramFilesView: View {
                         .padding().frame(maxWidth: .infinity).background(theme.base)
                 }
             }
-            .alert(item: $notice) { notice in
+            // Not alert(item:). It can ignore a tap on its button while the view
+            // behind is drawn again, as when an import starts a sync.
+            .alert(notice?.title ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
+                   presenting: notice) { notice in
                 if notice.retry, let review {
-                    return Alert(title: Text(notice.title), message: Text(notice.message),
-                                 primaryButton: .default(Text("Retry")) { confirm(review) },
-                                 secondaryButton: .cancel())
+                    Button("Retry") { confirm(review) }
+                    Button("Cancel", role: .cancel) {}
+                } else {
+                    Button("OK", role: .cancel) {}
                 }
-                return Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .default(Text("OK")))
+            } message: { notice in
+                Text(notice.message)
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json, ProgramSheet.type], allowsMultipleSelection: false) { result in
                 start("Couldn’t open program") {
@@ -134,10 +139,17 @@ struct ProgramFilesView: View {
     }
 
     @ViewBuilder private func library(_ entries: [ProgramFileEntry]) -> some View {
-        Section {
-            Button("Import from Files", systemImage: "square.and.arrow.down", action: chooseFile)
-        } footer: {
-            Text("Choose one liftlog v1 program in JSON format or a training spreadsheet (.xlsx), up to 64 MiB. Each import adds a separate copy with its own history.").foregroundStyle(.themeDim)
+        if !model.canEditPrograms {
+            Section {
+                Text("Your trainer adds programs here. You can export them with your training history.")
+                    .foregroundStyle(.themeDim).accessibilityIdentifier("program.trainerOnly")
+            }
+        } else {
+            Section {
+                Button("Import from Files", systemImage: "square.and.arrow.down", action: chooseFile)
+            } footer: {
+                Text("Choose one liftlog v1 program in JSON format or a training spreadsheet (.xlsx), up to 64 MiB. Each import adds a separate copy with its own history.").foregroundStyle(.themeDim)
+            }
         }
         Section {
             if entries.isEmpty {
@@ -166,7 +178,7 @@ struct ProgramFilesView: View {
         } header: {
             Text("Export to Files · \(entries.count)").foregroundStyle(.themeDim)
         } footer: {
-            Text("Each file includes training history, notes and replies. Save it somewhere private. Account records and active selection stay on this iPhone.").foregroundStyle(.themeDim)
+            Text("Each file includes training history, notes and replies. Save it somewhere private. Account records and which program is active aren’t included.").foregroundStyle(.themeDim)
         }
     }
 
@@ -193,7 +205,7 @@ struct ProgramFilesView: View {
         reviewCard("Program") {
             Text(verbatim: file.name).font(.headline)
             LabeledContent("Exported", value: BackupFiles.formattedDate(file.exportedAt))
-            LabeledContent("Destination", value: "This iPhone · signed out")
+            LabeledContent("Destination", value: account.restoreDestination)
             Text(file.disposition.explanation)
             Text("Your current programs won’t change. Importing again adds a separate copy.")
         }
@@ -206,6 +218,10 @@ struct ProgramFilesView: View {
                 LabeledContent("Notes", value: file.count(.exerciseNotes).formatted())
                 LabeledContent("Replies", value: file.count(.noteReplies).formatted())
                 LabeledContent("Workouts", value: file.count(.workouts).formatted())
+            }
+            if file.notesLeftOut > 0 {
+                Text("The file’s workout notes and their replies are left out. Only your client writes workout notes here.")
+                    .accessibilityIdentifier("program.notesLeftOut")
             }
         }
         if let sheetTabs {
@@ -230,11 +246,11 @@ struct ProgramFilesView: View {
         start("Programs unavailable") {
             let (store, space) = try model.backupDestination()
             do {
-                entries = try await store.programFiles(in: space)
-            } catch StoreError.wrongSpace {
+                entries = try await store.command(in: space) { try $0.programFiles() }
+            } catch StoreError.wrongSpace where store.isLocal {
                 try await model.refreshBackupDestination()
                 let (current, shown) = try model.backupDestination()
-                entries = try await current.programFiles(in: shown)
+                entries = try await current.command(in: shown) { try $0.programFiles() }
             }
         }
     }
@@ -273,13 +289,14 @@ struct ProgramFilesView: View {
         let (store, space) = try model.backupDestination()
         let data = try await BackupFiles.read(url)
         if ProgramSheet.isSpreadsheet(url) {
-            let sheet = try await store.previewSheetImport(data, fileName: url.lastPathComponent, in: space,
-                                                           at: TrainingModel.now)
+            let file = try await BackupFiles.sheet(data, name: url.lastPathComponent, at: TrainingModel.now)
+            let sheet = try await store.command(in: space) { try $0.previewSheetImport(file) }
             sheetTabs = sheet.tabs
             review = sheet.program
         } else {
             sheetTabs = nil
-            review = try await store.previewProgramImport(data, in: space)
+            let file = try await BackupFiles.program(data)
+            review = try await store.command(in: space) { try $0.previewProgramImport(file) }
         }
     }
 
@@ -295,9 +312,9 @@ struct ProgramFilesView: View {
 
     private func export(_ entry: ProgramFileEntry) {
         start("Couldn’t save program") {
-            let (store, _) = try model.backupDestination()
+            let (store, space) = try model.backupDestination()
             let at = TrainingModel.now
-            let bytes = try await store.exportProgram(entry, at: at)
+            let bytes = try await store.command(in: space) { try $0.exportProgram(entry, at: at) }
             try Task.checkCancellation()
             #if DEBUG
             if let dir = BackupTestFiles.directory {

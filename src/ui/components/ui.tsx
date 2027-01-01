@@ -47,7 +47,7 @@ export function Button({
 /** `back`: where the back arrow goes; `onBack` instead for a step within one screen. */
 export function Header({ title, sub, back, onBack, right, below }: { title: string; sub?: ReactNode; back?: Route; onBack?: () => void; right?: ReactNode; below?: ReactNode }) {
   return (
-    <header className="pt-safe sticky top-0 z-20 border-b border-line bg-base/95 px-4 pb-3 backdrop-blur">
+    <header className="pt-safe sticky top-0 z-20 short:static border-b border-line bg-base/95 px-4 pb-3 backdrop-blur">
       <div className="flex min-h-12 items-center gap-2">
         {(back || onBack) && (
           <button type="button" aria-label="back" onClick={() => (onBack ? onBack() : history.length > 1 ? history.back() : go(back!, true))} className="-ml-2 h-12 w-10 text-3xl leading-none text-dim">
@@ -117,11 +117,16 @@ export function NumberInput({
   className?: string;
   placeholder?: string;
 }) {
-  const [text, setText] = useState(value === undefined ? '' : fmtNum(value));
-  // Follow outside changes (steppers, resets) without fighting what's being typed.
-  useEffect(() => {
-    setText((t) => (parseNum(t) === value ? t : value === undefined ? '' : fmtNum(value)));
-  }, [value]);
+  const shown = value === undefined ? '' : fmtNum(value);
+  const [text, setText] = useState(shown);
+  const [followed, setFollowed] = useState(value);
+  // Follow outside changes (steppers, resets) without fighting what's being typed. While rendering,
+  // not in an effect: that changes the field a moment after the rest of the screen and drops the
+  // selection, so a number typed just then was added to the old one.
+  if (!Object.is(value, followed)) {
+    setFollowed(value);
+    if (parseNum(text) !== value) setText(shown);
+  }
   return (
     <input
       aria-label={label}
@@ -160,12 +165,12 @@ export function Stepper({
         {label}
         {suffix && <span className="normal-case"> ({suffix})</span>}
       </div>
-      <div className="flex items-stretch gap-2">
-        <button type="button" aria-label={`decrease ${label}`} onClick={() => set(value - step)} className="h-16 w-16 shrink-0 rounded-xl border border-line bg-raised text-3xl font-bold active:bg-pressed">
+      <div className="flex items-stretch gap-2 narrow:flex-wrap">
+        <button type="button" aria-label={`decrease ${label}`} onClick={() => set(value - step)} className="h-16 w-16 shrink-0 rounded-xl border border-line bg-raised text-3xl font-bold active:bg-pressed narrow:flex-1">
           −
         </button>
-        <NumberInput label={label} value={value} onChange={(v) => set(v ?? 0)} className="h-16 flex-1 text-3xl" />
-        <button type="button" aria-label={`increase ${label}`} onClick={() => set(value + step)} className="h-16 w-16 shrink-0 rounded-xl border border-line bg-raised text-3xl font-bold active:bg-pressed">
+        <NumberInput label={label} value={value} onChange={(v) => set(v ?? 0)} className="h-16 flex-1 text-3xl narrow:order-first narrow:basis-full" />
+        <button type="button" aria-label={`increase ${label}`} onClick={() => set(value + step)} className="h-16 w-16 shrink-0 rounded-xl border border-line bg-raised text-3xl font-bold active:bg-pressed narrow:flex-1">
           +
         </button>
       </div>
@@ -252,7 +257,7 @@ export function TabBar() {
             type="button"
             onClick={() => go(t.route)}
             aria-current={t.active ? 'page' : undefined}
-            className={cx('h-16 flex-1 text-base font-bold', t.active ? 'text-ink' : 'text-faint')}
+            className={cx('h-16 flex-1 text-base font-bold narrow:text-[5vw]', t.active ? 'text-ink' : 'text-faint')}
           >
             {t.label}
           </button>

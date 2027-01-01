@@ -38,7 +38,7 @@ final class TrainingTests: TrainingCase {
         tap("Set manual goal")
         replace("goal.reps", from: "12", with: "10")
         tap("Save goal")
-        see("Set 1 · 20 kg × 10 · Manual")
+        see("Set 1 · 20 lb × 10 · Manual")
         tap("Start Upper")
         see("0 of 6 sets logged")
         see("A1 · Press")
@@ -50,7 +50,7 @@ final class TrainingTests: TrainingCase {
         tap("Retry")
         see("1 of 6 sets logged")
         see("No rest")
-        seeLog("21.5 kg × 10 logged")
+        seeLog("21.5 lb × 10 logged")
         see("A2 · Row")
         // Undo is already visible. The next Log set occupies the same position.
         let logButton = app.buttons["workout.log"]
@@ -62,7 +62,7 @@ final class TrainingTests: TrainingCase {
         see("2 of 6 sets logged")
         // The Rest header can be the last visible row, with its label still offscreen.
         seeLog("Press + Row")
-        see("Set 2 · 20 kg × 12")
+        see("Set 2 · 20 lb × 12")
         app.terminate()
 
         app.launchArguments = ["-checkOfflineLaunch"]
@@ -80,13 +80,13 @@ final class TrainingTests: TrainingCase {
         tap("workout.log")
         see("2 of 6 sets logged")
         see("A1 · Press")
-        seeLog("12.5 kg × 11 logged")
+        seeLog("12.5 lb × 11 logged")
         app.terminate()
         app.launch()
         checkGuard()
         see("2 of 6 sets logged")
-        seeLog("12.5 kg × 11 logged")
-        see("Set 2 · 20 kg × 12")
+        seeLog("12.5 lb × 11 logged")
+        see("Set 2 · 20 lb × 12")
         // Relaunch and manual history scrolling can shift the entire list.
         // Check the same layout, then absolute position across every double tap.
         let resumed = logButton.frame.midY
@@ -133,15 +133,17 @@ extension TrainingCase {
     }
     fileprivate func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[label].firstMatch
-        if !button.settlesOnScreen() { app.swipeUp() }
+        // The home indicator takes the taps on a button behind it.
+        if !button.settlesOnScreen() || button.frame.midY > app.frame.maxY - 34 { app.swipeUp() }
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 5), label, file: file, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 3))
+        app.letAlertOpen()
         button.tap()
     }
     fileprivate func enter(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let field = app.textFields[label].firstMatch
         XCTAssertTrue(field.exists || field.waitForExistence(timeout: 5), label, file: file, line: line)
-        field.tap()
+        field.focus()
         field.typeText(text)
     }
     fileprivate func checkGuard() {
@@ -158,10 +160,10 @@ extension TrainingCase {
             field.tap()
             field.typeText(text)
         } else {
-            field.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+            field.focus(atEnd: true)
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + text)
         }
-        XCTAssertEqual(field.value as? String, text)
+        field.expectText(text)
     }
 }
 
@@ -185,7 +187,7 @@ extension TrainingTests {
         enter("Starting weight", "20")
         tap("Done")
         tap("Save exercise")
-        see("Set 1 · 20 kg × 12")
+        see("Set 1 · 20 lb × 12")
         tap("Set manual goal")
         replace("goal.weight", from: "20", with: "25")
         replace("goal.reps", from: "12", with: "10")
@@ -195,25 +197,25 @@ extension TrainingTests {
         future.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         XCTAssertEqual(future.value as? String, "1")
         tap("Save goal")
-        see("Set 1 · 25 kg × 10 · Manual")
+        see("Set 1 · 25 lb × 10 · Manual")
         tap("Set manual goal")
         checkGoal(weight: "25", reps: "10", future: true)
         tap("goal.set")
-        tap("Set 2 · 20 kg × 12")
+        tap("Set 2 · 20 lb × 12")
         checkGoal(weight: "20", reps: "12", future: false)
         tap("goal.set")
-        tap("Set 1 · 25 kg × 10 · Manual")
+        tap("Set 1 · 25 lb × 10 · Manual")
         checkGoal(weight: "25", reps: "10", future: true)
         replace("goal.reps", from: "10", with: "0")
         XCTAssertFalse(app.buttons["Save goal"].isEnabled)
         replace("goal.reps", from: "0", with: "9")
         tap("Save goal")
-        see("Set 1 · 25 kg × 9 · Manual")
+        see("Set 1 · 25 lb × 9 · Manual")
         tap("Start Pull")
         enter("actual.reps", "0")
         tap("Done")
         tap("workout.log")
-        seeLog("25 kg × 0 logged")
+        seeLog("25 lb × 0 logged")
         tap("workout.log")
         see("2 of 3 sets logged")
         tap("workout.log")
@@ -224,9 +226,10 @@ extension TrainingTests {
         app.launchEnvironment["WORKOUT_TEST_NOW"] = "1800691200000"
         app.launch()
         checkGuard()
-        seeLog("25 kg × 0 logged")
+        seeLog("25 lb × 0 logged")
         tap("Finish workout")
         enter("Active minutes", "10081")
+        app.textFields["Active minutes"].firstMatch.expectText("10081")
         XCTAssertFalse(app.buttons["Save and finish"].isEnabled)
         tap("Cancel")
         see("3 of 3 sets logged")
@@ -236,7 +239,7 @@ extension TrainingTests {
         tap("Save and finish")
         see("Week 2 of 6")
         app.expandWorkoutDay()
-        see("Set 1 · 25 kg × 9")
+        see("Set 1 · 25 lb × 9")
         app.terminate()
         app.launch()
         see("Week 2 of 6")
@@ -356,6 +359,44 @@ extension TrainingTests {
         XCTAssertFalse(app.buttons["Finish workout"].exists)
     }
 
+    func testAdjustRestAcrossPauseAndRelaunch() {
+        startTimedWorkout()
+        tap("workout.log")
+        see("Rest 1:30")
+        tap("rest.more")
+        see("Rest 1:45")
+        app.terminate()
+        launch(minutes: 1)
+        see("Rest 0:45")
+        // The countdown stays on screen when the header scrolls away.
+        let pinned = app.staticTexts["rest.pinned"]
+        XCTAssertFalse(pinned.exists)
+        app.swipeUp()
+        XCTAssertTrue(pinned.waitForExistence(timeout: 4))
+        XCTAssertEqual(pinned.label, "Rest 0:45")
+        for _ in 0..<4 where pinned.exists { app.swipeDown() }
+        XCTAssertTrue(pinned.waitForNonExistence(timeout: 4))
+        tap("rest.less")
+        see("Rest 0:30")
+        tap("Pause workout")
+        see("Paused at 1:00")
+        XCTAssertTrue(app.buttons["rest.more"].waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["rest.less"].exists)
+        app.swipeDown()
+        tap("Resume workout")
+        tap("rest.less")
+        see("Rest 0:15")
+        // Less than 15 seconds can't be left over: the rest ends now.
+        tap("rest.less")
+        see("Rest complete")
+        XCTAssertTrue(app.buttons["rest.less"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Dismiss rest"].exists)
+        app.terminate()
+        launch(minutes: 1)
+        see("Rest complete")
+        XCTAssertFalse(app.buttons["rest.more"].exists)
+    }
+
     func testPauseRestFailureBackgroundAndProcessRelaunch() {
         startTimedWorkout()
         app.terminate()
@@ -436,8 +477,6 @@ extension TrainingTests {
     private func openSwap() {
         tap("workout.swap")
         enter("Replacement name", "Pulldown")
-        // Suggestions push the weight field under the keyboard. iOS 26.3 taps it there.
-        tap("Done")
         enter("swap.weight", "15")
         tap("Done")
         tap("Save swap")
@@ -459,12 +498,12 @@ extension TrainingTests {
         tap("workout.swap")
         enter("Replacement name", "Cancel me")
         tap("Cancel")
-        see("Set 2 · 20 kg × 12")
+        see("Set 2 · 20 lb × 12")
         openSwap()
         XCTAssertTrue(app.alerts["Couldn’t save"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.textFields["Replacement name"].value as? String, "Pulldown")
         tap("Retry")
-        see("Set 1 · 15 kg × 12")
+        see("Set 1 · 15 lb × 12")
         seeLog("For Row · 2 open")
         see("Rest 1:30")
         XCTAssertFalse(app.buttons["Undo last set"].exists)
@@ -473,7 +512,7 @@ extension TrainingTests {
         see("Rest 0:30")
         tap("Give back")
         app.swipeDown()
-        see("Set 2 · 20 kg × 12")
+        see("Set 2 · 20 lb × 12")
         if !app.staticTexts["1 of 3 sets logged"].exists { app.swipeDown() }
         see("1 of 3 sets logged")
         openSwap()
@@ -489,13 +528,13 @@ extension TrainingTests {
         seeLog("For Row · 1 open")
         tap("workout.log")
         see("3 of 3 sets logged")
-        seeLog("20 kg × 12 logged")
-        seeLog("15 kg × 12 logged")
+        seeLog("20 lb × 12 logged")
+        seeLog("15 lb × 12 logged")
         tap("Finish workout")
         see("Week 2 of 6")
         tap("Start Pull")
         see("0 of 3 sets logged")
-        see("Set 1 · 22.5 kg × 12")
+        see("Set 1 · 25 lb × 12")
         tap("Workout options")
         tap("Workout note")
         enter("Workout note", "New note")
@@ -526,7 +565,7 @@ extension TrainingTests {
         XCTAssertFalse(app.staticTexts["Curl"].exists)
         tap("Start Pull")
         see("0 of 3 sets logged")
-        see("Set 1 · 22.5 kg × 12")
+        see("Set 1 · 25 lb × 12")
         see("No rest")
         XCTAssertFalse(app.staticTexts["New note"].exists)
         XCTAssertFalse(app.buttons["Undo last set"].exists)
@@ -593,28 +632,28 @@ extension TrainingTests {
         tap("Superset with next")
         tap("Start Upper")
         tap("workout.log")
-        see("Set 1 · 10 kg × 12")
+        see("Set 1 · 10 lb × 12")
         tap("workout.log")
         see("Rest 1:30")
         openSwap()
         seeLog("For Press · 2 open")
-        see("Set 1 · 15 kg × 12")
+        see("Set 1 · 15 lb × 12")
         tap("workout.log")
-        see("Set 2 · 10 kg × 12")
+        see("Set 2 · 10 lb × 12")
         see("No rest")
         app.terminate()
         launch(minutes: 1)
         see("A3 · Row")
-        see("Set 2 · 10 kg × 12")
+        see("Set 2 · 10 lb × 12")
         tap("Undo last set")
-        see("Set 1 · 15 kg × 12")
+        see("Set 1 · 15 lb × 12")
         tap("workout.log")
-        see("Set 2 · 10 kg × 12")
+        see("Set 2 · 10 lb × 12")
         tap("workout.skip")
         see("Rest 1:30")
-        see("Set 2 · 15 kg × 12")
+        see("Set 2 · 15 lb × 12")
         tap("workout.log")
-        see("Set 3 · 10 kg × 12")
+        see("Set 3 · 10 lb × 12")
         see("No rest")
         tap("workout.log")
         see("6 of 6 sets logged")
@@ -644,7 +683,7 @@ extension TrainingTests {
         addStrengthExercise("Row", weight: "10")
         see("0 of 6 sets logged")
         for _ in 1...3 { tap("workout.log") }
-        see("Set 1 · 10 kg × 12")
+        see("Set 1 · 10 lb × 12")
         openSwap()
         seeLog("For Row · 3 open")
         tap("Link Press and Pulldown")
@@ -667,7 +706,7 @@ extension TrainingTests {
         tap("workout.log")
         see("No rest")
         see("A2 · Pulldown")
-        see("Set 1 · 15 kg × 12")
+        see("Set 1 · 15 lb × 12")
     }
 }
 
@@ -1280,6 +1319,7 @@ extension TimerTrainingTests {
         XCTAssertEqual(app.textFields["interval.actualRounds"].value as? String, "3")
         tap("Increase extra reps")
         tap("Increase extra reps")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "A button beside the field started editing")
         tap("Workout options")
         tap("Workout note")
         enter("Workout note", "Last round")
@@ -1546,10 +1586,11 @@ extension TimerTrainingTests {
 
 extension TimerTrainingTests {
     private func timerRepeats(_ increase: Bool) {
-        let stepper = app.steppers.firstMatch
-        for _ in 0..<4 where !stepper.isHittable { app.swipeUp() }
-        XCTAssertTrue(stepper.isHittable)
-        stepper.buttons.element(boundBy: increase ? 1 : 0).tap()
+        // On iOS 18 the stepper itself never counts as hittable, only its buttons.
+        let button = app.steppers.firstMatch.buttons.element(boundBy: increase ? 1 : 0)
+        for _ in 0..<4 where !button.isHittable { app.swipeUp() }
+        XCTAssertTrue(button.isHittable)
+        button.tap()
     }
 
     func testStandaloneTimerHiddenRestAndTrial() {
@@ -1579,9 +1620,9 @@ extension TimerTrainingTests {
         timerRepeats(true)
         let rest = app.textFields["Rest between"]
         XCTAssertEqual(rest.value as? String, "45")
-        rest.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+        rest.focus(atEnd: true)
         rest.typeText("oops")
-        XCTAssertEqual(rest.value as? String, "45oops")
+        rest.expectText("45oops")
         tap("Done")
         timerRepeats(false)
         tap("Save changes")
@@ -1614,6 +1655,47 @@ extension TimerTrainingTests {
         tap("Save timer")
         see("Timer saved")
         XCTAssertEqual(app.textFields["Timer name"].value as? String, "Bike")
+    }
+
+    /// On iOS 18, a timer opened right after another one could keep the other's name and times.
+    /// Saving it would have overwritten the timer that was tapped.
+    func testStandaloneTimerOpensWithItsOwnValues() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        launch(minutes: 0)
+        tap("workout.timers")
+        let name = app.textFields["Timer name"], rounds = app.textFields["Block 1 rounds"]
+        func save(_ text: String) {
+            enter("Timer name", text)
+            tap("Done")
+            tap("Save timer")
+            see("Timer saved")
+        }
+        func open(_ button: String, _ title: String, _ block: String, _ count: String) {
+            tap("Back to timers")
+            tap(button)
+            XCTAssertTrue(rounds.waitForExistence(timeout: 5), button)
+            XCTAssertEqual(name.value as? String, title, button)
+            XCTAssertEqual(rounds.value as? String, count, button)
+            see("Block 1 · \(block)")
+        }
+        tap("timers.Tabata")
+        replace("Block 1 rounds", from: "8", with: "4")
+        tap("Done")
+        save("Trial")
+        // The form of a new timer stays open once it's saved.
+        XCTAssertTrue(app.buttons["Save changes"].exists)
+        XCTAssertEqual(name.value as? String, "Trial")
+        XCTAssertEqual(rounds.value as? String, "4")
+        // An empty name reads as its placeholder.
+        open("timers.EMOM", "Timer name", "EMOM", "10")
+        save("Other")
+        open("Edit Trial", "Trial", "Tabata", "4")
+        open("Edit Other", "Other", "EMOM", "10")
+        open("timers.Tabata", "Timer name", "Tabata", "8")
+        enter("Timer name", "Never saved")
+        tap("Done")
+        open("timers.EMOM", "Timer name", "EMOM", "10")
     }
 
     func testStandaloneTimerStaleSaveAndStart() {
@@ -1661,7 +1743,7 @@ extension TimerTrainingTests {
 }
 
 final class GymTrainingTests: TrainingCase {
-    private func openGym(step: Bool = false) {
+    private func openGym() {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
         launch(minutes: 0)
@@ -1671,10 +1753,6 @@ final class GymTrainingTests: TrainingCase {
         enter("Exercise name", "Overhead press")
         tap("Done")
         tap("lb")
-        if step {
-            replace("exercise.increment", from: "2.5", with: "5")
-            tap("Done")
-        }
         tap("Save exercise")
         see("0 of 3 sets logged")
     }
@@ -1713,7 +1791,7 @@ final class GymTrainingTests: TrainingCase {
     }
 
     func testGymFloorPlateLineNearestPreviewAndSettings() {
-        openGym(step: true)
+        openGym()
         enter("actual.weight", "135")
         tap("Done")
         XCTAssertTrue(app.buttons["Plates: Bar + 45 / side"].exists)
@@ -1918,10 +1996,13 @@ extension GymTrainingTests {
         enter("Exercise name", "Row")
         enter("Starting weight", "100")
         tap("Done")
+        // On an iPhone 16 this row is under the home indicator, where a tap doesn't open its menu.
+        let lastSet = app.buttons["exercise.lastSet"]
+        if lastSet.settlesOnScreen(), lastSet.frame.maxY > app.frame.maxY - 34 { app.swipeUp(velocity: .slow) }
         tap("exercise.lastSet")
         tap("AMRAP")
         tap("Save exercise")
-        see("Set 3 · 100 kg × 12+ · AMRAP")
+        see("Set 3 · 100 lb × 12+ · AMRAP")
         tap("Start Pull")
         tap("workout.setType")
         tap("Warm-up")
@@ -1932,28 +2013,28 @@ extension GymTrainingTests {
         tap("Retry")
         see("Work sets · 0")
         tap("workout.log")
-        see("Set 3 · 100 kg × 12+")
+        see("Set 3 · 100 lb × 12+")
         tap("workout.setType")
         tap("Normal")
-        see("Set 3 · 100 kg × 12")
+        see("Set 3 · 100 lb × 12")
         tap("workout.log")
         seeLog("Row · Set 3")
         tap("Undo last set")
         see("2 of 3 sets logged")
-        see("Set 3 · 100 kg × 12+")
+        see("Set 3 · 100 lb × 12+")
         enter("actual.reps", "15")
         tap("Done")
         tap("workout.log")
         seeLog("Row · Set 3 · AMRAP")
         tap("Add drop set · Row")
-        see("Set 4 · Drop ≈ 80 kg")
+        see("Set 4 · Drop ≈ 80 lb")
         app.terminate()
         launch(minutes: 1)
-        see("Set 4 · Drop ≈ 80 kg")
+        see("Set 4 · Drop ≈ 80 lb")
         tap("workout.log")
         see("Work sets · 3")
         seeLog("Row · Set 4 · Drop set")
-        seeLog("80 kg × 12 logged")
+        seeLog("80 lb × 12 logged")
         tap("Change type for Row, set 4, Drop set")
         tap("Normal")
         app.swipeDown()
@@ -1962,10 +2043,10 @@ extension GymTrainingTests {
         tap("Finish workout")
         see("Week 2 of 6")
         app.expandWorkoutDay()
-        see("Set 3 · 102.5 kg × 12+ · AMRAP")
+        see("Set 3 · 105 lb × 12+ · AMRAP")
         tap("tab.progress")
         tap("muscles.history")
-        see("Top · 100 kg × 15")
+        see("Top · 100 lb × 15")
     }
 
     func testSetTypesRepsAndTimeChoicesPreserveTypedValues() {

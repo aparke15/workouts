@@ -18,7 +18,9 @@ import WorkoutStore
 ///   their trainer pat@, and "Lee plan" for a client who hasn't joined yet.
 /// - any other name@ is a new account with no space or account type.
 /// - Google signs in as a separate account with "Program G".
-/// The code is always 000000. CAPTCHA responses start with "synthetic-captcha-".
+/// - blocked@ can't sign in.
+/// The code is always 000000. coach@ and client@ also have the password
+/// "synthetic-password", like the listed accounts on the server. CAPTCHA responses start with "synthetic-captcha-".
 public final class SyntheticAccountServer: Sendable {
     public struct Options: Sendable, Equatable {
         public var captchaRequired = false
@@ -67,9 +69,16 @@ public final class SyntheticAccountServer: Sendable {
         var serial: Int?
         var wrongCodes: [String: Int]?
         var events: [String] = []
+        /// Deleted accounts, their unexpired tokens and a planned fault.
+        var deleted: [String]?
+        var retired: [String: String]?
+        var deletionFault: DeletionFault?
+        var offlineAfterDeletion: Bool?
     }
 
     public static let code = "000000"
+    public static let password = "synthetic-password"
+    private static let passwordAccounts: Set = ["synthetic-coach", "synthetic-client"]
     public static let googleCode = "synthetic-google-code-0001"
     public static let callbackScheme = "workoutguy-synthetic"
 
@@ -142,6 +151,13 @@ public final class SyntheticAccountServer: Sendable {
     func holdNextPull() -> SyntheticHold {
         let hold = SyntheticHold()
         holds.withLock { $0["pull"] = hold }
+        return hold
+    }
+
+    /// Read the next page of a backup, then keep its reply until `release` opens.
+    func holdNextBackupPage() -> SyntheticHold {
+        let hold = SyntheticHold()
+        holds.withLock { $0["backup"] = hold }
         return hold
     }
 
@@ -306,6 +322,23 @@ extension SyntheticAccountServer: SessionTransport {
             if required, captcha?.hasPrefix("synthetic-captcha-") != true { throw SessionError.captchaRequired }
             guard let account = Self.account(email: email) else { throw SessionError.invalidEmail }
             guard code == Self.code else { throw SessionError.invalidCode }
+            if account == "synthetic-blocked" { throw SessionError.blocked }
+            // The provider gives a deleted address a new, empty account.
+            let gone = current.deleted?.filter { $0 == account || $0.hasPrefix(account + "-again") }.count ?? 0
+            return issue(gone == 0 ? account : account + "-again\(gone)", &current)
+        }
+    }
+
+    /// One answer for a wrong password, an unlisted account and no account.
+    package func signIn(email: String, password: String, captcha: String?) async throws -> SessionCredentials {
+        let required = options.captchaRequired
+        return try mutate("password") { current in
+            try requireOnline(current)
+            if required, captcha?.hasPrefix("synthetic-captcha-") != true { throw SessionError.captchaRequired }
+            let account = Self.account(email: email)
+            if account == "synthetic-blocked" { throw SessionError.blocked }
+            guard let account, Self.passwordAccounts.contains(account), password == Self.password,
+                  current.deleted?.contains(account) != true else { throw SessionError.invalidPassword }
             return issue(account, &current)
         }
     }
@@ -340,7 +373,9 @@ extension SyntheticAccountServer: SessionTransport {
     }
 
     func owner(_ access: String, _ binding: SyncBinding, _ state: State) throws -> String {
-        guard let account = state.access[access], binding.space.owner == .account(account) else {
+        // PostgREST accepts a deleted account's token until it expires. It
+        // then finds no memberships and no records.
+        guard let account = state.access[access] ?? state.retired?[access], binding.space.owner == .account(account) else {
             throw SessionError.unauthorized
         }
         return account
@@ -353,8 +388,8 @@ extension SyntheticAccountServer: SessionTransport {
         }
     }
 
-    /// As push_records: accepted rows return nothing, a newer stored row
-    /// returns as the winner, a refusal has no revision.
+    /// As push_records: accepted rows return nothing, a newer stored row or
+    /// one merged with it returns as the winner, a refusal has no revision.
     static func store(_ pushed: [RecordValue], _ set: RecordSet, owner: String, space: String?, _ current: inout State,
                       refusing: (String) -> String?) -> [RecordValue] {
         pushed.compactMap { row -> RecordValue? in
@@ -365,17 +400,72 @@ extension SyntheticAccountServer: SessionTransport {
             }
             let index = current.rows.firstIndex { $0.set == set.rawValue && $0.owner == owner
                 && $0.space == space && $0.kind == kind && $0.id == id }
+            func answer(_ data: RecordValue, _ revision: Int64) -> RecordValue {
+                ["kind": row["kind"], "id": row["id"], "data": data, "updated_at": data["updatedAt"],
+                 "rev": .integer(revision), "refused": .null]
+            }
+            var data = row["data"]
             if let index, let stored = try? RecordValue(json: Data(current.rows[index].data.utf8)),
-               let theirs = stored["updatedAt"].number, let ours = row["updated_at"].number, theirs > ours {
-                return ["kind": row["kind"], "id": row["id"], "data": stored, "updated_at": stored["updatedAt"],
-                        "rev": .integer(current.rows[index].rev), "refused": .null]
+               let theirs = stored["updatedAt"].number, let ours = row["updated_at"].number {
+                let (newer, older) = theirs > ours ? (stored, data) : (data, stored)
+                data = GoalMerge.versions(RecordKind(rawValue: kind), base: newer, other: older)
+                if theirs > ours, data == stored { return answer(stored, current.rows[index].rev) }
             }
             current.revision += 1
             let next = Row(set: set.rawValue, owner: owner, space: space, kind: kind, id: id, rev: current.revision,
-                           data: String(decoding: (try? row["data"].jsonData()) ?? Data(), as: UTF8.self))
+                           data: String(decoding: (try? data.jsonData()) ?? Data(), as: UTF8.self))
             if let index { current.rows[index] = next } else { current.rows.append(next) }
-            return nil
+            return data == row["data"] ? nil : answer(data, next.rev)
         }
+    }
+
+    private func countPull(_ current: inout State) throws {
+        if let left = current.spacePullsToRefuse, left > 0 {
+            current.spacePullsToRefuse = left - 1
+            throw SessionError.unavailable
+        }
+        guard let remaining = current.spacePullsBeforeDrop else { return }
+        if remaining == 0 {
+            current.spacePullsBeforeDrop = nil
+            current.online = false
+            throw SessionError.offline
+        }
+        current.spacePullsBeforeDrop = remaining - 1
+    }
+
+    private static func page(_ current: State, _ set: RecordSet, owner: String, space: String?, kinds: [String],
+                             after: Int64, limit: Int64) -> [RecordValue] {
+        current.rows
+            .filter { $0.set == set.rawValue && $0.owner == owner && $0.space == space
+                && $0.rev > after && kinds.contains($0.kind) }
+            .sorted { $0.rev < $1.rev }
+            .prefix(Int(limit))
+            .compactMap { row -> RecordValue? in
+                guard let data = try? RecordValue(json: Data(row.data.utf8)) else { return nil }
+                return ["kind": .string(row.kind), "id": .string(row.id), "data": data,
+                        "updated_at": data["updatedAt"], "rev": .integer(row.rev)]
+            }
+    }
+
+    /// As row-level security: a space the account isn't in reads as empty.
+    package func backupPage(_ page: BackupPage, for binding: SyncBinding, access: String) async throws -> Data {
+        let rows = try mutate("backup") { current -> [RecordValue] in
+            try requireOnline(current)
+            let account = try owner(access, binding, current)
+            if current.expireRecords == true { throw SessionError.expired }
+            if let space = page.space {
+                try countPull(&current)
+                guard current.memberships[account]?.contains(where: { $0.id == space }) == true else { return [] }
+            }
+            return Self.page(current, page.space == nil ? .account : .space, owner: page.space == nil ? account : "",
+                             space: page.space, kinds: page.kinds.map(\.rawValue), after: page.after,
+                             limit: BackupPage.limit)
+        }
+        if let hold = holds.withLock({ $0.removeValue(forKey: "backup") }) {
+            hold.arrived.open()
+            await hold.release.wait()
+        }
+        return try RecordValue.array(rows).jsonData()
     }
 
     private func reply(_ request: LifecycleRequest, binding: SyncBinding, access: String) async throws -> LifecycleResponse {
@@ -404,6 +494,8 @@ extension SyntheticAccountServer: SessionTransport {
                 if current.expireRecords == true { throw SessionError.expired }
                 let ownerKey = set == .account ? account : ""
                 if let pushed = call["rows"].elements {
+                    // Rows of a deleted account break a foreign key.
+                    if current.deleted?.contains(account) == true { throw SessionError.unavailable }
                     // push_records refuses the whole push when a client sends a new program.
                     let client = current.memberships[account]?.contains { $0.id == space && $0.role == "client" } == true
                     if client, pushed.contains(where: { row in
@@ -411,42 +503,86 @@ extension SyntheticAccountServer: SessionTransport {
                             && !current.rows.contains { $0.space == space && $0.kind == RecordKind.programs.rawValue
                                 && $0.id == row["id"].text }
                     }) { throw SessionError.denied }
+                    let trainer = current.memberships[account]?.contains { $0.id == space && $0.role == "trainer" } == true
                     return Self.store(pushed, set, owner: ownerKey, space: space, &current) { kind in
-                        refuse && kind == RecordKind.accountSettings.rawValue ? "synthetic refusal" : nil
+                        if refuse && kind == RecordKind.accountSettings.rawValue { return "synthetic refusal" }
+                        return trainer && kind == RecordKind.exerciseNotes.rawValue
+                            ? "only your client writes their workout notes" : nil
                     }
                 }
                 guard case .integer(let after) = call["after"], case .integer(let limit) = call["limit"],
                       let kinds = call["kinds"].elements?.compactMap(\.text) else { throw SessionError.unavailable }
-                if set == .space, let left = current.spacePullsToRefuse, left > 0 {
-                    current.spacePullsToRefuse = left - 1
-                    throw SessionError.unavailable
-                }
-                if set == .space, let remaining = current.spacePullsBeforeDrop {
-                    if remaining == 0 {
-                        current.spacePullsBeforeDrop = nil
-                        current.online = false
-                        throw SessionError.offline
-                    }
-                    current.spacePullsBeforeDrop = remaining - 1
-                }
-                return current.rows
-                    .filter { $0.set == set.rawValue && $0.owner == ownerKey && $0.space == space
-                        && $0.rev > after && kinds.contains($0.kind) }
-                    .sorted { $0.rev < $1.rev }
-                    .prefix(Int(limit))
-                    .compactMap { row -> RecordValue? in
-                        guard let data = try? RecordValue(json: Data(row.data.utf8)) else { return nil }
-                        return ["kind": .string(row.kind), "id": .string(row.id), "data": data,
-                                "updated_at": data["updatedAt"], "rev": .integer(row.rev)]
-                    }
+                if set == .space { try countPull(&current) }
+                return Self.page(current, set, owner: ownerKey, space: space, kinds: kinds, after: after, limit: limit)
             }
             if set == .space, call["rpc"].text == nil, let hold = holds.withLock({ $0.removeValue(forKey: "pull") }) {
                 hold.arrived.open()
                 await hold.release.wait()
             }
             return .records(try RecordValue.array(rows).jsonData())
-        case .depart:
-            throw SessionError.unavailable
+        case .depart(let decision):
+            guard decision.action == .deleteAccount else { throw SessionError.unavailable }
+            let fault = try mutate("deleteAccount") { current -> DeletionFault? in
+                try requireOnline(current)
+                let account = try owner(access, binding, current)
+                let fault = current.deletionFault
+                current.deletionFault = nil
+                if current.offlineAfterDeletion == true { current.online = false }
+                current.offlineAfterDeletion = nil
+                if fault == .refuse || fault == .loseRequest { return fault }
+                Self.delete(account, &current)
+                return fault
+            }
+            switch fault {
+            case .refuse: return .decision(decision, accepted: false)
+            case .loseRequest, .loseReply: throw SessionError.offline
+            case nil: return .decision(decision, accepted: true)
+            }
+        }
+    }
+
+    /// As delete_account, except that it doesn't model who wrote a row, so a
+    /// client's sets stay in the trainer's space here (schema.test.ts covers
+    /// those). A later sign-in with the address is a new account.
+    static func delete(_ account: String, _ current: inout State) {
+        for member in current.memberships[account] ?? [] {
+            if member.role == "client" {
+                current.places?[member.id]?.members = 1
+                continue
+            }
+            current.rows.removeAll { $0.space == member.id }
+            current.places?[member.id] = nil
+            for id in current.memberships.keys { current.memberships[id]?.removeAll { $0.id == member.id } }
+        }
+        current.rows.removeAll { $0.set == "account" && $0.owner == account }
+        current.memberships[account] = nil
+        current.accountTypes[account] = nil
+        current.refresh = current.refresh.filter { $0.value != account }
+        var retired = current.retired ?? [:]
+        for (token, owner) in current.access where owner == account { retired[token] = owner }
+        current.retired = retired
+        current.access = current.access.filter { $0.value != account }
+        current.deleted = (current.deleted ?? []) + [account]
+    }
+
+    /// Another device deletes the account.
+    public func deleteAccount(_ email: String) {
+        mutate("deleted") { current in
+            if let account = Self.account(email: email) { Self.delete(account, &current) }
+        }
+    }
+
+    /// What goes wrong with the next deletion.
+    public enum DeletionFault: String, Codable, Sendable { case refuse, loseRequest, loseReply }
+    public func failNextDeletion(_ fault: DeletionFault) { mutate { $0.deletionFault = fault } }
+
+    /// The connection drops as the next deletion is sent.
+    public func goOfflineAfterDeletion() { mutate { $0.offlineAfterDeletion = true } }
+
+    package func accountDeleted(_ account: String) async throws -> Bool {
+        try mutate { current in
+            try requireOnline(current)
+            return current.deleted?.contains(account) == true
         }
     }
 
@@ -454,6 +590,7 @@ extension SyntheticAccountServer: SessionTransport {
         try mutate("account") { current in
             try requireOnline(current)
             let account = try owner(access, binding, current)
+            if request != .accountType, current.deleted?.contains(account) == true { throw SessionError.unavailable }
             switch request {
             case .accountType:
                 return .accountType(current.accountTypes[account].flatMap(AccountType.init(rawValue:)))

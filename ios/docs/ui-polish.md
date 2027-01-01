@@ -121,7 +121,7 @@ S: intentional swatch.
 | Guide and demo | Exercise guide, demo player | T. D demo figure painted with five theme tokens |
 | Account | Profile, emoji, preferences, sync card, sign-in gate and sheet | T. OS rounded text fields with a readable text color |
 | Themes | Chooser, System, custom editor, preview, alerts | T. S swatches. OS color picker |
-| Files | Backups, goal review, program files, import and export | C forms. OS file dialogs and share sheet |
+| Files | Backups, goal review, program files, import and export | T cards in the goal review. C forms. OS file dialogs and share sheet |
 | Trainer and client | Spaces, clients, check-ins, sharing, notes, assign program, Debug host | T cards. C forms and switches |
 | Banners and alerts | Recovery, skip receipt, record notice, save failure, destructive confirmations | T banners. OS alerts with the window tint |
 

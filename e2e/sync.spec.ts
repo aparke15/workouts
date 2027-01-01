@@ -1,5 +1,36 @@
+import type { Browser, Page } from '@playwright/test';
 import { expect, stubGoogle, test } from './fixtures';
 import { createFromTemplate, signIn, startWorkout, uniqueEmail } from './helpers';
+
+/** A trainer with a program from the template for a client, who has joined and has it too. */
+async function trainerAndClient(browser: Browser) {
+  const [trainerContext, clientContext] = [await browser.newContext(), await browser.newContext()];
+  await stubGoogle(trainerContext);
+  await stubGoogle(clientContext);
+  const trainer = await trainerContext.newPage();
+  const client = await clientContext.newPage();
+  await signIn(trainer, uniqueEmail('trainer'), 'trainer');
+  await trainer.getByRole('button', { name: 'account', exact: true }).click();
+  await trainer.getByRole('button', { name: 'switch' }).click();
+  await trainer.getByRole('button', { name: '+ add a client' }).click();
+  await trainer.getByLabel("client's name").fill('anna');
+  await trainer.getByRole('button', { name: 'add client' }).click();
+  await expect(trainer.getByRole('button', { name: /showing anna \(client\)/ })).toBeVisible();
+  await trainer.getByRole('button', { name: 'workout', exact: true }).click();
+  await createFromTemplate(trainer);
+  await expect(trainer.getByText('on week 1 of 6')).toBeVisible();
+  await trainer.getByRole('button', { name: 'account', exact: true }).click();
+  await expect(trainer.getByText('nothing waiting')).toBeVisible();
+  const code = (await trainer.getByRole('button', { name: /^invite code / }).textContent())!.trim();
+
+  await signIn(client, uniqueEmail('anna'));
+  await client.getByRole('button', { name: 'join a trainer' }).click();
+  await client.getByLabel('invite code').fill(code);
+  await client.getByRole('button', { name: 'join', exact: true }).click();
+  await expect(client.getByRole('status')).toContainText('joined your trainer');
+  await expect(client.getByText('on week 1 of 6')).toBeVisible();
+  return { trainer, client, trainerContext, clientContext };
+}
 
 test('a trainer builds a client a program; the client logs a set and the trainer sees it', async ({ browser }) => {
   const [trainerContext, clientContext] = [await browser.newContext(), await browser.newContext()];
@@ -109,32 +140,7 @@ test('a trainer builds a client a program; the client logs a set and the trainer
 
 for (const answer of ['arrives', 'is lost'] as const) {
   test(`a client leaves their trainer, and the server's answer ${answer}: the program goes from their phone`, async ({ browser }) => {
-    const [trainerContext, clientContext] = [await browser.newContext(), await browser.newContext()];
-    await stubGoogle(trainerContext);
-    await stubGoogle(clientContext);
-    const trainer = await trainerContext.newPage();
-    const client = await clientContext.newPage();
-    await signIn(trainer, uniqueEmail('trainer'), 'trainer');
-    await trainer.getByRole('button', { name: 'account', exact: true }).click();
-    await trainer.getByRole('button', { name: 'switch' }).click();
-    await trainer.getByRole('button', { name: '+ add a client' }).click();
-    await trainer.getByLabel("client's name").fill('anna');
-    await trainer.getByRole('button', { name: 'add client' }).click();
-    await expect(trainer.getByRole('button', { name: /showing anna \(client\)/ })).toBeVisible();
-    await trainer.getByRole('button', { name: 'workout', exact: true }).click();
-    await createFromTemplate(trainer);
-    await expect(trainer.getByText('on week 1 of 6')).toBeVisible();
-    await trainer.getByRole('button', { name: 'account', exact: true }).click();
-    await expect(trainer.getByText('nothing waiting')).toBeVisible();
-    const code = (await trainer.getByRole('button', { name: /^invite code / }).textContent())!.trim();
-
-    await signIn(client, uniqueEmail('anna'));
-    await client.getByRole('button', { name: 'join a trainer' }).click();
-    await client.getByLabel('invite code').fill(code);
-    await client.getByRole('button', { name: 'join', exact: true }).click();
-    await expect(client.getByRole('status')).toContainText('joined your trainer');
-    await expect(client.getByText('on week 1 of 6')).toBeVisible();
-
+    const { client, trainerContext, clientContext } = await trainerAndClient(browser);
     if (answer === 'is lost') {
       await client.route('**/rest/v1/rpc/leave_space', async (route) => {
         if (route.request().method() === 'POST') {
@@ -154,3 +160,66 @@ for (const answer of ['arrives', 'is lost'] as const) {
     await clientContext.close();
   });
 }
+
+/** Opens the squat in the program, on week 2, and returns its goals. */
+async function nextWeek(page: Page, open: 'edit program' | 'view program') {
+  await page.getByRole('button', { name: 'workout', exact: true }).click();
+  await page.getByRole('button', { name: 'program options' }).click();
+  await page.getByRole('button', { name: open }).click();
+  await page.getByRole('button', { name: /^strength a/ }).click();
+  await page.getByRole('button', { name: /^dumbbell back squat/ }).click();
+  await page.getByRole('tab', { name: '2', exact: true }).click();
+  return (set: number) => page.getByRole('button', { name: new RegExp(`^set ${set}`) });
+}
+
+test('a goal the trainer sets while the client trains offline stays, and the other goals still move on', async ({ browser }) => {
+  const { trainer, client, trainerContext, clientContext } = await trainerAndClient(browser);
+  const planned = await nextWeek(trainer, 'edit program');
+  await trainer.getByRole('button', { name: 'edit', exact: true }).click();
+  const form = trainer.getByRole('dialog', { name: 'edit dumbbell back squat' });
+  await form.getByLabel('start weight', { exact: true }).fill('65');
+  await form.getByRole('button', { name: 'save' }).click();
+  await expect(planned(1)).toContainText('65 lb');
+  await trainer.getByRole('button', { name: 'account', exact: true }).click();
+  await expect(trainer.getByText('nothing waiting')).toBeVisible();
+
+  // Anna starts training, and loses her connection.
+  await client.getByRole('button', { name: 'account', exact: true }).click();
+  await client.getByRole('button', { name: 'sync now' }).click();
+  await expect(client.getByText('up to date')).toBeVisible();
+  await client.getByRole('button', { name: 'workout', exact: true }).click();
+  await startWorkout(client, 'strength a');
+  await client.getByRole('button', { name: /dumbbell back squat/ }).click();
+  await expect(client.getByLabel('weight', { exact: true })).toHaveValue('65');
+  await clientContext.setOffline(true);
+
+  // Her trainer sets next week's first goal by hand.
+  await nextWeek(trainer, 'edit program');
+  await planned(1).click();
+  await trainer.getByLabel('goal weight').fill('80');
+  await trainer.getByLabel('goal reps').fill('5');
+  await trainer.getByRole('button', { name: 'this week only' }).click();
+  await expect(planned(1)).toContainText('edited');
+  await trainer.getByRole('button', { name: 'account', exact: true }).click();
+  await expect(trainer.getByText('nothing waiting')).toBeVisible();
+
+  // After that she does every set at the top of the range, so her phone puts next week's goals up.
+  for (const set of [1, 2, 3]) await client.getByRole('region', { name: `set ${set} logger` }).getByRole('button', { name: '✓ set complete' }).click();
+  await expect(client.getByText('all sets logged')).toBeVisible();
+  await client.getByRole('button', { name: 'back', exact: true }).click();
+  await client.getByRole('button', { name: 'end workout' }).click();
+  await clientContext.setOffline(false);
+  await client.getByRole('button', { name: 'account', exact: true }).click();
+  await client.getByRole('button', { name: 'sync now' }).click();
+  await expect(client.getByText('nothing waiting')).toBeVisible();
+  await trainer.getByRole('button', { name: 'sync now' }).click();
+
+  const hers = await nextWeek(client, 'view program');
+  await nextWeek(trainer, 'edit program');
+  for (const goals of [hers, planned]) {
+    await expect(goals(2)).toContainText('70 lb');
+    await expect(goals(1)).toContainText(/80 lb.*5 ?edited/);
+  }
+  await trainerContext.close();
+  await clientContext.close();
+});

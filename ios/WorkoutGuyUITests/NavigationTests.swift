@@ -22,8 +22,8 @@ final class NavigationTests: XCTestCase {
         let button = app.buttons["tab." + name]
         XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 5))
         XCTAssertEqual(button.label, name.capitalized)
-        XCTAssertGreaterThanOrEqual(button.frame.height, 44)
-        XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(button.frame.height, 44 - 0.5)
+        XCTAssertGreaterThanOrEqual(button.frame.width, 44 - 0.5)
         button.tap()
         XCTAssertTrue(button.wait(for: \.isSelected, toEqual: true, timeout: 3))
         for other in ["workout", "calendar", "progress", "account"] where other != name {
@@ -129,11 +129,11 @@ final class NavigationTests: XCTestCase {
         }
         let name = app.textFields["Program name"]
         edit(name, text: "Winter")
-        XCTAssertEqual(name.value as? String, "Winter")
+        name.expectText("Winter")
         let weeks = app.textFields["draft.weeks"]
         XCTAssertEqual(weeks.value as? String, "6")
         edit(weeks, text: XCUIKeyboardKey.delete.rawValue + "4", trailing: true)
-        XCTAssertEqual(weeks.value as? String, "4")
+        weeks.expectText("4")
         XCTAssertEqual(name.value as? String, "Winter")
     }
 

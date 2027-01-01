@@ -15,7 +15,8 @@ struct HistoryView: View {
     @Environment(\.workoutTheme) private var theme
     @Environment(TrainingModel.self) private var model
     @Environment(\.timeZone) private var zone
-    @State private var selected = Date(timeIntervalSince1970: Double(TrainingModel.now) / 1000)
+    /// The calendar's day, owned by the tabs so the week strip can open on today.
+    @Binding var selected: Date
     /// The account's calendar mark. Nil keeps the plain dot.
     @State private var mark: CalendarMark?
     @State private var followHistory = false
@@ -283,7 +284,7 @@ private struct WorkoutTimeEditor: View {
                     ))
                     .multilineTextAlignment(.trailing).keyboardType(.decimalPad)
                     .accessibilityIdentifier("history.minutes")
-                }
+                }.editsOnTap()
             } footer: {
                 if let problem {
                     Text(problem).foregroundStyle(.themeBad)
@@ -324,8 +325,8 @@ private struct WorkoutTimeEditor: View {
                 }
                 .disabled(!draft.changed || problem != nil)
             }
-            ToolbarItem(placement: .keyboard) { DismissKeyboard() }
         }
+        .keyboardDone()
         .disabled(model.saving)
         .alert("Delete this workout?", isPresented: $deleting) {
             Button("Keep workout", role: .cancel) {}

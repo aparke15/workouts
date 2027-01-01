@@ -5,7 +5,8 @@ default units, the calendar mark, the get-ready countdown and Workout tab
 layout. These follow the web app (`src/import/xlsx.ts`,
 `src/import/sheetProgram.ts`, `src/domain/stats.ts` `setsCsv`,
 `src/ui/components/AccountSettingsCard.tsx`). See [themes](themes.md) for
-appearance settings. These flows work while signed out.
+appearance settings. These flows work signed out and
+[signed in](phone-backups.md#signed-in-files-119).
 
 ## Try it offline
 
@@ -79,9 +80,8 @@ appearance settings. These flows work while signed out.
   - Text a spreadsheet would run as a formula (`= + - @`, tab or CR) gets a
     leading apostrophe.
   - Dates and times are local. Rows are CRLF-terminated.
-  - The export works only for the signed-out personal space on this iPhone,
-    and not while that space is loading. It reads only, so it also works
-    during a workout.
+  - The export covers the space on screen, signed in or out, and not while
+    that space is loading. It reads only, so it also works during a workout.
   - Web places this button in Progress. On iPhone it sits with the other
     export options in Account.
 - **Preferences**

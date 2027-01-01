@@ -2,12 +2,14 @@ import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
 import type { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
-import goalMerge from '../../fixtures/goal-merge.json' with { type: 'json' };
+import goalMerge from '../../fixtures/replication/goal-merge.json' with { type: 'json' };
+import { mergePlans } from '../domain/goalMerge';
 import { ACCOUNT_KINDS, CLIENT_WRITABLE, RECORD_KINDS, TRAINER_UNWRITABLE } from '../domain/kinds';
+import type { SetPlan } from '../domain/types';
 import { db } from '../db/db';
 import { startWorkoutTemplate } from '../db/oneOff';
 import { WORKOUT_TEMPLATES } from '../db/workoutTemplates';
-import { START_TIMEOUT_MS, forgetGoalTimes, schemaSql, startServer } from './testServer';
+import { asUser, START_TIMEOUT_MS, forgetGoalTimes, schemaSql, startServer } from './testServer';
 
 /*
  * Runs supabase/schema.sql against a real Postgres (PGlite) with a minimal stand-in for
@@ -345,6 +347,89 @@ describe('supabase schema', () => {
     expect(log.data).not.toHaveProperty('actualWeight');
     // The trainer's records stay.
     expect((await as(ME, () => pull(space, 0))).some((r) => r.id === 'p1')).toBe(true);
+  });
+});
+
+/** What the delete screen and the privacy policy promise (web's Sync.tsx, the iPhone's AccountDeletionView.swift). */
+describe('deleting an account', () => {
+  const COACH = '00000000-0000-0000-0000-0000000000d1';
+  const ANA = '00000000-0000-0000-0000-0000000000d2';
+  const FINDER = '00000000-0000-0000-0000-0000000000d3';
+  const deleted = (id: string | null) =>
+    pg.transaction(async (tx) => {
+      await tx.exec('set local role anon');
+      return (await tx.query<{ gone: boolean }>('select public.account_deleted($1) as gone', [id])).rows[0]!.gone;
+    });
+  let hers = '';
+  let code = '';
+
+  beforeAll(async () => {
+    await pg.exec(`insert into auth.users values ('${COACH}', 'dcoach@example.test'), ('${ANA}', 'ana@example.test'), ('${FINDER}', null)`);
+    await as(COACH, () => pg.query(`select public.set_account_type('trainer')`));
+    const made = await as(COACH, () => pg.query<{ id: string; invite_code: string }>(`select * from public.create_space('ana')`));
+    hers = made.rows[0]!.id;
+    code = made.rows[0]!.invite_code;
+    await join(ANA, code);
+  });
+
+  it("erases what a client wrote over a trainer's records, keeps the program, and retires the invite code", async () => {
+    await as(COACH, () =>
+      push(hers, [
+        rec('programs', 'plan', 1, 100, { name: 'coach plan', weeks: 4 }),
+        rec('exercises', 'row', 1, 100, { programId: 'plan', name: 'row' }),
+        rec('setPlans', 'goal', 1, 100, { programId: 'plan', exerciseId: 'row', targetWeight: 40 }),
+        // The trainer logged these first, in person. The client then corrected one.
+        rec('setLogs', 'corrected', 1, 100, { programId: 'plan', actualWeight: 40 }),
+        rec('setLogs', 'coachs', 1, 100, { programId: 'plan', actualWeight: 50 }),
+      ]),
+    );
+    await as(ANA, () =>
+      push(hers, [
+        rec('setLogs', 'corrected', 2, 200, { programId: 'plan', actualWeight: 45 }),
+        rec('setLogs', 'own', 2, 200, { programId: 'plan', actualWeight: 47 }),
+        rec('exerciseNotes', 'note', 2, 200, { programId: 'plan', text: 'knee hurts' }),
+        rec('setPlans', 'goal', 2, 200, { programId: 'plan', exerciseId: 'row', targetWeight: 45 }),
+      ]),
+    );
+    // From before the server recorded who created a record.
+    await pg.query(`update public.records set created_by = null where space_id = $1 and id = 'own'`, [hers]);
+    expect(await deleted(ANA)).toBe(false);
+    await as(ANA, () => pg.query('select public.delete_account()'));
+
+    const rows = Object.fromEntries((await as(COACH, () => pull(hers, 0))).map((r) => [r.id, r.data as Record<string, unknown>]));
+    for (const id of ['corrected', 'own', 'note']) {
+      expect(rows[id]!.deletedAt).toBeGreaterThan(0);
+      expect(rows[id]).not.toHaveProperty('actualWeight');
+      expect(rows[id]).not.toHaveProperty('text');
+    }
+    expect(rows.coachs).toMatchObject({ actualWeight: 50 });
+    expect(rows.plan).toMatchObject({ name: 'coach plan' });
+    expect(rows.goal).toMatchObject({ targetWeight: 45 });
+    // No row still names the account.
+    expect((await pg.query('select id from public.records where created_by = $1 or pushed_by = $1', [ANA])).rows).toEqual([]);
+    expect((await pg.query('select 1 from public.space_members where user_id = $1', [ANA])).rows).toEqual([]);
+    expect((await join(FINDER, code)).rows).toEqual([]);
+  });
+
+  it('can be asked again after a lost reply, and nothing sent afterwards lands', async () => {
+    // The access token outlives the login for up to an hour.
+    await as(ANA, () => pg.query('select public.delete_account()'));
+    await expect(as(ANA, () => push(hers, [rec('setLogs', 'late', 3, 300, { programId: 'plan' })]))).rejects.toThrow(/not a member/);
+    await expect(as(ANA, () => pg.query(`select * from public.create_space('mine', true)`))).rejects.toThrow(/foreign key/);
+    expect((await as(COACH, () => pull(hers, 0))).some((r) => r.id === 'late')).toBe(false);
+  });
+
+  it('tells a phone without a sign-in only whether an account is gone', async () => {
+    expect(await deleted(ANA)).toBe(true);
+    expect(await deleted(COACH)).toBe(false);
+    expect(await deleted(null)).toBe(false);
+    expect((await as(COACH, () => pg.query<{ gone: boolean }>('select public.account_deleted($1) as gone', [COACH]))).rows[0]!.gone).toBe(false);
+  });
+
+  it("deletes a trainer's client spaces with everything in them", async () => {
+    await as(COACH, () => pg.query('select public.delete_account()'));
+    expect((await pg.query('select 1 from public.spaces where id = $1', [hers])).rows).toEqual([]);
+    expect((await pg.query('select 1 from public.records where space_id = $1', [hers])).rows).toEqual([]);
   });
 });
 
@@ -694,6 +779,31 @@ describe('goals set by hand', () => {
     });
   });
 
+  it('gives any two versions the same result as the app', async () => {
+    let seed = 1;
+    const pick = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    // Few different times, so many pairs share a goal time or were planned at different ones.
+    const version = (plan: object, updatedAt: number) =>
+      ({
+        ...plan, goalWeight: pick(9), createdAt: 100 + 300 * pick(3), updatedAt,
+        ...(pick(5) < 3 ? { override: { weight: 60 + pick(2), reps: 5, propagate: pick(2) === 1 } } : {}),
+        ...(pick(4) ? { overrideAt: 200 + 200 * pick(5) } : {}),
+        ...(pick(12) ? {} : { deletedAt: updatedAt }),
+      }) as SetPlan & Plan;
+    // One time is even and the other odd, so there's always a newer row.
+    const pairs = Array.from({ length: 400 }, () => {
+      const plan = slot();
+      return [version(plan, 200 + 2 * pick(500)), version(plan, 201 + 2 * pick(500))] as const;
+    });
+    await pushPlans(COACH, ...pairs.map(([first]) => first));
+    await pushPlans(COACH, ...pairs.map(([, second]) => second));
+    const { rows } = await pg.query<{ id: string; data: Plan }>(`select id, data from public.records where space_id = $1 and kind = 'setPlans'`, [spaceId]);
+    const stored = new Map(rows.map((r) => [r.id, r.data]));
+    const merged = pairs.map(([a, b]) => (a.updatedAt > b.updatedAt ? mergePlans(a, b) : mergePlans(b, a)));
+    expect(merged.map((p) => stored.get(p.id))).toEqual(merged);
+    expect(merged.filter((p, i) => !pairs[i]!.includes(p as SetPlan & Plan)).length).toBeGreaterThan(50);
+  });
+
   it('merges a phone that logged offline with a goal its trainer set meanwhile, whoever syncs first', async () => {
     const plan = slot();
     await pushPlans(COACH, { ...plan, goalWeight: 45, updatedAt: 1000 });
@@ -762,6 +872,10 @@ describe('goals set by hand', () => {
     }
     await pg.exec(check);
     expect(await counts()).toEqual(before);
+    // A project nobody has signed in to yet, with the same schema.
+    const empty = await startServer();
+    await expect(empty.exec(check)).rejects.toThrow(/Sign in to the app once, then run this again/);
+    await empty.close();
   });
 
   it('leaves every other kind of record to its own time', async () => {
@@ -821,5 +935,43 @@ describe('the schema on Supabase', () => {
     const statements = [...sql.matchAll(/(?<![\w.])(?<!do\s)(?:update|delete\s+from)\s+(?:only\s+)?[a-z_]+\.[a-z_]+/gi)].map((m) => sql.slice(m.index, sql.indexOf(';', m.index)));
     expect(statements.length).toBeGreaterThan(20);
     expect(statements.filter((s) => !/\bwhere\b/i.test(s)).map((s) => s.replace(/\s+/g, ' ').slice(0, 60))).toEqual([]);
+  });
+});
+
+describe('passwords', () => {
+  const PERSON = '00000000-0000-0000-0000-0000000000e1';
+  const DEMO = '00000000-0000-0000-0000-0000000000e2';
+  const password = async (id: string) =>
+    (await pg.query<{ p: string | null }>('select encrypted_password as p from auth.users where id = $1', [id])).rows[0]!.p;
+  const set = (id: string) => pg.query(`update auth.users set encrypted_password = 'hash' where id = $1`, [id]);
+
+  it('stay only on listed accounts', async () => {
+    await pg.exec(`insert into auth.users values ('${PERSON}', 'person@example.test', 'hash'), ('${DEMO}', 'demo@example.test', 'hash')`);
+    expect([await password(PERSON), await password(DEMO)]).toEqual([null, null]);
+    await pg.query('insert into public.password_accounts (user_id) values ($1)', [DEMO]);
+    await Promise.all([set(PERSON), set(DEMO)]);
+    expect([await password(PERSON), await password(DEMO)]).toEqual([null, 'hash']);
+  });
+
+  it('set before the rule existed are cleared by running the schema, except on listed accounts', async () => {
+    await pg.exec('drop trigger clear_password on auth.users');
+    await set(PERSON);
+    expect(await password(PERSON)).toBe('hash');
+    await pg.exec(schemaSql());
+    expect([await password(PERSON), await password(DEMO)]).toEqual([null, 'hash']);
+    await set(PERSON);
+    expect(await password(PERSON)).toBeNull();
+  });
+
+  it('are listed by the project owner only', async () => {
+    for (const sql of ['select * from public.password_accounts', `insert into public.password_accounts values ('${PERSON}')`]) {
+      await expect(as(PERSON, () => pg.query(sql))).rejects.toThrow(/permission denied/);
+      await expect(asUser(pg, undefined, (tx) => tx.query(sql))).rejects.toThrow(/permission denied/);
+    }
+  });
+
+  it('do not keep a listed account from being deleted', async () => {
+    await as(DEMO, () => pg.query('select public.delete_account()'));
+    expect((await pg.query('select 1 from public.password_accounts where user_id = $1', [DEMO])).rows).toEqual([]);
   });
 });

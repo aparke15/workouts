@@ -39,6 +39,19 @@ async function personalRows(space: string) {
   };
 }
 
+const sessionKey = () => Object.keys(localStorage).find(key => key.endsWith('-auth-token'))!;
+
+/** When this browser thinks its access token runs out. The server still has its own answer. */
+function setExpiry(seconds: number) {
+  const session = JSON.parse(localStorage.getItem(sessionKey())!);
+  localStorage.setItem(sessionKey(), JSON.stringify({ ...session, expires_at: Math.floor(Date.now() / 1000) + seconds }));
+}
+
+async function renew() {
+  const { data, error } = await sb.supabase()!.auth.refreshSession();
+  if (error || !data.session) throw new Error('The session did not renew');
+}
+
 const peer = {
   send: sb.sendCode,
   verify: sb.verifyCode,
@@ -138,6 +151,56 @@ const peer = {
       || tables.workouts.length || tables.setLogs.length || settings.length) {
       throw new Error('Unexpected second account records');
     }
+  },
+  async checkDeleted(own: string, client: string) {
+    // This browser still holds an access token that hasn't expired. It must
+    // read nothing, create nothing and not renew.
+    if ((await sb.mySpaces()).length) throw new Error('A deleted account still has spaces');
+    for (const space of [own, client]) {
+      const rows = await sb.supabaseRemote(space).pull(0, 100, RECORD_KINDS);
+      if (rows.length) throw new Error('A deleted account still reads records');
+    }
+    const created = await sb.createSpace('After deletion', true).then(() => true, () => false);
+    if (created) throw new Error('A deleted account created a space');
+    const { data, error } = await sb.supabase()!.auth.refreshSession();
+    if (data.session || !error) throw new Error('A deleted account renewed its session');
+  },
+  /** Asks for a code with an answer Cloudflare refuses. The app says so in words a person can act on. */
+  async refusedCheck(email: string, answer: string) {
+    const { error } = await sb.supabase()!.auth.signInWithOtp({ email, options: { captchaToken: answer } });
+    if (error?.code !== 'captcha_failed') throw new Error('The check was not refused');
+    const shown = await sb.sendCode(email, answer).then(() => '', (e: unknown) => e instanceof Error ? e.message : '');
+    if (shown !== sb.CHECK_REFUSED || sb.storedUserId()) throw new Error('Unexpected refusal');
+  },
+  async blockedCode(email: string, code: string) {
+    const shown = await sb.verifyCode(email, code).then(() => '', (e: unknown) => e instanceof Error ? e.message : '');
+    if (shown !== sb.ACCOUNT_BLOCKED || sb.storedUserId()) throw new Error('Unexpected answer for a blocked account');
+  },
+  account: () => sb.storedUserId() ?? '',
+  /**
+   * The browser is killed after a renewal and before it saves the new tokens. It comes back with
+   * the old ones, once its access token has run out: before that it has no reason to renew.
+   */
+  async loseRenewal(times: number) {
+    const before = localStorage.getItem(sessionKey())!;
+    for (let i = 0; i < times; i++) await renew();
+    localStorage.setItem(sessionKey(), before);
+    setExpiry(-1);
+  },
+  renew,
+  setExpiry,
+  /** An edit that hasn't been sent. */
+  async editSettings(countdown: 3 | 10) {
+    await db.accountSettings.update('settings', { countdown, updatedAt: Date.now() });
+    return unsyncedCount();
+  },
+  async syncState() {
+    await syncNow();
+    return { phase: getSyncStatus().phase, pending: await unsyncedCount(), countdown: (await db.accountSettings.get('settings'))?.countdown };
+  },
+  /** What the server holds, with the version of each row. */
+  async serverLogs(space: string) {
+    return (await sb.supabaseRemote(space).pull(0, 100, ['setLogs'])).map(row => ({ id: row.id, rev: row.rev, data: row.data }));
   },
   async checkLogout() {
     // A global sign-out must also invalidate this browser's refresh grant.

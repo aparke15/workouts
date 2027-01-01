@@ -261,7 +261,23 @@ extension WorkoutStoreTests {
         XCTAssertEqual(resolved.logs.count, 2)
     }
 
-    func testFileGoalReviewRejectsSubstitutionClockAndStaleDecision() async throws {
+    /// This clock is behind the file's goal, and the choice still counts as the later one.
+    func testFileGoalReviewKeepsLocalGoalsOnASlowClock() async throws {
+        let store = try await GoalFile.seed(temporaryStoreURL())
+        let preview = try await store.previewPhoneRestore(GoalFile.make(), in: .local, includeAccount: false, now: 100)
+        let review = try await GoalFile.review(store, preview)
+        let decision = try XCTUnwrap(review.resolution([0: .local]))
+        _ = try await store.confirmPhoneRestoreWithSnapshot(preview, stamp("unused", 30), resolution: decision)
+        let after = try await GoalFile.exported(store)
+        let plan = try XCTUnwrap(after["setPlans"].elements?.first)
+        XCTAssertEqual(plan["override"]["weight"], 60)
+        XCTAssertEqual(plan["overrideAt"], 30)
+        XCTAssertEqual(plan["updatedAt"], 41)
+        let again = try await store.previewPhoneRestore(GoalFile.make(), in: .local, includeAccount: false, now: 100)
+        XCTAssertEqual(again.changes, 0)
+    }
+
+    func testFileGoalReviewRejectsSubstitutionAndStaleDecision() async throws {
         let store = try await GoalFile.seed(temporaryStoreURL())
         let before = try await GoalFile.exported(store)
         let preview = try await store.previewPhoneRestore(GoalFile.make(), in: .local, includeAccount: false, now: 100)
@@ -272,10 +288,6 @@ extension WorkoutStoreTests {
             _ = try await store.confirmPhoneRestoreWithSnapshot(other, stamp(), resolution: decision)
             XCTFail("different preview")
         } catch GoalReviewError.changed {}
-        do {
-            _ = try await store.confirmPhoneRestoreWithSnapshot(preview, stamp("unused", 40), resolution: decision)
-            XCTFail("the local edit would tie")
-        } catch GoalReviewError.clock {}
         let changedUnit = try await store.previewPhoneRestore(
             GoalFile.make(unit: "lb"), in: .local, includeAccount: false, now: 100)
         let unsafe = try await GoalFile.review(store, changedUnit)

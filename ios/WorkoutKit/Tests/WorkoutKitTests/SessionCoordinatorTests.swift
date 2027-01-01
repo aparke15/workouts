@@ -122,6 +122,12 @@ private final class SyntheticAuth: SessionTransport {
         return issue()
     }
 
+    func signIn(email: String, password: String, captcha: String?) async throws -> SessionCredentials {
+        XCTAssertTrue(email == "sample@example.invalid" && password == "password")
+        try await reply(.verify)
+        return issue()
+    }
+
     func exchangeGoogle(code: String, verifier: String) async throws -> SessionCredentials {
         let hash = Data(SHA256.hash(data: Data(verifier.utf8))).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
@@ -1179,11 +1185,19 @@ extension WorkoutStoreTests {
                 XCTAssertEqual(try db.integer("SELECT count(refused) FROM records"), 1)
             }
             let next = try await remote.open(WorkoutStore(url: url))
-            do { try await next.login(); XCTFail("scope change must require reopen") }
-            catch LifecycleError.denied { XCTAssertEqual(action, "removed") }
-            catch SessionError.scopeChanged { XCTAssertNotEqual(action, "removed") }
+            // The answer to a deletion was recorded before the wipe failed.
+            // It finishes offline and never asks the server again.
+            let answered = action == "deleteAccount"
+            if answered {
+                await fails(SessionError.pendingSignOut) { try await next.login() }
+                try await next.resume(online: false)
+            } else {
+                do { try await next.login(); XCTFail("scope change must require reopen") }
+                catch LifecycleError.denied { XCTAssertEqual(action, "removed") }
+                catch SessionError.scopeChanged { XCTAssertNotEqual(action, "removed") }
+            }
             await fails(SessionError.locked) { try await next.writeSetting() }
-            XCTAssertEqual(remote.state.withLock { $0.departures }, departure.map { [$0, $0] } ?? [])
+            XCTAssertEqual(remote.state.withLock { $0.departures }, departure.map { answered ? [$0] : [$0, $0] } ?? [])
             XCTAssertFalse(remote.events.contains(.membership) || remote.events.contains(.records))
             let changed = try await store.shownSpace()
             let forgotten = action == "forget" || action == "deleteAccount"

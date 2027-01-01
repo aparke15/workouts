@@ -31,6 +31,12 @@ public struct WorkoutRest: Codable, Equatable, Sendable {
         return Self(sequence: sequence, deadline: now + left, label: label)
     }
 
+    /// Web's adjustRest: any number of taps, with no upper limit. Taking off
+    /// more than is left ends the rest now.
+    public func adjusted(bySeconds seconds: Int64, at now: Int64) -> Self {
+        Self(sequence: sequence, deadline: max(now, deadline + seconds * 1000), label: label)
+    }
+
     /// Use the pre-write day, as in Logger and afterSet.ts. Skipping and
     /// completing differ in celebration only. An edit preserves the old rest.
     public static func after(_ decision: RecordValue, replacing previous: Self?,

@@ -36,7 +36,10 @@ The phone can correct training offline. The reference behavior comes from
      every week. Otherwise the new exercise takes the slot from the first week
      with nothing logged and history stays with the original.
 6. **Calendar → Edit workout → Delete workout** now offers Undo too.
-7. After a correction, **Undo** appears at the bottom for five seconds.
+7. After a correction, **Undo** appears for five seconds. It floats above the
+   tab bar or a pinned **Log set** button and moves neither. When the offer
+   ends, the notice fades for a second and still catches taps, so a late one
+   doesn't reach what's under it.
    It restores the rows the correction changed. If a new log or a regenerated
    goal has changed the program in the meantime, Undo leaves the new data
    intact and asks you to review the latest results. Relaunching keeps the
@@ -90,6 +93,12 @@ the draft and leaves Save up to the user.
   in a phone backup using the current clock.
   In-workout receipts also require the workout revision the change left.
   Undo can reopen a session only when no workout or standalone timer runs.
+- While signed in, a receipt also holds the swap links, hidden original sets
+  and held logs that the change can remove from sync's own tables
+  (`SwapRecovery`). Undo restores them after the program rows. A sync that
+  settled hidden sets in between gets them deleted again, so a set never
+  shows beside its replacement. Discarding a one-off during a first load can
+  hand its day row to the server's copy. That discard has no Undo.
 - **App** `TrainingModel+Corrections.swift` runs actions with the same rest
   expiry, lineup and draft checks as `save`, and keeps the receipt from the
   same transaction. `WorkoutCorrectionViews.swift` holds the sheets and the

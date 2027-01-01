@@ -118,6 +118,9 @@ public struct AccountSnapshot: Sendable, Equatable {
         case ready
         /// Sign-out was committed locally and waits for the server or cleanup.
         case signingOut
+        /// The person confirmed deleting the account. Training is closed for
+        /// good unless the server refuses.
+        case deleting(Deletion)
     }
 
     public enum Lock: Sendable, Equatable {
@@ -131,6 +134,18 @@ public struct AccountSnapshot: Sendable, Equatable {
         case storage
         /// This build cannot open the account (no provider) or validation failed.
         case unavailable
+        /// The account was deleted from another device. Nothing can open it
+        /// again. What is left here goes when the person says so.
+        case deleted
+    }
+
+    /// Why a confirmed account deletion isn't finished.
+    public enum Deletion: Sendable, Equatable {
+        /// No answer yet. The next online trigger asks again.
+        case waiting
+        /// The session ended before the server confirmed. Signing in again
+        /// finishes it.
+        case signIn
     }
 
     public enum Activity: Sendable, Equatable {
@@ -158,6 +173,11 @@ public struct AccountSnapshot: Sendable, Equatable {
     public let spaceLocked: Bool
     public let pending: Int
     public let refused: Int
+    /// Refused changes of the shown space. Account records never block a switch.
+    public let refusedInSpace: Int
+    /// The newest refused changes, for the Account tab. Can hold fewer than `refused`.
+    public let refusals: [RefusedChange]
+    /// This account's last sync on this iPhone, kept across relaunch.
     public let lastSyncedAt: Int64?
     /// Restored goals that wait for a decision before the first load can
     /// settle. Kept while offline. Its choices go to `resolveGoals`.
@@ -168,17 +188,24 @@ public struct AccountSnapshot: Sendable, Equatable {
     public let localTraining: LocalTraining
     public let captchaRequired: Bool
     public let googleAvailable: Bool
+    /// This session deleted the account, and this iPhone is clear of it.
+    /// True until the next sign-in starts.
+    public let accountDeleted: Bool
 
     public static let initial = AccountSnapshot(
         revision: 0, phase: .unavailable, context: nil, activity: .idle, spaceLocked: false, pending: 0, refused: 0,
-        lastSyncedAt: nil, goalReview: nil, attempt: nil, localTraining: .empty,
-        captchaRequired: false, googleAvailable: false)
+        refusedInSpace: 0, refusals: [], lastSyncedAt: nil, goalReview: nil, attempt: nil, localTraining: .empty,
+        captchaRequired: false, googleAvailable: false, accountDeleted: false)
 
     /// The owner may never get back in: a refused session, unreadable
-    /// credentials, or a sign-out that can't finish. Offer to remove the
-    /// account's data. A failed connection alone is not a reason.
+    /// credentials, a sign-out or deletion that can't finish, or an account
+    /// deleted elsewhere. Offer to remove the account's data. A failed
+    /// connection alone is not a reason.
     public var canRemoveAccountData: Bool {
-        phase == .locked(.signInAgain) || phase == .locked(.storage) || phase == .signingOut
+        switch phase {
+        case .locked(.signInAgain), .locked(.storage), .locked(.deleted), .signingOut, .deleting: true
+        default: false
+        }
     }
 
     /// Training may open only on a ready grant with a shown space.
@@ -208,6 +235,16 @@ public struct AccountLosses: Sendable, Equatable {
     }
 }
 
+/// What deleting the account means for this person, read online just before
+/// they are asked to confirm.
+public struct AccountDeletionReview: Sendable, Equatable {
+    public let account: String
+    /// Client spaces they created. Those go for their clients too.
+    public let clients: [AccountSpace]
+    /// Only on this iPhone: never sent, or refused.
+    public let losses: AccountLosses
+}
+
 public struct SignInAttempt: Sendable, Equatable {
     public enum Kind: Sendable, Equatable { case email, google }
     public let id: UUID
@@ -233,8 +270,9 @@ public struct ScopedRequest: Sendable, Equatable {
     }
 }
 
-/// Session-level requests a feature may make. Departures (leave, delete)
-/// stay gated until a server contract supports exact replay.
+/// Session-level requests a feature may make. Leaving and deleting a space
+/// stay gated until a server contract supports exact replay. Deleting the
+/// account is AccountService.deleteAccount.
 public enum SessionTransition: Sendable, Equatable {
     case refresh
     case switchSpace(String)
@@ -243,12 +281,19 @@ public enum SessionTransition: Sendable, Equatable {
 /// User-facing failures. Provider text, codes, callback URLs and credentials
 /// never reach this type.
 public enum AccountError: Error, Equatable, Sendable {
-    case notConfigured, invalidEmail, invalidCode, captchaRequired, staleAttempt, cancelled
+    case notConfigured, invalidEmail, invalidCode, invalidPassword, captchaRequired, staleAttempt, cancelled
     case busy, offline, signInAgain, expired, unavailable, storage, refused
     case locked, pendingSignOut, scopeChanged, otherAccount
     case unsentChanges, activeWorkout, pendingDecision, denied, loading
     /// The account is closed for good here, but cleanup has to run again.
     case removalUnfinished
+    /// The server refused to delete the account. Nothing was deleted.
+    case deletionRefused
+    /// The owner blocked the account, so nobody can sign in to it.
+    case blocked
+
+    /// Here rather than in the app, so the package tests cover it.
+    public static let blockedMessage = "This account is blocked. Write to support@integratedsoftware.dev if you think that’s a mistake."
 
     /// Package errors become AccountError. Anything else passes through.
     static func from(_ error: Error, signingIn: Bool = false) -> Error {
@@ -258,6 +303,7 @@ public enum AccountError: Error, Equatable, Sendable {
             return switch error {
             case .invalidEmail: AccountError.invalidEmail
             case .invalidCode: AccountError.invalidCode
+            case .invalidPassword: AccountError.invalidPassword
             case .captchaRequired: AccountError.captchaRequired
             case .staleAttempt: AccountError.staleAttempt
             case .busy: AccountError.busy
@@ -271,6 +317,8 @@ public enum AccountError: Error, Equatable, Sendable {
             case .scopeChanged: AccountError.scopeChanged
             case .refused: AccountError.refused
             case .denied: AccountError.denied
+            case .blocked: AccountError.blocked
+            case .deleted: AccountError.scopeChanged
             }
         }
         if let error = error as? LifecycleError {
@@ -303,6 +351,7 @@ public enum AccountError: Error, Equatable, Sendable {
 public enum GoogleCallback: Sendable, Equatable {
     case code(String)
     case cancelled
+    case blocked
     case failed
 
     public static func parse(_ url: URL, scheme: String) -> GoogleCallback? {
@@ -310,12 +359,14 @@ public enum GoogleCallback: Sendable, Equatable {
               parts.scheme?.lowercased() == scheme.lowercased(), parts.host == "auth-callback",
               parts.user == nil, parts.password == nil, parts.port == nil, parts.percentEncodedPath.isEmpty
         else { return nil }
-        if let fragment = parts.fragment, !fragment.isEmpty { return .failed }
         let items = parts.queryItems ?? []
         let errors = items.filter { $0.name == "error" }
+        // Auth repeats an error in the fragment, and calls a block access_denied too.
         if let error = errors.first {
-            return errors.count == 1 && error.value == "access_denied" ? .cancelled : .failed
+            guard errors.count == 1, error.value == "access_denied" else { return .failed }
+            return items.contains { $0.name == "error_code" && $0.value == "user_banned" } ? .blocked : .cancelled
         }
+        if let fragment = parts.fragment, !fragment.isEmpty { return .failed }
         let codes = items.filter { $0.name == "code" }
         guard codes.count == 1, let code = codes[0].value, (8...512).contains(code.utf8.count),
               code.utf8.allSatisfy({ byte in

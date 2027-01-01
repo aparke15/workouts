@@ -108,6 +108,6 @@ struct TemplateWeights: View {
             if !text(lift.id).trimmed.isEmpty && text(lift.id).weight == nil {
                 Text("Enter a weight from 0 to \(Limits.value) or leave it blank.")
             }
-        }
+        }.editsOnTap()
     }
 }

@@ -126,10 +126,18 @@ struct DaySection: View {
                 let plans = sets.filter { training.logs[$0.id] == nil }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(training.title(exercise)).font(.headline).fixedSize(horizontal: false, vertical: true)
-                    let controls = size.isAccessibilitySize
-                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-                        : AnyLayout(HStackLayout(spacing: 16))
-                    controls {
+                    let controls = Group {
+                        if model.canEditPrograms, current, supported {
+                            Button {
+                                model.editor = .editExercise(id, exercise)
+                            } label: {
+                                Text("Edit").frame(minHeight: 44)
+                            }
+                            .buttonStyle(.borderless)
+                            .tint(theme.ink)
+                            .accessibilityLabel("Edit \(training.title(exercise))")
+                            .accessibilityIdentifier("exercise.edit.\(exercise.id.string ?? "")")
+                        }
                         if model.canEditPrograms, current, supported, let metric = exercise.phoneMetric, metric != .interval {
                             let last = SetChoice.named(SetRules.lastSetFor(metric.rawValue, exercise["lastSet"].text))
                             Menu {
@@ -149,6 +157,15 @@ struct DaySection: View {
                         }
                         if exercise["metric"] != "interval", let title = exercise["name"].text {
                             ExerciseGuideButton(name: title, identifier: "guide.program.\(exercise.id.string ?? title)")
+                        }
+                    }
+                    // One row when it fits. A small phone with large text gets a column.
+                    if size.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 6) { controls }
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 16) { controls }
+                            VStack(alignment: .leading, spacing: 0) { controls }
                         }
                     }
                     ForEach(supported ? sets : [], id: \.id) { plan in

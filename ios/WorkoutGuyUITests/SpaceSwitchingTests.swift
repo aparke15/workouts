@@ -69,15 +69,52 @@ final class SpaceSwitchingTests: XCTestCase {
         shows("Training with pat@example.invalid", "Pat plan", not: ["Both plan", "Lee plan"])
     }
 
+    private var editButtons: XCUIElementQuery {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'exercise.edit.'"))
+    }
+
+    func testAClientSeesExercisesButCannotEditThem() {
+        open("client@example.invalid")
+        XCTAssertTrue(text("Coach plan").waitForExistence(timeout: 12))
+        app.expandWorkoutDay()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'exercise.settings.'"))
+            .firstMatch.waitForExistence(timeout: 6))
+        XCTAssertEqual(editButtons.count, 0)
+    }
+
     func testATrainerOpensAClientsSpaceAndReturns() {
         open("coach@example.invalid")
         shows("My programs", "Own plan", not: ["Coach plan"])
         tap("workout.space")
         tap("spaces.row.space-coach")
         shows("Casey (client)", "Coach plan", not: ["Own plan"])
+        app.expandWorkoutDay()
+        XCTAssertTrue(editButtons.firstMatch.waitForExistence(timeout: 6))
         tap("workout.space")
         tap("spaces.row.space-own")
         shows("My programs", "Own plan", not: ["Coach plan"])
+    }
+
+    /// The server keeps workout notes in a client's space for the client.
+    func testATrainerIsNotOfferedAWorkoutNoteInAClientsSpace() {
+        open("coach@example.invalid")
+        for (space, program, offered) in [("My programs", "Own plan", true), ("Casey (client)", "Coach plan", false)] {
+            if !offered {
+                tap("workout.space")
+                tap("spaces.row.space-coach")
+            }
+            shows(space, program, not: [])
+            tap("Start A")
+            tap("Workout options")
+            XCTAssertTrue(app.buttons["Exercise history"].waitForExistence(timeout: 6))
+            XCTAssertEqual(app.buttons["Workout note"].exists, offered, space)
+            // A workout in progress would keep the trainer in this space.
+            tap("Discard workout")
+            let alert = app.alerts["Discard this workout?"]
+            XCTAssertTrue(alert.waitForExistence(timeout: 6))
+            alert.buttons["Discard"].tap()
+            XCTAssertTrue(app.buttons["Start A"].waitForExistence(timeout: 8))
+        }
     }
 
     func testTrainerLibraryTagsStayHomeAndClientDeletionExplainsTheOverview() {

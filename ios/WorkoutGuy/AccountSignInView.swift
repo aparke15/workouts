@@ -3,8 +3,9 @@ import SwiftUI
 import WorkoutStore
 import WorkoutSync
 
-/// Web Welcome: Google, or a code by email. No password. Signing in
-/// moves workouts already on this iPhone into the account (#204).
+/// Web Welcome: Google, or a code by email. Only iPhone also takes a password,
+/// for the few accounts that were given one (docs/app-store/review.md). Signing
+/// in moves workouts already on this iPhone into the account (#204).
 struct AccountSignInView: View {
     @Environment(AccountModel.self) private var account
     @Environment(\.workoutTheme) private var theme
@@ -12,11 +13,13 @@ struct AccountSignInView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var email = ""
     @State private var code = ""
+    @State private var usingPassword = false
+    @State private var password = ""
     @State private var returningToEmail = false
     @State private var challenge: Challenge?
     @FocusState private var focus: Field?
 
-    private enum Field { case email, code }
+    private enum Field { case email, code, password }
 
     private struct Challenge: Identifiable {
         let id = UUID()
@@ -31,9 +34,14 @@ struct AccountSignInView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Sign in or create an account. There’s no password.")
+                    Text("Sign in or create an account. We email you a code, so you don’t need a password.")
                         .foregroundStyle(theme.dim)
                         .fixedSize(horizontal: false, vertical: true)
+                    if case .deleting = account.snapshot.phase {
+                        notice("Signing in deletes your account", systemImage: "trash",
+                               message: "You already confirmed it. Use the same account, and it’s deleted straight away.",
+                               id: "signIn.deleting")
+                    }
                     if account.snapshot.localTraining == .activeWorkout {
                         notice("A workout is in progress", systemImage: "figure.strengthtraining.traditional",
                                message: AccountModel.message(.activeWorkout), id: "signIn.activeWorkout")
@@ -72,9 +80,11 @@ struct AccountSignInView: View {
                 .workoutSheet()
             }
             .task { account.reviewSignIn() }
+            .onDisappear { password = "" }
             .onChange(of: account.snapshot.phase) {
                 challenge = nil
-                if account.snapshot.phase != .signedOut { dismiss() }
+                // Signing in to finish a deletion ends signed out.
+                if account.snapshot.phase != .signedOut || account.snapshot.accountDeleted { dismiss() }
             }
             .onChange(of: sent) {
                 // A successful sign-in clears the attempt as the sheet closes.
@@ -112,7 +122,7 @@ struct AccountSignInView: View {
             .accessibilityIdentifier("signIn.google")
             HStack(spacing: 12) {
                 Rectangle().fill(theme.line).frame(height: 1)
-                Text("or get a code by email").font(.footnote).foregroundStyle(theme.dim).layoutPriority(1)
+                Text(usingPassword ? "or use a password" : "or get a code by email").font(.footnote).foregroundStyle(theme.dim).layoutPriority(1)
                 Rectangle().fill(theme.line).frame(height: 1)
             }
             .accessibilityElement(children: .combine)
@@ -131,20 +141,25 @@ struct AccountSignInView: View {
                 .frame(minHeight: 44)
                 .disabled(sent)
                 .focused($focus, equals: .email)
-                .submitLabel(.send)
-                .onSubmit(send)
+                .submitLabel(usingPassword ? .next : .send)
+                .onSubmit { if usingPassword { focus = .password } else { send() } }
                 .accessibilityIdentifier("signIn.email")
-        }
+        }.editsOnTap(reach: 0)
         if !account.captchaAvailable {
             Text("Email verification isn’t available on iPhone in this build.")
                 .font(.footnote).foregroundStyle(theme.dim)
                 .accessibilityIdentifier("signIn.captchaUnavailable")
         }
-        if !sent {
+        if usingPassword {
+            passwordSteps
+        } else if !sent {
             Button("Email me a code", action: send)
                 .buttonStyle(WorkoutButtonStyle(variant: .primary, size: .large))
-                .disabled(email.trimmingCharacters(in: .whitespaces).isEmpty || !account.captchaAvailable)
+                .disabled(emailMissing || !account.captchaAvailable)
                 .accessibilityIdentifier("signIn.send")
+            Button("Use a password") { switchMode(toPassword: true) }
+                .buttonStyle(WorkoutButtonStyle(variant: .ghost))
+                .accessibilityIdentifier("signIn.usePassword")
         } else {
             Text("Check \(account.email) (and the spam folder) for a code.")
                 .foregroundStyle(theme.dim)
@@ -162,7 +177,7 @@ struct AccountSignInView: View {
                     .focused($focus, equals: .code)
                     .onChange(of: code) { code = String(code.filter(\.isNumber).prefix(10)) }
                     .accessibilityIdentifier("signIn.code")
-            }
+            }.editsOnTap(reach: 0)
             Button("Sign in") {
                 focus = nil
                 verifyIfNeeded()
@@ -181,8 +196,49 @@ struct AccountSignInView: View {
         if busy { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Working") }
     }
 
+    @ViewBuilder private var passwordSteps: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Password").font(.subheadline.bold())
+                SecureField("Password", text: $password)
+                    .textContentType(.password)
+                    .textFieldStyle(.roundedBorder).workoutSystemSurface()
+                    .frame(minHeight: 44)
+                    .focused($focus, equals: .password)
+                    .submitLabel(.go)
+                    .onSubmit(sendPassword)
+                    .accessibilityIdentifier("signIn.password")
+            }.editsOnTap(reach: 0)
+            Text("Only for accounts that were given a password. Everyone else signs in with a code.")
+                .font(.footnote).foregroundStyle(theme.dim)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("signIn.passwordNote")
+        }
+        Button("Sign in", action: sendPassword)
+            .buttonStyle(WorkoutButtonStyle(variant: .primary, size: .large))
+            .disabled(emailMissing || password.isEmpty || !account.captchaAvailable)
+            .accessibilityIdentifier("signIn.withPassword")
+        Button("Email me a code instead") { switchMode(toPassword: false) }
+            .buttonStyle(WorkoutButtonStyle(variant: .ghost))
+            .accessibilityIdentifier("signIn.useCode")
+    }
+
+    private var emailMissing: Bool { email.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    private func switchMode(toPassword: Bool) {
+        password = ""
+        usingPassword = toPassword
+        focus = nil
+    }
+
+    private func sendPassword() {
+        guard usingPassword, !emailMissing, !password.isEmpty else { return }
+        focus = nil
+        verifyIfNeeded()
+    }
+
     private func send() {
-        guard !sent, !email.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        guard !sent, !emailMissing else { return }
         verifyIfNeeded()
     }
 
@@ -197,7 +253,8 @@ struct AccountSignInView: View {
     }
 
     private func submit(_ token: String?) {
-        if sent { account.verify(code, verification: token) }
+        if usingPassword { account.signIn(with: password, email: email, verification: token) }
+        else if sent { account.verify(code, verification: token) }
         else { account.sendCode(to: email, verification: token) }
     }
 }

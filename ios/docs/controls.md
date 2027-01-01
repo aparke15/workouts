@@ -28,11 +28,49 @@ Timed sets share the header and Log/Skip actions and keep their TimedInput.
   uses the existing fallback. Plus and minus step from the effective value.
   The fields preserve decimal drafts and select existing text once on
   entering focus. Another tap places the caret. Keyboard Done stays in
-  WorkoutView. Saving, pause, retry and repeat-tap guards remain in place.
+  WorkoutView (`keyboardDone()`). Saving, pause, retry and repeat-tap guards remain in place.
 - Stable identifiers are actual.weight, actual.reps, each followed where
   appropriate by .fill, .decrease or .increase, plus workout.setType,
   workout.swap, workout.log and workout.skip. IntervalEntry still has its
   own buttons. Preserve its label queries until that screen is migrated.
+
+## Keeping Log set on screen
+
+`PinnedLog` in `SetLog.swift` holds **Log set** below the list, for sets
+and interval sets. The rule:
+
+- Accessibility text sizes always pin it. The row may not exist yet at
+  these sizes, because the list builds rows as they come into view.
+- Other sizes compare the bottom of the row with the bottom of the screen
+  while the list is at the top. If it doesn't fit, **Log set** is pinned
+  until the workout closes, so it doesn't move between sets.
+- From iOS 26 on, every size pins it while a number is being edited. The
+  keyboard and its **Done** button cover the row then. The page scrolls until
+  the pinned button covers its own row, so the numbers in between stay in
+  reach: weight, reps, **Log set**. If they don't fit, only the edited one does.
+- With the keyboard open in landscape there's no room for both the bar and
+  the field, so the bar hides until **Done**.
+
+Typed values live in `SetDraft` and `IntervalResultDraft`, owned by
+WorkoutView. The pinned button can then save them when the fields have
+scrolled away. A draft lasts as long as its set is the next one.
+`LogReachTests` checks the button's frame at the largest text size.
+
+## Done above the keyboard
+
+`keyboardDone()` in `EntryFields.swift` shows **Done** while the on-screen
+keyboard is open for a field in a list or form. Use it instead of
+`ToolbarItem(placement: .keyboard)`, on the list or form itself and outside
+its other bottom bars.
+
+On iOS 18 it is the system's bar. From iOS 26 on, that bar is clear: the page
+shows through, the edited field can end up under **Done**, and the bar takes
+the taps around it. There, the modifier adds a bar of its own to the page, so
+the page ends above it. The pinned **Log set** button sits on top of that bar.
+
+iOS scrolls only the text of an edited field into view. The bar keeps 24
+points clear above it for the field's box and its − and + buttons. If the page
+has another bar in between, that bar has to do it: pass `room: 0`.
 
 ## Verification on Gaius
 

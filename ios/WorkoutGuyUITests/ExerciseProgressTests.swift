@@ -19,6 +19,7 @@ final class ExerciseProgressUITests: XCTestCase {
 
     func testExerciseProgressSearchRecordsAndFilters() {
         continueAfterFailure = false
+        // "squat" adds rows under the name. The starting weight has to stay clear of the keyboard's bar.
         fixture.open(.empty, exercise: "squat")
         complete()
         history()
@@ -30,10 +31,10 @@ final class ExerciseProgressUITests: XCTestCase {
         fixture.tap("history.exercise.squat")
         let value = app.staticTexts["history.value"]
         XCTAssertTrue(value.waitForExistence(timeout: 5))
-        XCTAssertEqual(value.label, "28 kg")
+        XCTAssertEqual(value.label, "28 lb")
         XCTAssertFalse(app.buttons["history.earlier"].isEnabled)
         XCTAssertFalse(app.buttons["history.later"].isEnabled)
-        for (id, expected) in [("top", "20 kg × 12"), ("volume", "720 kg"), ("reps", "12 reps"), ("estimatedMax", "28 kg")] {
+        for (id, expected) in [("top", "20 lb × 12"), ("volume", "720 lb"), ("reps", "12 reps"), ("estimatedMax", "28 lb")] {
             fixture.tap("history.measure." + id)
             XCTAssertTrue(app.buttons["history.measure." + id].isSelected)
             XCTAssertEqual(value.label, expected)
@@ -41,7 +42,7 @@ final class ExerciseProgressUITests: XCTestCase {
         let top = app.descendants(matching: .any)["history.record.top"]
         for _ in 0..<4 where !top.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(top.isHittable)
-        XCTAssertTrue(top.label.contains("20 kg × 12"), top.label)
+        XCTAssertTrue(top.label.contains("20 lb × 12"), top.label)
         fixture.tap("history.done")
         XCTAssertTrue(app.buttons["history.exercise.squat"].waitForExistence(timeout: 5))
         fixture.tap("history.metric")
@@ -80,12 +81,17 @@ final class ExerciseProgressUITests: XCTestCase {
         fixture.tap("history.exercise.Press")
         fixture.tap("history.measure.top")
         let value = app.staticTexts["history.value"]
-        XCTAssertEqual(value.label, "30 kg × 12")
+        XCTAssertEqual(value.label, "30 lb × 12")
         fixture.tap("history.earlier")
-        XCTAssertEqual(value.label, "20 kg × 12")
+        XCTAssertEqual(value.label, "20 lb × 12")
         XCTAssertFalse(app.buttons["history.earlier"].isEnabled)
         fixture.tap("history.later")
-        XCTAssertEqual(value.label, "30 kg × 12")
+        XCTAssertEqual(value.label, "30 lb × 12")
+        // A finger on the chart does the same, also if it drifts a little.
+        let chart = app.descendants(matching: .any)["history.chart"].firstMatch
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.65)))
+        XCTAssertTrue(value.wait(for: \.label, toEqual: "20 lb × 12", timeout: 4), value.label)
         fixture.tap("history.done")
         fixture.tap("history.range")
         fixture.tap("4 weeks")
@@ -114,7 +120,7 @@ final class ExerciseProgressUITests: XCTestCase {
         for _ in 0..<6 where !row.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(row.isHittable)
         row.tap()
-        XCTAssertTrue(app.staticTexts["Set 1 · 10 kg × 12"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Set 1 · 10 lb × 12"].waitForExistence(timeout: 5))
         XCTAssertFalse(notice.waitForExistence(timeout: 2))
     }
 
@@ -128,7 +134,7 @@ final class ExerciseProgressUITests: XCTestCase {
         fixture.tap("workout.history")
         let value = app.staticTexts["history.value"]
         XCTAssertTrue(value.waitForExistence(timeout: 5))
-        XCTAssertEqual(value.label, "28 kg")
+        XCTAssertEqual(value.label, "28 lb")
         fixture.tap("history.done")
         XCTAssertTrue(app.textFields["actual.weight"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.textFields["actual.weight"].value as? String, "31.5")
@@ -146,7 +152,7 @@ final class ExerciseProgressUITests: XCTestCase {
         fixture.tap("Create program")
         fixture.tap("program.edit.strength")
         fixture.enter("edit.name", "Winter")
-        XCTAssertEqual(app.textFields["edit.name"].value as? String, "Winter")
+        app.textFields["edit.name"].expectText("Winter")
         fixture.tap("Done")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
         let historyButton = app.buttons["editor.history"]
@@ -158,7 +164,7 @@ final class ExerciseProgressUITests: XCTestCase {
         fixture.tap("history.exercise.Press")
         let value = app.staticTexts["history.value"]
         XCTAssertTrue(value.waitForExistence(timeout: 5))
-        XCTAssertEqual(value.label, "28 kg")
+        XCTAssertEqual(value.label, "28 lb")
         fixture.tap("history.done")
         fixture.tap("history.closeList")
         fixture.tap("edit.save")

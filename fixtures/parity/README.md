@@ -175,7 +175,7 @@ Every operation is in `scripts/parity/ops.ts`; the table below is generated from
 | `account.logBody` | command | src/db/account.ts logBody | `{ input: { date, weight?, bodyFat?, unit } }` | null | 6 |
 | `account.saveTimer` | command | src/db/account.ts saveTimer | `{ name: string, timer: IntervalTimer, id?: ID }` | ID | 2 |
 | `account.updateAccountSettings` | command | src/db/account.ts updateAccountSettings | `{ patch: Partial<Settings> }` | null | 3 |
-| `backup.applyRestore` | command | src/db/backup.ts applyRestore | `{ plan: RestorePlan (programs as an array) }` | number (rows put) | 1 |
+| `backup.applyRestore` | command | src/db/backup.ts applyRestore | `{ plan: RestorePlan (programs as an array) }` | number (rows put) | 2 |
 | `backup.backupFileName` | check | src/domain/backup.ts backupFileName | `{ at: number }` | string | 1 |
 | `backup.backupNudge` | check | src/domain/backup.ts backupNudge | `{ facts: NudgeFacts }` | boolean | 6 |
 | `backup.clientMayPush` | check | src/domain/backup.ts clientMayPush | `{ kind: RecordKind, row: object }` | boolean | 6 |
@@ -186,10 +186,10 @@ Every operation is in `scripts/parity/ops.ts`; the table below is generated from
 | `backup.formats` | check | src/domain/backup.ts | `{}` | { BACKUP_FORMAT, BACKUP_VERSION, MAX_FILE_BYTES, MAX_SPACE_ROWS, MAX_ACCOUNT_ROWS, MAX_SPACE_ROW_BYTES, MAX_ACCOUNT_ROW_BYTES, MAX_AHEAD_MS } | 1 |
 | `backup.lastExportAt` | query | src/db/backup.ts lastExportAt | `{}` | number \| null | 1 |
 | `backup.notABackup` | check | src/domain/backup.ts notABackup | `{ raw: unknown }` | string | 1 |
-| `backup.overlay` | check | src/domain/backup.ts overlay | `{ server: KindRows, phone: KindRows, pending: string[] (kind:id) }` | KindRows | 1 |
+| `backup.overlay` | check | src/domain/backup.ts overlay | `{ server: KindRows, phone: KindRows, pending: string[] (kind:id) }` | KindRows | 3 |
 | `backup.parseBackup` | check | src/domain/backup.ts parseBackup | `{ raw: unknown, now: number }` | { backup: Backup, skipped: SkipCounts } | 16 |
 | `backup.phoneSnapshot` | command | src/sync/backup.ts phoneSnapshot | `{ shown: SpaceInfo \| null }` | Backup (liftlog-backup v1 file) | 3 |
-| `backup.planRestore` | query | src/db/backup.ts localLookup + src/domain/backup.ts planRestore | `{ section: { records: KindRows } \| null, account: KindRows, asClient?: boolean }` | RestorePlan ({ put: { kind, row }[], space: RestoreCounts, account: RestoreCounts, programs: ID[] (a Set) }) | 3 |
+| `backup.planRestore` | query | src/db/backup.ts localLookup + src/domain/backup.ts planRestore | `{ section: { records: KindRows } \| null, account: KindRows, asClient?: boolean }` | RestorePlan ({ put: { kind, row }[], space: RestoreCounts, account: RestoreCounts, programs: ID[] (a Set) }) | 5 |
 | `backup.restoreTarget` | check | src/domain/backup.ts restoreTarget | `{ section: BackupSpaceInfo, ctx: RestoreContext }` | RestoreTarget | 20 |
 | `backup.rowCount` | check | src/domain/backup.ts rowCount | `{ rows: KindRows }` | number | 2 |
 | `backup.serverSnapshot` | command | src/sync/backup.ts serverSnapshot | `{ spaces: SpaceInfo[], shown: SpaceInfo \| null, server: { spaces: { [spaceId]: RemoteRow[] }, account: RemoteRow[] } }` | Backup (liftlog-backup v1 file) | 2 |
@@ -357,6 +357,7 @@ Deliberately out of scope (see the deferred journeys below and `notes` in each c
 | howto | e2e/howto.spec.ts | deferred: exercise how-tos and demos: screen behaviour only (no rule in src/domain or src/db to freeze); #121 covers it with XCUITest |
 | iphone-verification | e2e/iphone-verification.spec.ts | deferred: Hosted email verification uses WebKit and a one-time challenge. See AccountSyncTests and the isolated sign-in checks in #120. |
 | keep-both-copies | e2e/keep-both-copies.spec.ts | deferred: Blocked goal recovery needs two replicas and an interrupted first load. See src/sync/keep-both-copies.test.ts and the S3/S4 iPhone checks in #120. |
+| large-text | e2e/large-text.spec.ts | deferred: text at 200%: screen behaviour only (no rule in src/domain or src/db to freeze); #121 covers it with XCUITest |
 | library | e2e/library.spec.ts | deferred: exercise library search: screen behaviour only (no rule in src/domain or src/db to freeze); #121 covers it with XCUITest |
 | loading-space | e2e/loading-space.spec.ts | deferred: first load: needs a server and two clients; covered by src/sync/*.test.ts against the real schema in PGlite and by #120 (S3) |
 | log-workout | e2e/log-workout.spec.ts | [set-types](v2/cases/set-types.json), [w1-superset-round-undo-retry](v2/cases/w1-superset-round-undo-retry.json), [recommendations-next-goals](v2/cases/recommendations-next-goals.json), [w2-workout-timing-pause-resume](v2/cases/w2-workout-timing-pause-resume.json), [w3-quick-swap-give-back-discard](v2/cases/w3-quick-swap-give-back-discard.json), [w4-finish-early-twice-midnight-edit-delete](v2/cases/w4-finish-early-twice-midnight-edit-delete.json), [one-off-days](v2/cases/one-off-days.json) |
@@ -399,8 +400,8 @@ Deliberately out of scope (see the deferred journeys below and `notes` in each c
 | [w4-clocks-dst-and-midnight](v2/cases/w4-clocks-dst-and-midnight.json) | America/New_York | 25 | 23 | programs 1, days 2, exercises 5, setPlans 39, setLogs 13, workouts 2, programStates 1 |
 | [one-off-days](v2/cases/one-off-days.json) | Asia/Kolkata | 16 | 18 | programs 1, days 2, exercises 4, setPlans 8, setLogs 8, workouts 2 |
 | [backup-phone-v1](v2/cases/backup-phone-v1.json) | America/Denver | 29 | 16 | programs 2, days 2, exercises 5, setPlans 39, setLogs 6, workouts 1, programStates 1, bodyEntries 1, accountSettings 1 |
-| [backup-server-v1](v2/cases/backup-server-v1.json) | Europe/Dublin | 13 | 9 | programs 1, days 2, exercises 5, setPlans 39, setLogs 1, programStates 1, accountSettings 1 |
-| [backup-merge-restore](v2/cases/backup-merge-restore.json) | America/Toronto | 42 | 10 | programs 2, days 2, exercises 5, setPlans 39, setLogs 2, programStates 1, bodyEntries 2 |
+| [backup-server-v1](v2/cases/backup-server-v1.json) | Europe/Dublin | 15 | 9 | programs 1, days 2, exercises 5, setPlans 39, setLogs 1, programStates 1, accountSettings 1 |
+| [backup-merge-restore](v2/cases/backup-merge-restore.json) | America/Toronto | 45 | 10 | programs 2, days 2, exercises 5, setPlans 39, setLogs 2, programStates 1, bodyEntries 2 |
 | [program-export-import](v2/cases/program-export-import.json) | Asia/Tokyo | 27 | 67 | programs 4, days 8, exercises 20, setPlans 160, setLogs 28, exerciseNotes 3, noteReplies 3, workouts 3, programStates 1 |
 | [malformed-backup-files](v2/cases/malformed-backup-files.json) | UTC | 16 | 0 | none (checks only) |
 <!-- journeys:end -->

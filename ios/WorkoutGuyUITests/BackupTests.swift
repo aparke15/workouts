@@ -20,6 +20,7 @@ final class BackupTests: XCTestCase {
         let button = app.buttons[title].firstMatch
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 6), title, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 3), title, line: line)
+        app.letAlertOpen()
         button.tap()
     }
 
@@ -51,6 +52,55 @@ final class BackupTests: XCTestCase {
         let alert = app.alerts["Restore to this iPhone?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         alert.buttons[cancel ? "Cancel" : "Restore"].tap()
+    }
+
+    /// As e2e/local/nudge.spec.ts.
+    func testReminderAfterThirtyDaysLaterAndBackup() {
+        func launch(day: Int64) {
+            app.terminate()
+            app.launchEnvironment["WORKOUT_TEST_NOW"] = String(1_778_594_400_000 + day * 86_400_000)
+            self.launch()
+        }
+        let reminder = app.staticTexts["backup.nudge"]
+        launch(day: 0)
+        tap("workout.newProgram")
+        let name = app.textFields["Program name"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Strength")
+        tap("Next: edit program")
+        tap("Create program")
+        XCTAssertTrue(app.staticTexts["Strength"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(reminder.exists)
+        launch(day: 29)
+        XCTAssertTrue(app.staticTexts["Strength"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(reminder.exists)
+
+        launch(day: 31)
+        XCTAssertTrue(reminder.waitForExistence(timeout: 6))
+        tap("backup.nudge.later")
+        XCTAssertTrue(reminder.waitForNonExistence(timeout: 5))
+        launch(day: 37)
+        XCTAssertTrue(app.staticTexts["Strength"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(reminder.exists)
+
+        // Looking at the Backups screen isn't a backup.
+        launch(day: 39)
+        XCTAssertTrue(reminder.waitForExistence(timeout: 6))
+        tap("backup.nudge.open")
+        XCTAssertTrue(app.buttons["Export to Files"].waitForExistence(timeout: 5))
+        tap("Done")
+        XCTAssertTrue(reminder.waitForExistence(timeout: 5))
+        tap("backup.nudge.open")
+        tap("Export to Files")
+        message("Backup saved")
+        tap("Done")
+        XCTAssertTrue(reminder.waitForNonExistence(timeout: 5))
+        launch(day: 68)
+        XCTAssertTrue(app.staticTexts["Strength"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(reminder.exists)
+        launch(day: 70)
+        XCTAssertTrue(reminder.waitForExistence(timeout: 6))
     }
 
     func testReviewCancelRecheckRetryRestoreAndReopen() {
@@ -201,9 +251,11 @@ final class BackupTests: XCTestCase {
         let bar = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].firstMatch
         // The picker is a process of its own. Its first start takes over 10 seconds on GitHub's Macs.
         XCTAssertTrue(bar.waitForExistence(timeout: 30), action)
-        let cancel = app.buttons["Cancel"].firstMatch
-        if cancel.exists && cancel.isHittable { cancel.tap() }
-        else { bar.swipeDown(velocity: .fast) }
+        let cancel = bar.buttons["Cancel"].firstMatch
+        // The picker for exports can open inside a folder, without a Cancel. The list one level up has it.
+        if !cancel.waitForExistence(timeout: 2) { bar.backButton.tap() }
+        XCTAssertTrue(cancel.wait(for: \.isHittable, toEqual: true, timeout: 5), action)
+        cancel.tap()
         XCTAssertTrue(app.buttons[action].wait(for: \.isHittable, toEqual: true, timeout: 5), action)
         XCTAssertFalse(app.alerts.firstMatch.exists, action)
     }

@@ -103,6 +103,38 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertFalse(remote.events.contains { $0.contains("000000") || $0.contains("access-") })
     }
 
+    /// The backup reminder: a sync counts across a relaunch and goes with the
+    /// account. A saved file and "Later" belong to the phone.
+    func testAccountSyncTimeSurvivesRelaunchAndGoesOnSignOut() async throws {
+        let dir = try folder(), remote = server()
+        let url = dir.appending(path: "w.sqlite")
+        let store = try WorkoutStore(url: url)
+        try await store.noteBackup(at: 5)
+        try await store.snoozeBackupReminder(until: 6)
+        let account = service(store, remote, folder: dir)
+        _ = await account.start(online: true)
+        let ready = try await signIn(account, "a@example.invalid")
+
+        clock.withLock { $0 = 9_000 }
+        let relaunched = service(try WorkoutStore(url: url), remote, folder: dir)
+        // Validated, but not synced yet since the launch.
+        let start = await relaunched.start(online: true)
+        XCTAssertEqual(start.lastSyncedAt, ready.lastSyncedAt)
+        let scope = try XCTUnwrap(start.trainingScope)
+        let kept = try await relaunched.perform(in: scope) { try $0.trainingSnapshot().backup }
+        XCTAssertEqual(kept?.syncedAt, ready.lastSyncedAt)
+        XCTAssertEqual(kept?.exportedAt, 5)
+        XCTAssertEqual(kept?.signedIn, true)
+
+        _ = try await relaunched.signOut(discardUnsent: false, online: true)
+        let out = try WorkoutStore(url: url)
+        let shown = try await out.shownSpace()
+        let left = try await out.command(in: shown) { try $0.trainingSnapshot().backup }
+        XCTAssertEqual(left, BackupFacts(exportedAt: 5, snoozedUntil: 6))
+        let row = try await out.withWriter { try $0.integer("SELECT count(*) FROM backup_times WHERE synced_owner IS NOT NULL") }
+        XCTAssertEqual(row, 0)
+    }
+
     // MARK: data saved before sign-in (#204)
 
     /// A current program with one logged set, as local training leaves it.
@@ -442,6 +474,7 @@ final class AccountServiceTests: XCTestCase {
         for side in [GoalSide.local, .incoming] {
             let held = try await holdGoals(goalRows(account: true))
             XCTAssertNil(held.review.blocked)
+            XCTAssertNil(held.review.keepBothCopies())
             XCTAssertEqual(held.review.groups.map(\.week), [1])
             XCTAssertEqual(held.review.groups[0].goals(for: .local).first?.effective.weight, 60)
             XCTAssertEqual(held.review.groups[0].goals(for: .incoming).first?.effective.weight, 80)
@@ -550,17 +583,146 @@ final class AccountServiceTests: XCTestCase {
         await synced(held.account)
     }
 
-    func testAccountGoalReviewNeedsALaterClockToKeepLocalGoals() async throws {
+    /// This clock is behind the account's goal, and the choice still replaces it.
+    func testAccountGoalReviewKeepsLocalGoalsOnASlowClock() async throws {
         let held = try await holdGoals(goalRows(account: true, at: 2_000))
         let decision = try XCTUnwrap(held.review.resolution([0: .local]))
-        await refusesGoals(.clock) { _ = try await held.account.resolveGoals(decision, from: held.scope, online: true) }
-        let kept = await held.account.snapshot()
-        XCTAssertEqual(kept.goalReview, held.review)
-        clock.withLock { $0 = 3_000 }
         let done = try await held.account.resolveGoals(decision, from: held.scope, online: true)
+        XCTAssertNil(done.goalReview)
         XCTAssertEqual(done.pending, 0)
-        let result = try await goals(held.account, held.scope)
-        XCTAssertEqual(result.first, 60)
+        let here = try await goals(held.account, held.scope)
+        XCTAssertEqual(here.first, 60)
+        let (peer, seen) = try await openSpace("restored@example.invalid", "space-synthetic-restored", held.remote)
+        let there = try await goals(peer, seen)
+        XCTAssertEqual(there.first, 60)
+    }
+
+    func testAccountGoalReviewKeepBothCopiesSurvivesInterruptionAndRetryOnAnotherPhone() async throws {
+        for competing in [false, true] {
+            let held = try await holdGoals(goalRows(account: true, perSide: !competing, competing: competing))
+            let decision = try XCTUnwrap(held.review.keepBothCopies())
+            let name = try XCTUnwrap(held.review.copyNames.first)
+            XCTAssertEqual(held.review.copyNames.count, 1)
+            XCTAssertTrue(name.contains(" (device copy "))
+            let (peer, seen) = try await openSpace("restored@example.invalid", "space-synthetic-restored", held.remote)
+            await fails(.offline) {
+                _ = try await held.account.resolveGoals(decision, from: held.scope, online: false)
+            }
+            held.remote.dropConnection(afterSpacePulls: 1)
+            let interrupted = try await held.account.resolveGoals(decision, from: held.scope, online: true)
+            XCTAssertEqual(interrupted.activity, .offline)
+            XCTAssertNil(interrupted.goalReview)
+            held.remote.setOnline(true)
+            let account = service(try WorkoutStore(url: held.url), held.remote, folder: held.dir)
+            _ = await account.start(online: true)
+            let reopened = await account.sync(online: true)
+            let scope = try XCTUnwrap(reopened.trainingScope)
+            XCTAssertNil(reopened.goalReview)
+            XCTAssertEqual(reopened.pending, 0)
+            let retry = try await account.resolveGoals(decision, from: scope, online: true)
+            XCTAssertEqual(retry.activity, .idle)
+            await synced(peer)
+            var copyIDs = Set<RecordKey>()
+            for (phone, space) in [(account, scope), (peer, seen)] {
+                let id = try await phone.perform(in: space) { tx -> RecordKey in
+                    let schedule = try tx.programSchedule()
+                    XCTAssertEqual(schedule.entries.count, 2)
+                    XCTAssertEqual(schedule.current.map(\.id), ["p"])
+                    let copy = try XCTUnwrap(schedule.entries.first { $0.id != "p" })
+                    XCTAssertTrue(copy.id.isDeviceCopy)
+                    XCTAssertEqual(copy.name, name)
+                    XCTAssertEqual(copy.status, .inactive)
+                    XCTAssertEqual(try payload(tx, .setPlans, "e:w1:s1")["override"]["weight"], 80)
+                    let local = try XCTUnwrap(tx.liveRows(.setPlans, program: copy.id).first { $0["setNumber"] == 1 })
+                    XCTAssertEqual(local["override"]["weight"], 60)
+                    let saved = try XCTUnwrap(tx.liveRows(.setLogs, program: copy.id).first)
+                    XCTAssertEqual(saved["actualWeight"], 60)
+                    XCTAssertEqual(saved["setPlanId"], local["id"])
+                    XCTAssertEqual(saved["updatedAt"], 20)
+                    XCTAssertEqual(saved["exerciseId"], local["exerciseId"])
+                    let original = try XCTUnwrap(tx.liveRows(.setLogs, program: "p").first)
+                    XCTAssertEqual(original["actualWeight"], 22)
+                    let completed = RepsHistory.completedLogs([saved, original], programs: ["p", copy.id])
+                    XCTAssertEqual(completed.count, competing ? 1 : 2)
+                    if competing { XCTAssertEqual(completed.first, original) }
+                    return copy.id
+                }
+                copyIDs.insert(id)
+            }
+            XCTAssertEqual(copyIDs.count, 1, "retry never creates an extra copy")
+        }
+    }
+
+    func testAccountGoalReviewKeepBothRechecksLocalAndRemoteAndMovesRunningWorkout() async throws {
+        let held = try await holdGoals(goalRows(account: true, perSide: true))
+        let first = try XCTUnwrap(held.review.keepBothCopies())
+        held.remote.peerRename(space: "space-synthetic-restored", program: "p", name: "Renamed", at: 500)
+        await refusesGoals(.changed) { _ = try await held.account.resolveGoals(first, from: held.scope, online: true) }
+        let changed = await held.account.snapshot()
+        let second = try XCTUnwrap(changed.goalReview?.keepBothCopies())
+        let start = write(), pause = write()
+        try await held.account.perform(in: held.scope) { tx in
+            try tx.startWorkout(program: "p", day: "d", week: 1, start)
+            try tx.pauseWorkout(pause)
+        }
+        await refusesGoals(.changed) { _ = try await held.account.resolveGoals(second, from: held.scope, online: true) }
+        let pending = await held.account.snapshot()
+        try await held.account.perform(in: held.scope) { tx in
+            XCTAssertEqual(try tx.programSchedule().entries.count, 1)
+            XCTAssertEqual(try tx.session()?.programId, "p")
+        }
+        let decision = try XCTUnwrap(pending.goalReview?.keepBothCopies())
+        let settled = try await held.account.resolveGoals(decision, from: held.scope, online: true)
+        XCTAssertNil(settled.goalReview)
+        XCTAssertEqual(settled.pending, 0)
+        try await held.account.perform(in: held.scope) { tx in
+            let session = try XCTUnwrap(tx.session())
+            XCTAssertNotEqual(session.programId, "p")
+            XCTAssertNotEqual(session.dayId, "d")
+            XCTAssertEqual(session.startedAt, start.at)
+            XCTAssertEqual(session.pausedAt, pause.at)
+            let workout = try tx.workoutProgram(session)
+            XCTAssertEqual(workout.program.id, RecordKey(session.programId))
+            XCTAssertEqual(session.day(in: workout).next?["setNumber"], 2)
+            XCTAssertEqual(try tx.programSchedule().current.first?.name, "Renamed")
+        }
+    }
+
+    func testAccountGoalReviewKeepBothTargetsUndoAtOnlyTheCopiedWorkout() async throws {
+        let held = try await holdGoals(goalRows(account: true, perSide: true))
+        let start = write(), log = write()
+        try await held.account.perform(in: held.scope) { tx in
+            try tx.startWorkout(program: "p", day: "d", week: 1, start)
+            try tx.logSet(plan: "e:w1:s2", weight: 21, reps: 8, log)
+            XCTAssertNotNil(try tx.session()?.undoSequence)
+        }
+        let updated = await held.account.sync(online: true)
+        let keep = try XCTUnwrap(updated.goalReview?.keepBothCopies())
+        let done = try await held.account.resolveGoals(keep, from: held.scope, online: true)
+        XCTAssertNil(done.goalReview)
+        XCTAssertEqual(done.pending, 0)
+        let reopened = service(try WorkoutStore(url: held.url), held.remote, folder: held.dir)
+        let ready = await reopened.start(online: true)
+        let scope = try XCTUnwrap(ready.trainingScope)
+        let undo = write()
+        try await reopened.perform(in: scope) { tx in
+            let session = try XCTUnwrap(tx.session())
+            let copy = RecordKey(session.programId)
+            XCTAssertTrue(copy.isDeviceCopy)
+            let original = try tx.liveRows(.setLogs, program: "p")
+            XCTAssertEqual(original.map { $0["actualWeight"] }, [22])
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: copy).count, 2)
+            try tx.undoLastSet(sequence: XCTUnwrap(session.undoSequence), undo)
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: "p"), original)
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: copy).map { $0["actualWeight"] }, [60])
+        }
+        await synced(reopened)
+        let (peer, seen) = try await openSpace("restored@example.invalid", "space-synthetic-restored", held.remote)
+        try await peer.perform(in: seen) { tx in
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: "p").map { $0["actualWeight"] }, [22])
+            let copy = try XCTUnwrap(tx.programSchedule().entries.first { $0.id.isDeviceCopy })
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: copy.id).map { $0["actualWeight"] }, [60])
+        }
     }
 
     func testAccountBlockedGoalReviewKeepsBothVersionsAndMatchingSidesUnblocksIt() async throws {
@@ -642,6 +804,11 @@ final class AccountServiceTests: XCTestCase {
         await fails(.staleAttempt) { _ = try await account.finishGoogle(cancelled.attempt, callback: remote.googleCallback(approve: true)) }
         let closed = try await account.beginGoogle()
         await fails(.cancelled) { _ = try await account.finishGoogle(closed.attempt, callback: nil) }
+        let blocked = try await account.beginGoogle()
+        await fails(.blocked) {
+            _ = try await account.finishGoogle(blocked.attempt, callback: URL(
+                string: "\(SyntheticAccountServer.callbackScheme)://auth-callback?error=access_denied&error_code=user_banned"))
+        }
         let foreign = try await account.beginGoogle()
         await fails(.unavailable) {
             _ = try await account.finishGoogle(foreign.attempt, callback: URL(string: "https://example.invalid/auth-callback?code=abcdefgh"))
@@ -662,6 +829,91 @@ final class AccountServiceTests: XCTestCase {
         await fails(.captchaRequired) { _ = try await account.verify(attempt.id, code: SyntheticAccountServer.code, captcha: token) }
         let ready = try await account.verify(attempt.id, code: SyntheticAccountServer.code, captcha: "synthetic-captcha-2")
         XCTAssertEqual(ready.phase, .ready)
+    }
+
+    func testAccountPasswordOpensOnlyListedAccountsAndIsNotKept() async throws {
+        let dir = try folder(), remote = server()
+        let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        _ = await account.start(online: true)
+        let password = SyntheticAccountServer.password
+        func refused(_ expected: AccountError, _ email: String, _ password: String, line: UInt = #line) async {
+            await fails(expected, line: line) { _ = try await account.signIn(email: email, password: password, captcha: nil) }
+            let state = await account.snapshot()
+            XCTAssertEqual(state.phase, .signedOut, line: line)
+            XCTAssertNil(state.attempt, line: line)
+        }
+        await refused(.invalidEmail, "coach", password)
+        await refused(.invalidPassword, "coach@example.invalid", "")
+        XCTAssertEqual(remote.events, [], "nothing to ask the server")
+        // The same answer with a password, without one and without an account.
+        await refused(.invalidPassword, "coach@example.invalid", "wrong")
+        await refused(.invalidPassword, "a@example.invalid", password)
+        await refused(.invalidPassword, "nobody@example.com", password)
+        await refused(.blocked, "blocked@example.invalid", password)
+        remote.setOnline(false)
+        await refused(.offline, "coach@example.invalid", password)
+        remote.setOnline(true)
+
+        let ready = try await account.signIn(email: " coach@example.invalid ", password: password, captcha: nil)
+        XCTAssertEqual(ready.phase, .ready)
+        XCTAssertEqual(ready.context?.account, "synthetic-coach")
+        XCTAssertFalse(String(reflecting: ready).contains(password))
+        let relaunched = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        let again = await relaunched.start(online: true)
+        XCTAssertEqual(again.phase, .ready)
+        for file in try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+            XCTAssertNil(try Data(contentsOf: file).range(of: Data(password.utf8)), file.lastPathComponent)
+        }
+    }
+
+    func testAccountPasswordNeedsAFreshCaptchaForEachTry() async throws {
+        let dir = try folder(), remote = server { $0.captchaRequired = true }
+        let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        _ = await account.start(online: true)
+        func signIn(_ password: String, _ captcha: String?) async throws -> AccountSnapshot {
+            try await account.signIn(email: "coach@example.invalid", password: password, captcha: captcha)
+        }
+        let password = SyntheticAccountServer.password
+        await fails(.captchaRequired) { _ = try await signIn(password, nil) }
+        await fails(.invalidPassword) { _ = try await signIn("wrong", "synthetic-captcha-1") }
+        await fails(.captchaRequired) { _ = try await signIn(password, "synthetic-captcha-1") }
+        XCTAssertEqual(remote.events, ["password"], "a used answer never leaves the phone")
+        await fails(.captchaRequired) { _ = try await signIn(password, "refused by the server") }
+        let ready = try await signIn(password, "synthetic-captcha-2")
+        XCTAssertEqual(ready.phase, .ready)
+    }
+
+    func testAccountPasswordSignInTakesTheSamePathAsACode() async throws {
+        let dir = try folder(), remote = server()
+        let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
+        try await trainLocally(store)
+        let account = service(store, remote, folder: dir)
+        _ = await account.start(online: true)
+        let password = SyntheticAccountServer.password
+        try await store.command(in: .local) { try $0.setActiveSession(Data("{}".utf8)) }
+        await fails(.activeWorkout) { _ = try await account.signIn(email: "coach@example.invalid", password: password, captcha: nil) }
+        XCTAssertEqual(remote.events, [])
+        try await store.command(in: .local) { try $0.setActiveSession(nil) }
+
+        // Local training moves into the account's own space.
+        _ = try await account.signIn(email: "coach@example.invalid", password: password, captcha: nil)
+        let ready = await account.sync(online: true)
+        let scope = try XCTUnwrap(ready.trainingScope)
+        XCTAssertEqual(scope.shown.id, "space-own")
+        for id in ["mine", "program-own"] {
+            let present = try await has(account, scope, program: id)
+            XCTAssertTrue(present, id)
+        }
+        let left = try await anonymousRows(store)
+        XCTAssertEqual(left, 0)
+
+        // A phone that holds this account's data takes no other one.
+        remote.revokeSessions()
+        let locked = await account.sync(online: true)
+        XCTAssertEqual(locked.phase, .locked(.signInAgain))
+        await fails(.otherAccount) { _ = try await account.signIn(email: "client@example.invalid", password: password, captcha: nil) }
+        let back = try await account.signIn(email: "coach@example.invalid", password: password, captcha: nil)
+        XCTAssertEqual(back.phase, .ready)
     }
 
     func testAccountOfflineRelaunchStaysClosedUntilValidated() async throws {
@@ -1343,6 +1595,10 @@ final class AccountServiceTests: XCTestCase {
             { _ = try $0.beginDraft(name: "Mine", from: .builtIn, reviewing: $0.programLineup(), $1) },
             { _ = try $0.recoverProgram(.delete(id, confirmed: true), reviewing: $0.programLineup(), $1) },
             { _ = try $0.addDay(program: id, name: "B", $1) },
+            { tx, stamp in
+                let exercise = try XCTUnwrap(tx.trainingProgram(id).progress.exercises.first)
+                _ = try tx.correct(.editExercise(program: id, exercise: exercise, input: exercise), stamp)
+            },
             { try $0.changeProgram(id, action: .changeType(.cardio), reviewing: $0.programLineup(), confirmed: true, $1) },
         ]
         for (index, action) in refused.enumerated() {
@@ -1388,7 +1644,7 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(opened.context?.canEditPrograms, false)
     }
 
-    /// A signed-in swap or discard works. It offers no Undo.
+    /// A signed-in swap or discard works and offers Undo (SignedInUndoTests).
     func testAccountSwapsForTodayAndDiscardsAWorkout() async throws {
         let remote = server(), id: RecordKey = "program-a", day: RecordKey = "program-a-day"
         let (account, scope) = try await openSpace("a@example.invalid", "space-a", remote)
@@ -1397,14 +1653,14 @@ final class AccountServiceTests: XCTestCase {
         try await account.perform(in: scope) { try $0.startWorkout(program: id, day: day, week: 1, start) }
         let swapped = try await account.perform(in: scope) { tx in
             let target = try XCTUnwrap(tx.trainingSnapshot().target)
-            return try tx.correct(.swapToday(target, exercise: "program-a-row", name: "Pulldown", startWeight: 30), swap) == nil
+            return try tx.correct(.swapToday(target, exercise: "program-a-row", name: "Pulldown", startWeight: 30), swap)?.kind == .swappedToday
         }
         XCTAssertTrue(swapped)
         let live = try await account.perform(in: scope) { try $0.liveRows(.exercises, program: id).map { $0["name"].text } }
         XCTAssertEqual(Set(live), ["Row", "Pulldown"])
         let discarded = try await account.perform(in: scope) { tx in
             let target = try XCTUnwrap(tx.trainingSnapshot().target)
-            return try tx.correct(.discardWorkout(target), discard) == nil
+            return try tx.correct(.discardWorkout(target), discard)?.kind == .workoutDiscarded
         }
         XCTAssertTrue(discarded)
         let after = try await account.perform(in: scope) { tx in
@@ -1500,6 +1756,11 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(parse("WORKOUTGUY-TEST://auth-callback?code=abcdefgh"), .code("abcdefgh"))
         XCTAssertEqual(parse("workoutguy-test://auth-callback?error=access_denied&error_description=x"), .cancelled)
         XCTAssertEqual(parse("workoutguy-test://auth-callback?error=server_error"), .failed)
+        // As Auth sends them: the error is in the query and again in the fragment.
+        let refused = "error=access_denied&error_code=user_banned&error_description=User+is+banned"
+        XCTAssertEqual(parse("workoutguy-test://auth-callback?\(refused)#\(refused)&sb="), .blocked)
+        XCTAssertEqual(parse("workoutguy-test://auth-callback?error=access_denied#error=access_denied&sb="), .cancelled)
+        XCTAssertEqual(parse("workoutguy-test://auth-callback?code=abcdefgh#access_token=leak"), .failed)
         XCTAssertEqual(parse("workoutguy-test://auth-callback?code=abcdefgh&code=ijklmnop"), .failed)
         XCTAssertEqual(parse("workoutguy-test://auth-callback?code=short"), .failed)
         XCTAssertEqual(parse("workoutguy-test://auth-callback?code=abc%20defgh"), .failed)

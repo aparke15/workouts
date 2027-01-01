@@ -145,18 +145,7 @@ extension StoreCommand {
             "weekSetCounts": [:], "activeFromWeek": .integer(Int64(week)),
         ]
         if onlyThisWeek { fields["activeUntilWeek"] = .integer(Int64(week)) }
-        for key in ["name", "metric", "repRange", "defaultSets", "startWeight", "progression",
-                    "restSeconds", "perSide", "lastSet", "notes", "timer", "bar"] {
-            fields[key] = input.fields?[key]
-        }
-        if input.phoneMetric != .weighted {
-            fields["startWeight"] = nil
-            fields["bar"] = nil
-        }
-        if input.phoneMetric == .interval {
-            fields["lastSet"] = nil
-            fields["perSide"] = nil
-        }
+        fields.merge(ExerciseEdit.input(input)) { _, new in new }
         let row = stamp.newRow(fields)
         try insert(.exercises, row)
         return row.id
@@ -228,6 +217,15 @@ extension StoreCommand {
                             metric: metric, stamp)
     }
 
+    // The time is when someone chose, which working goals out again never changes (GoalMerge).
+    private func chooseGoal(_ goal: RecordValue?, for plan: RecordValue, _ stamp: TrainingWrite) throws {
+        try retireBaseline(plan.id)
+        try revise(.setPlans, plan, stamp) {
+            $0["override"] = goal
+            $0["overrideAt"] = GoalMerge.chosen(at: stamp.at, over: plan)
+        }
+    }
+
     // Explicit choices include clearing and reaffirming the same value.
     // The app editor continues to reject changes to completed sets.
     func setGoalOverride(program id: RecordKey, plan: RecordKey, values: RecordValue.Fields?,
@@ -241,14 +239,12 @@ extension StoreCommand {
         if let metric { try progress.requireMetric(metric, for: row) }
         var goal = values
         goal?["propagate"] = .bool(future)
-        try retireBaseline(plan)
-        try revise(.setPlans, row, stamp) { $0["override"] = goal.map(RecordValue.object) }
+        try chooseGoal(goal.map(RecordValue.object), for: row, stamp)
         if future && goal != nil {
             for later in progress.plans where later["exerciseId"] == row["exerciseId"]
                 && later["setNumber"] == row["setNumber"] && (later["week"].int ?? 0) > (row["week"].int ?? 0)
                 && later.has("override") && !logged.contains(later["id"]) {
-                try retireBaseline(later.id)
-                try revise(.setPlans, later, stamp) { $0["override"] = nil }
+                try chooseGoal(nil, for: later, stamp)
             }
         }
         try regenerate(id, stamp)

@@ -190,7 +190,7 @@ private struct WeeklyProgressView: View {
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottomLeading)
                 .contentShape(Rectangle())
                 .onTapGesture { point in pick(point.x, width: width) }
-                .gesture(ChartScrub { pick($0, width: width) })
+                .gesture(SidewaysDrag { x, _ in pick(x, width: width) })
             }
             .frame(height: size >= .accessibility3 ? 190 : large ? 106 : 130)
             .overlay {
@@ -223,10 +223,13 @@ private struct WeeklyProgressView: View {
     }
 }
 
+/// A sideways drag over a chart, or one that turns the 3D figure.
+///
 /// Reject vertical pans before recognition so the surrounding scroll view
 /// can always reach the map, including a swipe that starts inside a bar.
-struct ChartScrub: UIGestureRecognizerRepresentable {
-    let select: (CGFloat) -> Void
+struct SidewaysDrag: UIGestureRecognizerRepresentable {
+    /// Where the finger is, and how far it went since the last call.
+    let moved: (_ x: CGFloat, _ distance: CGFloat) -> Void
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
@@ -246,6 +249,7 @@ struct ChartScrub: UIGestureRecognizerRepresentable {
 
     func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
         guard pan.state == .began || pan.state == .changed || pan.state == .ended else { return }
-        select(context.converter.localLocation.x)
+        moved(context.converter.localLocation.x, pan.translation(in: pan.view).x)
+        pan.setTranslation(.zero, in: pan.view)
     }
 }

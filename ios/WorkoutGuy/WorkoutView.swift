@@ -11,12 +11,19 @@ struct WorkoutView: View {
     let target: WorkoutTarget
     let checkingLaunch: Bool
     @Environment(\.dynamicTypeSize) private var size
+    @State private var timingHeight: CGFloat = 0
+    @State private var showNotes = false
     @State private var showOrder = false
     @State private var showGoals = false
     @State private var showHistory = false
     @State private var discard: WorkoutTarget?
     @State private var finishEarly: WorkoutTarget?
-    @State private var editedPlan: RecordKey?
+    @State private var setDrafts = DraftKeeper<SetDraft>()
+    @State private var intervalDrafts = DraftKeeper<IntervalResultDraft>()
+    @State private var logOverflows = false
+    @State private var logBottom: CGFloat?
+    @State private var logRow = ViewMarker()
+    @State private var editing: CGFloat?
     @State private var pendingDrop: (target: WorkoutTarget, exercise: RecordValue)?
     @State private var departure: (review: IntervalDeparture, title: String)?
 
@@ -31,6 +38,8 @@ struct WorkoutView: View {
         // focused disclosure while Dynamic Type grows the inputs above it.
         let adjacent = day.supportsPhoneLogging && nextExercise?.phoneMetric != .interval
             && nextExercise?.has("swapOf") == false && session.rest == nil && !oneOffLinks && dropOptions.isEmpty
+        let entry = nextEntry(nextPlan, nextExercise)
+        let logPinned = entry != nil && (size.isAccessibilitySize || logOverflows || editing != nil)
         List {
             Group {
             sessionHeader
@@ -38,6 +47,12 @@ struct WorkoutView: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                 .listRowSeparator(.hidden)
+            if let dayNotes {
+                notesButton(dayNotes)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
+                    .listRowSeparator(.hidden)
+            }
             if !day.supportsPhoneLogging, nextPlan != nil {
                 ThemedSection("Workout changed") {
                     Text("This day contains a set the phone cannot log. Finish early to keep logged sets and skip the rest, or discard this workout.")
@@ -50,10 +65,6 @@ struct WorkoutView: View {
             } else if let plan = nextPlan, let exercise = nextExercise {
                 let sets = day.plans.filter { $0["exerciseId"].key == exercise.id }
                 let open = sets.filter { day.logs[$0.id] == nil }.count
-                let last = exercise.phoneMetric == .weighted && Goals.effective(plan)["weight"].number == nil
-                    ? program.lastWeight(for: exercise.id) : nil
-                let plannedType = session.openingType(exercise, plan: plan, in: day)
-                let previous = plannedType == "drop" ? day.previousWeight(for: plan) : nil
                 if let plates = model.snapshot?.equipment.plates(for: exercise) {
                     let steps = program.warmup(for: exercise, in: day, using: plates)
                     if !steps.isEmpty {
@@ -61,18 +72,20 @@ struct WorkoutView: View {
                             .id(exercise.id).disabled(session.pausedAt != nil)
                     }
                 }
-                if exercise.phoneMetric == .interval, let timer = IntervalTimer(exercise["timer"]) {
-                    IntervalEntry(title: day.title(exercise), exercise: exercise, plan: plan, target: target,
-                                  timer: timer, draft: session.interval?.draft, countdown: model.snapshot?.countdown ?? 0)
-                        .id([plan, exercise, .integer(session.startedAt), .integer(model.setEditorGeneration)])
+                switch entry {
+                case .interval(let log, let key):
+                    IntervalEntry(title: day.title(exercise), log: log, countdown: model.snapshot?.countdown ?? 0,
+                                  logPinned: logPinned, logRow: logRow) { logBottom = $0 }
+                        .id(key)
                         .disabled(session.pausedAt != nil)
-                } else {
-                    SetEntry(title: day.title(exercise), plan: plan, exercise: exercise, target: target, open: open,
-                             lastWeight: last, plannedType: plannedType, previous: previous, editedPlan: $editedPlan) {
+                case .set(let log, let key):
+                    SetEntry(title: day.title(exercise), log: log, open: open, logPinned: logPinned, logRow: logRow) {
+                        logBottom = $0
+                    } details: {
                         if adjacent { detailActions }
                     }
-                    .id([plan, exercise, .integer(session.startedAt), .integer(model.setEditorGeneration),
-                         .string(plannedType ?? ""), previous.map(RecordValue.numeric) ?? .null])
+                    .id(key)
+                case nil: EmptyView()
                 }
                 if exercise.has("swapOf") {
                     ReplacementControls(program: program, exercise: exercise, target: target,
@@ -80,7 +93,7 @@ struct WorkoutView: View {
                         .disabled(session.pausedAt != nil)
                 }
                 WorkoutNoteReply(exercise: exercise.id, name: day.title(exercise), week: session.week)
-                if let rest = session.rest { RestControls(rest: rest) }
+                if let rest = session.rest { RestControls(rest: rest, paused: session.pausedAt != nil) }
             } else if day.plans.isEmpty {
                 Button("Add exercise for today", systemImage: "plus") { model.editor = .workoutExercise(target) }
                     .buttonStyle(WorkoutButtonStyle(variant: .secondary))
@@ -109,7 +122,7 @@ struct WorkoutView: View {
             }
             ForEach(dropOptions, id: \.id) { ex in
                 Button("Add drop set · \(day.title(ex))", systemImage: "plus") {
-                    if let next = nextPlan, editedPlan == next.id || nextExercise?.phoneMetric == .interval {
+                    if entry?.leavesWork == true {
                         pendingDrop = (target, ex)
                     } else {
                         model.save { tx, stamp in try tx.appendDrop(target, exercise: ex, stamp) }
@@ -133,6 +146,18 @@ struct WorkoutView: View {
         .scrollContentBackground(.hidden)
         .background(theme.base)
         .overlay(alignment: .bottom) { WorkoutRecordNotice() }
+        .modifier(PinnedRest(session: session, headerHeight: timingHeight))
+        .modifier(PinnedLog(rowBottom: entry == nil ? nil : logBottom, overflows: $logOverflows,
+                            pinned: logPinned, editing: editing) {
+            Group {
+                switch entry {
+                case .set(let log, _): LogSetButton(log: log)
+                case .interval(let log, _): LogIntervalButton(log: log, expand: true)
+                case nil: EmptyView()
+                }
+            }
+            .disabled(session.pausedAt != nil || model.blockingRepeatTap)
+        })
         .sheet(isPresented: $showHistory) {
             if let nextExercise { CurrentExerciseHistory(exercise: nextExercise).workoutSheet() }
         }
@@ -189,7 +214,78 @@ struct WorkoutView: View {
                 .interactiveDismissDisabled(model.saving)
         }
         .scrollDismissesKeyboard(.immediately)
-        .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
+        .keyboardDone(above: logRow, editing: $editing)
+    }
+
+    private enum Entry {
+        case set(SetLog, key: [RecordValue])
+        case interval(IntervalLog, key: [RecordValue])
+
+        /// Whether moving to another set would lose something typed or timed.
+        @MainActor var leavesWork: Bool {
+            switch self {
+            case .set(let log, _): log.draft.edited
+            case .interval: true
+            }
+        }
+    }
+
+    /// The set to log next, with the draft that belongs to it.
+    private func nextEntry(_ plan: RecordValue?, _ exercise: RecordValue?) -> Entry? {
+        guard day.supportsPhoneLogging, let plan, let exercise else {
+            setDrafts.clear()
+            intervalDrafts.clear()
+            return nil
+        }
+        let key = [plan, exercise, .integer(session.startedAt), .integer(model.setEditorGeneration)]
+        if exercise.phoneMetric == .interval, let timer = IntervalTimer(exercise["timer"]) {
+            setDrafts.clear()
+            return .interval(IntervalLog(plan: plan, exercise: exercise, target: target, timer: timer,
+                                         saved: session.interval?.draft,
+                                         draft: intervalDrafts.draft(for: key) { IntervalResultDraft() }), key: key)
+        }
+        intervalDrafts.clear()
+        let last = exercise.phoneMetric == .weighted && Goals.effective(plan)["weight"].number == nil
+            ? program.lastWeight(for: exercise.id) : nil
+        let plannedType = session.openingType(exercise, plan: plan, in: day)
+        let previous = plannedType == "drop" ? day.previousWeight(for: plan) : nil
+        let setKey = key + [.string(plannedType ?? ""), previous.map(RecordValue.numeric) ?? .null]
+        return .set(SetLog(plan: plan, exercise: exercise, target: target, lastWeight: last,
+                           plannedType: plannedType, previous: previous,
+                           draft: setDrafts.draft(for: setKey) { SetDraft() }), key: setKey)
+    }
+
+    /// How to run the day, such as a circuit or when to end a set. A one-off
+    /// from a template keeps the template's guidance here.
+    private var dayNotes: String? {
+        let day = program.progress.days.first { $0.id == RecordKey(session.dayId) }
+        guard let notes = day?["notes"].text?.trimmed, !notes.isEmpty else { return nil }
+        return notes
+    }
+
+    /// Two lines until tapped, so long notes don't push the set off screen.
+    private func notesButton(_ notes: String) -> some View {
+        Button { showNotes.toggle() } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(notes)
+                    .lineLimit(showNotes ? nil : 2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: showNotes ? "chevron.up" : "chevron.down").accessibilityHidden(true)
+            }
+            .font(.subheadline)
+            .foregroundStyle(theme.dim)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(minHeight: 44)
+            .background(theme.panel, in: .rect(cornerRadius: 16))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Day notes: \(notes)")
+        .accessibilityValue(showNotes ? "Expanded" : "Collapsed")
+        .accessibilityIdentifier("workout.dayNotes")
     }
 
     private var detailActions: some View {
@@ -258,6 +354,7 @@ struct WorkoutView: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 WorkoutTiming(session: session).layoutPriority(1)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { timingHeight = $0 }
             HStack {
                 Text("\(day.logs.count) of \(day.plans.count) sets logged")
                     .font(.subheadline).foregroundStyle(theme.dim)
@@ -293,10 +390,12 @@ struct WorkoutView: View {
                 Button("Bar and plates") { model.editor = .plates(ex.unit) }
                 Button("Exercise history") { showHistory = true }
                     .accessibilityIdentifier("workout.history")
-                Button("Workout note") {
-                    model.editor = .workoutNote(target, ex, model.snapshot?.workoutNotes[ex.id] ?? "")
+                if model.canWriteNotes {
+                    Button("Workout note") {
+                        model.editor = .workoutNote(target, ex, model.snapshot?.workoutNotes[ex.id] ?? "")
+                    }
+                    .disabled(session.pausedAt != nil)
                 }
-                .disabled(session.pausedAt != nil)
                 if session.interval == nil {
                     Button("Add set · \(day.title(ex))") { model.correct(.addWorkoutSet(target, exercise: ex)) }
                         .disabled(session.pausedAt != nil || ex.setCount(week: session.week) >= Limits.sets)
@@ -318,6 +417,9 @@ struct WorkoutView: View {
                 .font(.title2).frame(minWidth: 44, minHeight: 44)
         }
         .buttonStyle(.plain)
+        // On iOS 18 the menu forgets its icon's name when this row has been far
+        // off the screen.
+        .accessibilityLabel("Workout options")
     }
 
     @ViewBuilder private var orderRows: some View {

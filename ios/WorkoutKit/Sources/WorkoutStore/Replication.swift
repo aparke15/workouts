@@ -105,11 +105,14 @@ extension StoreCommand {
     fileprivate func withWorkoutProtection<T>(
         _ body: (borrowing StoreCommand) throws -> T
     ) throws -> Result<T, ReplicationError> {
-        guard var session = try session() else { return .success(try body(self)) }
+        guard let original = try session() else { return .success(try body(self)) }
         try db.execute("SAVEPOINT active_workout")
         let before = db.changes
         let result = try body(self)
         if db.changes != before {
+            // Keeping both versions moves the running workout to the phone’s
+            // copy. Check that destination, never the account’s old IDs.
+            var session = try self.session() ?? original
             let program = RecordKey(session.programId)
             guard try canRegenerate(program),
                   let day = try record(.days, id: session.dayId), day.deletedAt == nil,
@@ -117,7 +120,7 @@ extension StoreCommand {
             else {
                 try db.execute("ROLLBACK TO active_workout")
                 try db.execute("RELEASE active_workout")
-                try scheduleRegeneration(program)
+                try scheduleRegeneration(RecordKey(original.programId))
                 return .failure(.activeWorkoutConflict)
             }
             _ = try currentUndo(&session)
@@ -141,16 +144,21 @@ extension StoreCommand {
 
     // Only actual replacements enqueue work. Include the old parent for
     // moves and parentless deletions. First load already settles all programs.
-    package func acceptRemote(_ kind: RecordKind, data: RecordValue, replacing old: StoredRecord?) throws {
-        try acceptRemote(kind, data: data)
-        guard receiving == nil, kind.set == .space, kind != .setPlans, kind != .workouts else { return }
+    /// `merged`: a combination of ours and theirs (GoalMerge) that nobody else has yet, so it goes up.
+    package func acceptRemote(_ kind: RecordKind, data: RecordValue, replacing old: StoredRecord?,
+                              merged: Bool = false) throws {
+        try acceptRemote(kind, data: data, merged: merged)
+        guard receiving == nil, kind.set == .space, kind != .workouts else { return }
+        let before = try old.map { try RecordValue(json: Data($0.payload.utf8)) }
+        // Goals the app worked out are the same on every phone. One set by
+        // hand can carry on into later weeks, which are worked out from it.
+        if kind == .setPlans, GoalMerge.sameGoal(before ?? .null, data) { return }
         let parent = kind.program(of: data)
         if let parent { try scheduleRegeneration(parent) }
-        if let old, let previous = try kind.program(of: RecordValue(json: Data(old.payload.utf8))),
-           previous != parent { try scheduleRegeneration(previous) }
+        if let previous = before.flatMap(kind.program), previous != parent { try scheduleRegeneration(previous) }
     }
 
-    func acceptRemote(_ kind: RecordKind, data: RecordValue) throws {
+    func acceptRemote(_ kind: RecordKind, data: RecordValue, merged: Bool = false) throws {
         try checkReplicationWrite(kind.set)
         guard kind.isValid(data) else { throw StoreError.invalidRecord }
         if kind == .setPlans {
@@ -175,7 +183,7 @@ extension StoreCommand {
             }
         }
         let payload = String(decoding: try data.jsonData(), as: UTF8.self)
-        try replace(kind, payload: payload, value: Payload(payload), pending: nil)
+        try replace(kind, payload: payload, value: Payload(payload), pending: merged ? version : nil)
     }
 }
 
@@ -221,16 +229,19 @@ extension StoreCommand {
 
 extension Row {
     // For queries selecting an ID and typeof(ID) as their first two columns.
-    func recordKey() throws -> RecordKey {
-        if self.text(1) == "blob" {
+    func recordKey() throws -> RecordKey { try recordKey(at: 0) }
+
+    /// The ID in one column and its typeof in the next.
+    func recordKey(at column: Int32) throws -> RecordKey {
+        if self.text(column + 1) == "blob" {
             // RecordKey.binding stores unpaired UTF-16 in big-endian order.
-            let bytes = self.blob(0)
+            let bytes = self.blob(column)
             guard bytes.count.isMultiple(of: 2) else { throw StoreError.invalidRecord }
             return RecordKey(utf16: stride(from: 0, to: bytes.count, by: 2).map {
                 (UInt16(bytes[$0]) << 8) | UInt16(bytes[$0 + 1])
             })
         }
-        guard let text = self.text(0) else { throw StoreError.invalidRecord }
+        guard let text = self.text(column) else { throw StoreError.invalidRecord }
         return RecordKey(text)
     }
 }

@@ -45,6 +45,20 @@ struct WorkoutTabs: View {
     let lineup: ProgramLineup
     let programs: [TrainingProgram]
     @State private var history = HistoryView.Cache()
+    @State private var calendarDay = Self.today
+    @State private var loggingWeight = false
+    @State private var barHeight: CGFloat = 0
+
+    private static var today: Date { Date(timeIntervalSince1970: Double(TrainingModel.now) / 1000) }
+
+    private var week: WorkoutWeek {
+        WorkoutWeek {
+            calendarDay = Self.today
+            tab = .calendar
+        } logWeight: {
+            loggingWeight = true
+        }
+    }
 
     private var pages: some View {
         // Use the system tab containers to retain scroll and editor state.
@@ -57,17 +71,18 @@ struct WorkoutTabs: View {
                     ProgramRecoveryNotice(notice: notice, lineup: lineup)
                 }
                 if lineup.schedule.entries.isEmpty {
-                    NewProgramView(lineup: lineup)
+                    NewProgramView(lineup: lineup, week: week, showBackups: $showBackups)
                 } else {
-                    ProgramView(lineup: lineup, programs: programs)
+                    ProgramView(lineup: lineup, programs: programs, week: week, showBackups: $showBackups)
                 }
             }
             .scrollContentBackground(.hidden)
             .background(theme.base)
+            .modifier(QuickWeightLog(presented: $loggingWeight))
             .tag(WorkoutTab.workout)
             .toolbar(.hidden, for: .tabBar)
             ForEach([WorkoutTab.progress, .calendar], id: \.self) { page in
-                HistoryView(tab: page, cache: history)
+                HistoryView(tab: page, selected: $calendarDay, cache: history)
                     #if DEBUG
                     .transformEnvironment(\.timeZone) { [zone = model.testHistoryZone] value in
                         if let zone { value = zone }
@@ -87,37 +102,41 @@ struct WorkoutTabs: View {
     var body: some View {
         VStack(spacing: 0) {
             pages
-            Divider()
-            HStack(spacing: 0) {
-                ForEach(WorkoutTab.allCases, id: \.self) { item in
-                    Button {
-                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
-                                                      to: nil, from: nil, for: nil)
-                        tab = item
-                    } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: item.icon).font(.headline)
-                            if !size.isAccessibilitySize {
-                                Text(item.title).font(.caption.bold())
+            VStack(spacing: 0) {
+                Divider()
+                HStack(spacing: 0) {
+                    ForEach(WorkoutTab.allCases, id: \.self) { item in
+                        Button {
+                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
+                                                          to: nil, from: nil, for: nil)
+                            tab = item
+                        } label: {
+                            VStack(spacing: 4) {
+                                Image(systemName: item.icon).font(.headline)
+                                if !size.isAccessibilitySize {
+                                    Text(item.title).font(.caption.bold())
+                                }
+                            }
+                            .foregroundStyle(tab == item ? theme.ink : theme.dim)
+                            .frame(maxWidth: .infinity, minHeight: 64)
+                            .contentShape(Rectangle())
+                            .overlay(alignment: .top) {
+                                if tab == item { Capsule().fill(theme.hit).frame(width: 32, height: 3) }
                             }
                         }
-                        .foregroundStyle(tab == item ? theme.ink : theme.dim)
-                        .frame(maxWidth: .infinity, minHeight: 64)
-                        .contentShape(Rectangle())
-                        .overlay(alignment: .top) {
-                            if tab == item { Capsule().fill(theme.hit).frame(width: 32, height: 3) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(item.title)
+                        .accessibilityShowsLargeContentViewer {
+                            Label(item.title, systemImage: item.icon)
                         }
+                        .accessibilityIdentifier("tab.\(item.rawValue)")
+                        .accessibilityAddTraits(tab == item ? .isSelected : [])
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(item.title)
-                    .accessibilityShowsLargeContentViewer {
-                        Label(item.title, systemImage: item.icon)
-                    }
-                    .accessibilityIdentifier("tab.\(item.rawValue)")
-                    .accessibilityAddTraits(tab == item ? .isSelected : [])
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
         }
         .background(theme.base)
+        .preference(key: BottomBarHeight.self, value: barHeight)
     }
 }

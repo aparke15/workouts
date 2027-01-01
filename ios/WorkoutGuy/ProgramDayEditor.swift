@@ -5,9 +5,12 @@ import WorkoutStore
 struct ProgramDayEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.workoutTheme) private var theme
+    let program: RecordKey
     @Binding var day: ProgramEdit.Day
     let mobility: Bool
     @FocusState private var focus: String?
+    @State private var editing: RecordKey?
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         List {
@@ -88,6 +91,11 @@ struct ProgramDayEditor: View {
         .navigationTitle(day.isNew ? "New day" : "Edit day").navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .interactiveDismissDisabled()
+        .navigationDestination(item: $editing) { id in
+            if let exercise = day.exercises.first(where: { $0.id == id }) {
+                ProgramEditor(program: program, editor: .editExercise(program, exercise)) { day.edit(id, $0) }
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done", systemImage: "checkmark") { dismiss() }
@@ -95,8 +103,8 @@ struct ProgramDayEditor: View {
                     .labelStyle(.iconOnly)
                     .accessibilityIdentifier("edit.day.done")
             }
-            ToolbarItem(placement: .keyboard) { Button("Done") { focus = nil }.workoutSystemSurface() }
         }
+        .keyboardDone()
     }
 
     private func exerciseRow(_ exercise: RecordValue, label: String?) -> some View {
@@ -126,10 +134,23 @@ struct ProgramDayEditor: View {
                     }
                 }
             }
-            Button("Archive exercise", systemImage: "archivebox") { day.archive(id) }
-                .buttonStyle(WorkoutButtonStyle(variant: .ghost, size: .small))
-                .accessibilityLabel("Archive \(name)")
-                .accessibilityIdentifier("edit.archive.\(id.string ?? name)")
+            let actions = size.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
+            actions {
+                if exercise.phoneMetric != nil {
+                    Button("Edit", systemImage: "pencil") {
+                        focus = nil
+                        editing = id
+                    }
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small))
+                    .accessibilityLabel("Edit \(name)")
+                    .accessibilityIdentifier("edit.change.\(id.string ?? name)")
+                }
+                Button("Archive", systemImage: "archivebox") { day.archive(id) }
+                    .buttonStyle(WorkoutButtonStyle(variant: .ghost, size: .small))
+                    .accessibilityLabel("Archive \(name)")
+                    .accessibilityIdentifier("edit.archive.\(id.string ?? name)")
+            }
         }
     }
 }

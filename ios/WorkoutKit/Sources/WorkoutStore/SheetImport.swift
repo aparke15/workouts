@@ -22,37 +22,46 @@ private final class SheetIDs: IDSource, @unchecked Sendable {
     }
 }
 
-extension WorkoutStore {
-    /// Reads an .xlsx training sheet into a program preview. Nothing is
-    /// saved: confirm the returned program with confirmProgramImport, which
-    /// imports it in one transaction and checks that a backup still fits.
-    public func previewSheetImport(_ data: Data, fileName: String, in space: ShownSpace,
-                                   at now: Int64) throws -> SheetImportPreview {
+/// An .xlsx training sheet converted to a program file. Nothing is saved.
+public struct SheetFile: Sendable {
+    let program: ProgramFile
+    let tabs: [SheetTab]
+
+    public init(_ data: Data, fileName: String, at now: Int64) throws {
         try Task.checkCancellation()
         guard data.count <= BackupRules.maxFileBytes else { throw PhoneBackupError.fileTooLarge }
-        // Reject an ineligible destination before decoding any workbook data.
-        // The program preview and confirmation still recheck the current space.
-        guard space.owner == .anonymous, space.id == ShownSpace.local.id else {
-            throw PhoneBackupError.unsupportedDestination
-        }
         let sheets = try SpreadsheetReader.read(data)
-        let converted = try SheetProgram.convert(sheets, name: Self.sheetProgramName(fileName), now: now,
-                                                 ids: SheetIDs())
-        let program: ProgramFilePreview
+        let converted = try SheetProgram.convert(sheets, name: Self.programName(fileName), now: now, ids: SheetIDs())
         do {
-            program = try previewProgramImport(converted.file.jsonData(), in: space)
+            program = try ProgramFile(converted.file.jsonData())
         } catch let error where error is DomainError || (error as? StoreError) == .invalidRecord {
             // A cell the converter carried over that no program can hold: an overlong name, a week
             // past the limit. The web would import it anyway.
             throw SheetImportError.invalidContents
         }
-        return SheetImportPreview(program: program, tabs: converted.tabs)
+        tabs = converted.tabs
     }
 
     /// The web's name, the file name without ".xlsx", within the program name limit.
-    static func sheetProgramName(_ fileName: String) -> String {
+    static func programName(_ fileName: String) -> String {
         var name = SheetProgram.programName(fileName: fileName)
         while name.utf16.count > Limits.name { name.removeLast() }
         return name
+    }
+}
+
+extension StoreCommand {
+    /// Confirm the returned program with confirmProgramImport, which imports
+    /// it in one transaction and checks that a backup still fits.
+    public func previewSheetImport(_ sheet: SheetFile) throws -> SheetImportPreview {
+        SheetImportPreview(program: try previewProgramImport(sheet.program), tabs: sheet.tabs)
+    }
+}
+
+extension WorkoutStore {
+    public func previewSheetImport(_ data: Data, fileName: String, in space: ShownSpace,
+                                   at now: Int64) throws -> SheetImportPreview {
+        let sheet = try SheetFile(data, fileName: fileName, at: now)
+        return try command(in: space) { try $0.previewSheetImport(sheet) }
     }
 }

@@ -47,11 +47,12 @@ export async function openPeer(browser: Browser, api: string, script: string) {
   return page;
 }
 
-export async function withPeers(stack: LocalStack, test: (owner: Page, trainer: Page) => Promise<void>) {
+export async function withPeers(stack: LocalStack, test: (owner: Page, trainer: Page, spare: Page, guest: Page) => Promise<void>) {
   const script = await webBundle(stack);
   const browser = await chromium.launch();
   try {
-    await test(await openPeer(browser, stack.api, script), await openPeer(browser, stack.api, script));
+    const open = () => openPeer(browser, stack.api, script);
+    await test(await open(), await open(), await open(), await open());
   } finally {
     await browser.close();
   }

@@ -52,7 +52,7 @@ struct CorrectionChange: Sendable {
 /// In-memory only. A relaunch keeps the correction and drops the offer.
 public struct CorrectionReceipt: Sendable, Identifiable {
     public enum Kind: Sendable, Equatable {
-        case setCorrected, setCleared, setAdded, setsChanged, perSide, replaced, swappedToday
+        case setCorrected, setCleared, setAdded, setsChanged, perSide, edited, replaced, swappedToday
         case finishedEarly, workoutDiscarded, workoutDeleted
     }
 
@@ -73,6 +73,8 @@ public struct CorrectionReceipt: Sendable, Identifiable {
     let sessionRevision: Int64?
     /// A swap can move focus to a replacement that Undo will retire.
     let previousFocus: String?
+    /// Sync's own rows for swaps as they were before the change.
+    var recovery = SwapRecovery()
 }
 
 public enum CorrectionAction: Sendable {
@@ -89,6 +91,7 @@ public enum CorrectionAction: Sendable {
     case deleteWorkout(FinishedWorkout)
     case changeSets(program: RecordKey, exercise: RecordValue, week: Int, delta: Int, scope: SetScope)
     case perSide(program: RecordKey, exercise: RecordValue, weight: Bool, amount: Bool)
+    case editExercise(program: RecordKey, exercise: RecordValue, input: RecordValue)
     case replace(program: RecordKey, exercise: RecordValue, name: String, startWeight: Double?)
     case undo(CorrectionReceipt)
 }
@@ -103,7 +106,9 @@ extension StoreCommand {
     public func correct(_ action: CorrectionAction, _ stamp: TrainingWrite) throws -> CorrectionReceipt? {
         // Corrections can follow an import from a faster clock. Validate
         // the resulting file against the real phone clock before commit.
-        let result = try applyCorrection(action, stamp.draftEdit)
+        let recovery = try swapRecovery()
+        var result = try applyCorrection(action, stamp.draftEdit)
+        result?.recovery = recovery
         try checkDraftBackup(stamp)
         return result
     }
@@ -146,9 +151,6 @@ extension StoreCommand {
             let kind: CorrectionReceipt.Kind
             if case .swapToday = action {
                 try quickSwap(target, exercise: exercise, name: name, startWeight: startWeight, stamp)
-                // A signed-in swap also owns sync recovery rows outside the
-                // program image, so it has no Undo. Giving the sets back does.
-                guard space.owner == .anonymous else { return nil }
                 kind = .swappedToday
             } else {
                 try checkMayEdit(program)
@@ -167,11 +169,6 @@ extension StoreCommand {
                 try finishWorkout(stamp, correcting: request, activeMs: activeMs)
             }
         case .discardWorkout(let target):
-            // As above: discarding gives swaps back through those rows.
-            guard space.owner == .anonymous else {
-                try discardWorkout(target, stamp)
-                return nil
-            }
             return try closingWorkout(.workoutDiscarded) {
                 try discardWorkout(target, stamp)
             }
@@ -191,6 +188,11 @@ extension StoreCommand {
             let before = try programImage(program)
             try setPerSide(program: program, exercise: exercise, weight: weight, amount: amount, stamp)
             return try receipt(.perSide, subject: exercise["name"].text ?? "", program: program, before: before)
+        case let .editExercise(program, exercise, input):
+            try checkMayEdit(program)
+            let before = try programImage(program)
+            try updateExercise(program: program, exercise: exercise, input: input, stamp)
+            return try receipt(.edited, subject: input["name"].text ?? "", program: program, before: before)
         case let .replace(program, exercise, name, startWeight):
             try checkMayEdit(program)
             let before = try programImage(program)
@@ -325,6 +327,21 @@ extension StoreCommand {
         try regenerate(id, stamp, protectForeignSlots: true)
     }
 
+    /// Web `updateExercise`: new defaults for the current and later weeks. Past and logged weeks
+    /// keep their goals, and goals set by hand stay as they are.
+    private func updateExercise(program id: RecordKey, exercise reviewed: RecordValue, input: RecordValue,
+                                _ stamp: TrainingWrite) throws {
+        let (full, exercise) = try editableExercise(id, reviewed)
+        let edited = ExerciseEdit.applying(input, to: exercise)
+        if edited != exercise {
+            let week = full.progress.currentWeek
+            try revise(.exercises, edited, stamp) {
+                $0["weekSetCounts"] = ExerciseEdit.weekSetCounts(of: exercise, editedTo: edited, currentWeek: week)
+            }
+        }
+        try regenerate(id, stamp, protectForeignSlots: true)
+    }
+
     /// Web `swap.swap` outside a workout: the new exercise takes the slot from
     /// the first week with nothing logged on it. History stays with the original.
     @discardableResult
@@ -436,6 +453,7 @@ extension StoreCommand {
                 if change.kind == .setPlans { try rememberSwapDeletion(.object(fields)) }
             }
         }
+        try restoreSwapRecovery(receipt, stamp)
         if let saved = receipt.reopening {
             var reopened = try JSONDecoder().decode(WorkoutSession.self, from: saved)
             reopened.rest = nil
@@ -533,6 +551,9 @@ extension StoreCommand {
         for (key, row) in after where before[key] != row {
             changes.append(CorrectionChange(kind: key.kind, id: key.id, before: before[key], after: row))
         }
+        // During a first load, discarding a one-off can give up its day row
+        // to the server's copy. There is nothing left to put back.
+        guard before.keys.allSatisfy({ after[$0] != nil }) else { return nil }
         // Discarding an untouched workout may only clear the local session.
         guard !changes.isEmpty || reopening != nil else { return nil }
         changes.sort { ($0.kind.rawValue, $0.id) < ($1.kind.rawValue, $1.id) }

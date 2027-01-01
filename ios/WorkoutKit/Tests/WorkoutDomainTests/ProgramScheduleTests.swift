@@ -71,3 +71,34 @@ final class ProgramScheduleTests: XCTestCase {
         try await compareRows(WorkoutStore(url: file), fixture.expected)
     }
 }
+
+final class JustEndedProgramTests: XCTestCase {
+    private let ended: Int64 = 1_800_000_000_000
+    private let day: Int64 = 86_400_000
+
+    private func schedule(_ programs: [(id: String, status: String, endedAt: Int64?, after: String?)]) -> ProgramSchedule {
+        ProgramSchedule(
+            programs: programs.map { ["id": .string($0.id), "name": .string($0.id), "updatedAt": 1] },
+            states: programs.map { program in
+                var row: RecordValue.Fields = ["id": .string(program.id), "programId": .string(program.id),
+                                               "status": .string(program.status), "updatedAt": 1]
+                if let at = program.endedAt { row["endedAt"] = .integer(at) }
+                if let after = program.after { row["after"] = .string(after) }
+                return .object(row)
+            })
+    }
+
+    func testTheLastProgramIsOfferedForFourteenDays() {
+        let done = schedule([("old", "ended", ended - day, nil), ("new", "ended", ended, nil), ("spare", "inactive", nil, nil)])
+        XCTAssertEqual(done.justEnded(at: ended)?.id, "new")
+        XCTAssertEqual(done.justEnded(at: ended + 14 * day - 1)?.id, "new")
+        XCTAssertNil(done.justEnded(at: ended + 14 * day))
+    }
+
+    func testNothingIsOfferedWhileAProgramRuns() {
+        XCTAssertNil(schedule([("done", "ended", ended, nil), ("now", "active", nil, nil)]).justEnded(at: ended))
+        XCTAssertNil(schedule([("done", "ended", ended, nil), ("now", "active", nil, nil), ("later", "next", nil, "now")])
+            .justEnded(at: ended))
+        XCTAssertNil(schedule([("spare", "inactive", nil, nil)]).justEnded(at: ended))
+    }
+}

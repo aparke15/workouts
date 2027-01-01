@@ -5,15 +5,16 @@
 ## Verify on GitHub
 
 [ios-tests.yml](../../.github/workflows/ios-tests.yml) runs this suite on
-GitHub's Macs, on iOS 26 and iOS 27. Pushing a `release/ios-*` branch
-starts it. For any other branch, push it and start the run by hand. The
-branch needs the workflow file, so merge `main` into an older one first.
+GitHub's Macs, on iOS 18, the oldest version the app supports, iOS 26 and
+iOS 27. Pushing a `release/ios-*` branch starts it. For any other branch,
+push it and start the run by hand. The branch needs the workflow file, so
+merge `main` into an older one first.
 
 ```sh
-# Everything, on both iOS versions
-gh workflow run ios-tests.yml --ref my-branch
-# Everything, on one of them
+# Everything on one iOS version: 27, 26 or 18
 gh workflow run ios-tests.yml --ref my-branch -f ios=27
+# Everything on all three, as for a release
+gh workflow run ios-tests.yml --ref my-branch
 # A few tests, with the selectors of verify.sh
 gh workflow run ios-tests.yml --ref my-branch -f ios=27 -f tests="--filter 'testReplayV2|testKillBeforeCommit'"
 gh workflow run ios-tests.yml --ref my-branch -f ios=26 -f tests="-only-testing:WorkoutGuyUITests/GymTrainingTests"
@@ -27,34 +28,43 @@ simulator. The log of the `swift` job has the messages of Swift tests. Each
 simulator job with a failure also uploads its result bundle, with
 screenshots, for two weeks: `gh run download RUN_ID -p 'xcresult-*'`.
 
+A green run can name tests that ran twice. The simulator sometimes loses a
+touch ([below](#lost-touches)). The run's page shows the line in the log that
+proves it and how the first try failed. Its result bundle is uploaded too.
+
 When GitHub drops a job, or a test fails that your change can't affect,
 repeat only those jobs within three days: `gh run rerun RUN_ID --failed`.
 The report then joins the new results with the ones that passed before.
 A repeat runs the workflow of the same commit. For a newer workflow, merge
 `main` into the branch and start a new run.
 
-The account gets five Macs at once, shared by all runs of all branches. The
-parts of full runs take turns on three of them, so two are always left for
-shorter jobs. Those take the next free Mac.
+The account gets five Macs at once, shared by all runs of all branches. A
+full run on one iOS version has three parts on three Macs, so two are left
+for shorter jobs. On all versions it takes all five: each version has five
+parts, and each Mac gets one part of every version, so they finish at about
+the same time. That takes two and a half hours if no other run needs a Mac.
+Shorter jobs then wait for the next free Mac.
 
 Sometimes it is a job's turn, but GitHub has no machine for it. On December
-31, 2026 such jobs started 4 to 10 minutes late, and two were dropped after
-about 15 minutes. A dropped job is shown as cancelled, has no log, and
-`report` lists it as a job that stopped early. Jobs that only waited for
-their turn weren't dropped, even after 47 minutes.
+31, 2026 such jobs started 4 to 30 minutes late, and three were dropped after
+15 to 19 minutes. A dropped job is shown as cancelled and has no log. The run
+is then red, but `report` lists the job under "GitHub had no Mac for these
+jobs". That is not a test failure. The command above repeats it, with any
+other job that failed. Jobs that only waited for their turn weren't dropped,
+even after 47 minutes.
 
 Run a few tests while working, everything on one iOS version before a
-merge, and leave both versions to the release branch.
+merge, and leave all versions to the release branch.
 
 A focused run builds and tests on one Mac for each iOS version. If a Swift
 test fails there, the simulator tests don't start. A full run has these jobs:
 
 | Job | What it does |
 | --- | --- |
-| `plan` | Checks the inputs and [the scripts](../scripts/test_ci.py), then picks the jobs ([ci.py](../scripts/ci.py)) |
+| `plan` | Checks the inputs, [the scripts](../scripts/test_ci.py) and whether [the visual tests](../VisualTests/test_exports.py) still fit the app's code, then picks the jobs ([ci.py](../scripts/ci.py)) |
 | `swift` | All Swift tests on the Mac itself |
 | `build` | One build for each iOS version, which every part of that version tests |
-| `iOS 27, part 1/3` … | A third of the UI tests on a fresh simulator. The first part also has the unit tests |
+| `iOS 27, part 1/5` … | A fifth of the UI tests on a fresh simulator. The first part also has the unit tests |
 | `report` | Joins the results, lists the failures and is red unless everything passed |
 
 `report` replaces the checks at the end of `verify.sh`. It fails if a test
@@ -62,15 +72,74 @@ that any part discovered failed, never ran or ran twice, if a job stopped
 before it had results, or if there are fewer tests than the minimum counts
 below. A test may be left out of the simulator only if it ran in `swift`.
 
-| | GitHub image | Xcode | iPhone 17 on |
+| | GitHub image | Xcode | Simulator |
 | --- | --- | --- | --- |
-| iOS 27 | `xcode-27` | 27.3 | the newest iOS 27 there, now 27.2 |
-| iOS 26 | `macos-26` | 26.6 | the newest iOS 26 there, now 26.5 |
+| iOS 27 | `xcode-27` | 27.3 | iPhone 17 on the newest iOS 27 there, now 27.2 |
+| iOS 26 | `macos-26` | 26.6 | iPhone 17 on the newest iOS 26 there, now 26.5 |
+| iOS 18 | `macos-15` | 26.3 | iPhone 16 on the newest iOS 18 there, now 18.6 |
 
 GitHub's Xcode 27 machines have no iOS 26, and an iOS 26 downloaded onto
 them [shuts down partway through a run](https://github.com/actions/runner-images/issues/15374).
 So the app also has to build with Xcode 26. When GitHub drops an Xcode from an
 image, the jobs stop at the first `xcodebuild`. Change its path in `ci.py`.
+
+### iOS 18
+
+Some taps that work on iOS 26 miss on iOS 18:
+
+- A text field in a form has the frame of its whole row. Tap it with
+  `focus()` or `focus(atEnd: true)`, not `tap()`.
+- The back button has no identifier. Use `backButton`.
+- The home bar takes taps on the lowest 20 points of the screen
+  (`isUnderHomeBar`). Scroll first.
+- An alert ignores taps for about half a second while it opens. Call
+  `letAlertOpen()` first. The helpers that tap a button by its name do.
+
+### Lost touches
+
+Now and then the simulator loses a touch. The button lights up, but the app
+never hears that the finger was lifted, so the test fails at its next step.
+This failed three tests in the first five full runs, which made about 33,000
+touches. A run on all three versions makes about 15,000, so most of them would
+fail for this alone.
+
+XCTest makes a new virtual finger for each touch. Sometimes its first event
+arrives before the system knows that finger. The system then makes two records
+of it. One gets the start of the touch, and the other gets the rest and skips
+it. The simulator's log says so, here without thread and process numbers:
+
+```text
+2027-01-01 01:56:19.248563 [com.apple.BackBoard:HID] unknown senderID: 0x102C22A4000C7
+2027-01-01 01:56:19.250596 [com.apple.BackBoard:HID] we already have a service for senderID:102C22A4000C7
+2027-01-01 01:56:19.251483 [com.apple.BackBoard:TouchEvents] *** unknown digitizer <BKIOHIDService: 0x600002c39580; …>
+2027-01-01 01:56:19.252093 [com.apple.BackBoard:TouchEvents] didn't see a previous touch down or range-in event for pathIndex:2; skipping event
+```
+
+The last line comes once for every event that was skipped. In 44,000 touches it
+only appeared when one was lost. The other lines can also appear when nothing
+was lost.
+
+After a failure `verify.sh` reads that log, which takes one or two seconds for
+each failed test:
+
+- A UI test that failed while the system skipped a touch runs once more on the
+  same simulator. The second result counts.
+- Without that line, or if the log can't be read, the test has failed.
+- If more than three tests of a run needed a repeat, the run is red. That is
+  unlikely to be chance, and a real fault must not hide behind repeats. Look
+  for what these tests have in common. If there is nothing, repeat one of their
+  jobs: `gh run rerun --job JOB_ID`.
+
+This only works with one simulator at a time (`SIMULATOR_WORKERS=1`), as on
+GitHub. To look for the line in a result bundle, on a Mac:
+
+```sh
+xcrun xcresulttool export diagnostics --path ios18-5of5.xcresult --output-path logs
+log show --archive "$(find logs -name system.logarchive | head -1)" \
+  --predicate 'subsystem == "com.apple.BackBoard" AND eventMessage CONTAINS "skipping event"'
+```
+
+### GitHub's Macs
 
 These machines have 3 cores and 7 GB of memory, so the workflow uses some
 settings of `verify.sh` that Gaius doesn't need:
@@ -79,7 +148,7 @@ settings of `verify.sh` that Gaius doesn't need:
 | --- | --- |
 | `SIMULATOR_SLIM=1` | Starts the simulator without the iOS services the app doesn't use, such as widgets, Siri and iCloud. A normal one overloads the machine for ten minutes or longer. [slim.py](../scripts/slim.py) has the list. Shorten it when the app starts to use one of them. It also turns off iOS's two noisiest logs, which makes UI tests up to a quarter faster |
 | `SIMULATOR_WORKERS=1` | One simulator at a time, not up to three |
-| `SIMULATOR_IOS=27` | The newest iPhone 17 of that iOS version, not the one Gaius has |
+| `SIMULATOR_IOS=27` | An iPhone 17 on the newest iOS 27, not the one Gaius has. For 18 it's an iPhone 16 |
 | `--build`, `--products`, `--part`, `--report` | Build once, test one part of the suite on each machine, and write what ran for `report` |
 
 A UI test passes on these Macs too if it waits for what it needs, not for a

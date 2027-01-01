@@ -19,6 +19,8 @@ function goal(plan: SetPlan, perSide: PerSide, unit?: Unit) {
   return `${effective} (manual ${values(plan.override, perSide, unit)}, ${plan.override.propagate ? 'continues into later weeks' : 'this week only'} · base ${base})`;
 }
 
+const named = (copies: readonly string[]) => copies.map((name) => `“${name}”`).join(' and ');
+
 /** What can be done about a review that picking sides can't settle: only what this sheet or the app really has. */
 function Blocked({ review, source }: { review: GoalConflict; source: 'backup' | 'server' }) {
   if (source === 'backup') return <p>nothing from the file was restored. cancel keeps everything here as it is.</p>;
@@ -35,7 +37,7 @@ function Blocked({ review, source }: { review: GoalConflict; source: 'backup' | 
     <>
       <p>
         you can keep both copies. this device's version, with its goals, logged sets, workouts and notes, is saved as{' '}
-        {review.copies.map((name) => `“${name}”`).join(' and ')}, separate from your current program. the original takes the server's version, and sync carries on.
+        {named(review.copies)}, separate from your current program. the original takes the server's version, and sync carries on.
       </p>
       <p className="text-sm text-dim">training that's in both counts once in your calendar and progress. cancel decides nothing: sync stays paused until you choose.</p>
     </>
@@ -94,7 +96,8 @@ export function GoalReview({ review, source, busy, onCancel, onConfirm }: {
         </Button>
       )}
       {review.blocked && review.copies.length > 0 && (
-        <Button variant="primary" size="lg" disabled={busy} onClick={() => onConfirm('copy')}>
+        <Button variant="primary" size="lg" disabled={busy}
+          onClick={() => confirm(`keep both copies and sync? this device's version is saved as ${named(review.copies)}, and the original takes the server's version.`) && onConfirm('copy')}>
           keep both copies and sync
         </Button>
       )}

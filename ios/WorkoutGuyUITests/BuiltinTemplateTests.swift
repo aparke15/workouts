@@ -19,6 +19,8 @@ final class BuiltinTemplateTests: XCTestCase {
         let button = app.buttons[id].firstMatch
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 6), id, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 4), id, line: line)
+        _ = button.settlesOnScreen() // Two sheets can be closing above it.
+        app.letAlertOpen()
         button.tap()
     }
 
@@ -57,7 +59,7 @@ final class BuiltinTemplateTests: XCTestCase {
         tap("4 days")
         XCTAssertFalse(app.buttons["templates.next"].isEnabled)
         tap("templates.clear")
-        name.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+        name.focus(atEnd: true)
         name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: original.count) + "Winter")
         let next = app.buttons["templates.next"]
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4))
@@ -67,7 +69,7 @@ final class BuiltinTemplateTests: XCTestCase {
         let field = app.textFields["templates.weight.goblet squat"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Winter")).firstMatch.exists)
-        tap("BackButton")
+        app.backButton.tap()
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         XCTAssertEqual(name.value as? String, "Winter")
         XCTAssertTrue(next.wait(for: \.isHittable, toEqual: true, timeout: 5))
@@ -137,7 +139,7 @@ final class BuiltinTemplateTests: XCTestCase {
         tap("templates.pick.hotel-room")
         see("No equipment needed")
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'Superset'")).count, 3)
-        tap("BackButton")
+        app.backButton.tap()
         tap("templates.cancel")
         tap("templates.workouts")
         tap("templates.gear")
@@ -145,11 +147,25 @@ final class BuiltinTemplateTests: XCTestCase {
         tap("templates.pick.hotel-room")
         tap("templates.use")
         see("A1 · push-up")
+        // The template's guidance stays with the workout: two lines, or all of it.
+        let notes = app.buttons["workout.dayNotes"]
+        XCTAssertTrue(notes.waitForExistence(timeout: 5))
+        XCTAssertTrue(notes.label.contains("do a pair back to back, then rest."), notes.label)
+        XCTAssertEqual(notes.value as? String, "Collapsed")
+        XCTAssertTrue(app.buttons["Log set"].isHittable)
+        let short = notes.frame.height
+        let open = NSPredicate(format: "identifier == 'workout.dayNotes' AND value == 'Expanded'")
+        notes.tap()
+        XCTAssertTrue(app.buttons.matching(open).firstMatch.waitForExistence(timeout: 4))
+        XCTAssertGreaterThan(notes.frame.height, short)
+        notes.tap()
+        XCTAssertTrue(app.buttons.matching(open).firstMatch.waitForNonExistence(timeout: 4))
         tap("Log set")
         see("A2 · split squat")
         app.terminate()
         launch()
         see("A2 · split squat")
+        XCTAssertTrue(notes.exists)
         tap("Workout options")
         tap("Finish early")
         tap("Finish and skip")
@@ -200,7 +216,7 @@ extension BuiltinTemplateTests {
         XCTAssertFalse(saved.exists)
         XCTAssertFalse(app.buttons["templates.next"].isEnabled)
         tap("templates.clear")
-        name.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+        name.focus(atEnd: true)
         name.typeText(" Camp")
         tap("Done")
         tap("templates.gear")
@@ -217,7 +233,7 @@ extension BuiltinTemplateTests {
         see("Summer Camp")
         // The program editor row can put the draft's days below the visible list.
         let day = app.buttons["Lift"]
-        if !day.exists || !day.isHittable { app.swipeUp() }
+        if !day.exists || !day.isHittable || day.isUnderHomeBar { app.swipeUp() }
         tap("Lift")
         app.swipeUp()
         see("Press")
@@ -243,6 +259,7 @@ extension BuiltinTemplateTests {
         let start = app.buttons["Start strength a"]
         for _ in 0..<6 where !start.isHittable { app.swipeUp(velocity: .slow) }
         tap("Start strength a")
+        XCTAssertFalse(app.buttons["workout.dayNotes"].exists)
         tap("Log set")
         see("1 of 19 sets logged")
         tap("Workout options")
@@ -254,10 +271,10 @@ extension BuiltinTemplateTests {
         tap(shortcut)
         XCTAssertTrue(first.waitForExistence(timeout: 6))
         XCTAssertEqual(first.value as? String, "25")
-        first.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
+        first.focus(atEnd: true)
         first.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2))
         tap("Done")
-        XCTAssertEqual(first.value as? String, "Blank")
+        first.expectText("Blank")
         let second = app.textFields["templates.weight.overhead press"]
         second.tap()
         second.typeText("30")

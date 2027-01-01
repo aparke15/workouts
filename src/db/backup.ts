@@ -2,7 +2,7 @@ import { planRestore, type RestorePlan } from '../domain/backup';
 import { ALL_KINDS, RECORD_KINDS, programOf, type Kind, type RecordKind } from '../domain/kinds';
 import { baseline, GoalsChanged, resolveTraining, verifyResolution, type GoalResolution, incomingWeeks, preferRestoredGoal, savedGoals, trainedWeeks } from './restoredGoals';
 import type { BaseRecord, ID, SetPlan } from '../domain/types';
-import { restoredGoalKey, SpaceChanged, spaceIdentity, SpaceLoadingError, TABLES, db, getSetting, setSetting, type LiftDB } from './db';
+import { restoredGoalKey, SpaceChanged, spaceIdentity, SpaceLoadingError, TABLES, db, getSetting, setSetting, withoutSyncMark, type LiftDB } from './db';
 import { regenerate, tx } from './repo';
 
 /*
@@ -55,7 +55,7 @@ export async function localLookup(d: LiftDB = db, expected?: { id?: string; role
   const all = new Map<string, BaseRecord>();
   const { destination, goals } = await d.transaction('r', [...TABLES], async () => {
     if (await d.loadingNow()) throw new SpaceLoadingError("this space is still loading. restore once it's all here.");
-    for (const k of ALL_KINDS) for (const r of await d.recordTable(k).toArray()) all.set(`${k}:${r.id}`, r);
+    for (const k of ALL_KINDS) for (const r of await d.recordTable(k).toArray()) all.set(`${k}:${r.id}`, withoutSyncMark(r));
     const identity = await spaceIdentity(d);
     if (expected && (expected.id !== identity.id || expected.role !== identity.role || expected.personal !== identity.personal)) throw new SpaceChanged();
     return { destination: identity.token, goals: !identity.id ? await savedGoals(d) : undefined };

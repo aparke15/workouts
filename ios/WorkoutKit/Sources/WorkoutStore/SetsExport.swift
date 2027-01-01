@@ -2,12 +2,10 @@ import Foundation
 import WorkoutDomain
 
 extension StoreCommand {
-    /// Every logged set on this phone as CSV text (Progress' "export every
+    /// Every logged set in the shown space as CSV text (Progress' "export every
     /// set (csv)" on web), or nil when nothing has been logged. Read only.
     public func exportSets(calendar: Calendar) throws -> String? {
-        guard space.owner == .anonymous, space.id == ShownSpace.local.id else {
-            throw PhoneBackupError.unsupportedDestination
-        }
+        try checkFileSpace()
         guard try db.integer("SELECT count(*) FROM loading WHERE owner = ? AND space = ?", space.bindings) == 0
         else { throw PhoneBackupError.loading }
         // The web button shows only once a live program has a live log.

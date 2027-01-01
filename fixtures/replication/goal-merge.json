@@ -99,6 +99,14 @@
       "merged": { "goalWeight": 50, "updatedAt": 5000, "createdAt": 4000 }
     },
     {
+      "name": "the old goal stays behind when the set planned again has the same goal time",
+      "versions": [
+        { "goalWeight": 45, "override": { "weight": 80, "reps": 5, "propagate": false }, "overrideAt": 2000, "updatedAt": 2000 },
+        { "goalWeight": 50, "overrideAt": 2000, "updatedAt": 5000, "createdAt": 4000 }
+      ],
+      "merged": { "goalWeight": 50, "overrideAt": 2000, "updatedAt": 5000, "createdAt": 4000 }
+    },
+    {
       "name": "a goal set on a set that each phone planned for itself is kept",
       "versions": [
         { "goalWeight": 45, "override": { "weight": 80, "reps": 5, "propagate": false }, "overrideAt": 2000, "updatedAt": 2000, "createdAt": 1000 },

@@ -1,4 +1,3 @@
-import AVFoundation
 import Combine
 import SwiftUI
 import WorkoutDomain
@@ -18,7 +17,6 @@ struct IntervalRunner: View {
     @State private var cues = IntervalCues()
     @State private var confirmEnd = false
     @State private var silent = true
-    @State private var player: AVAudioPlayer?
     @State private var previousIdleSetting: Bool?
 
     private func send(_ command: IntervalCommand) { commit(command, TrainingModel.now) }
@@ -172,8 +170,6 @@ struct IntervalRunner: View {
         case .finish: sound = TimerTone.data(880, duration: 0.2, repeats: 3); message = "Timer complete"
         }
         AccessibilityNotification.Announcement(message).post()
-        try? AVAudioSession.sharedInstance().setCategory(.ambient)
-        player = try? AVAudioPlayer(data: sound)
-        player?.play()
+        TimerTone.play(sound)
     }
 }

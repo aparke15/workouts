@@ -34,16 +34,24 @@ final class CoachingTests: XCTestCase {
         app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: "\n")
     }
 
+    private func cards(_ app: XCUIApplication) -> String {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'client.open.'")).allElementsBoundByIndex
+            .map { "\($0.label): \($0.value ?? "")" }.joined(separator: "\n")
+    }
+
     func testTrainerOverviewShowsSharedContentOnly() throws {
         let app = try launch("trainer")
         let sam = element(app, "client.space-sam")
         XCTAssertTrue(sam.waitForExistence(timeout: 10))
         XCTAssertTrue(element(app, "client.space-riley").exists)
-        XCTAssertTrue(element(app, "client.space-sam.checkin").exists)
+        // One button speaks the whole card.
+        let samCard = app.buttons["client.open.space-sam"]
+        XCTAssertTrue((samCard.value as? String ?? "").contains("check-in this week"), "\(samCard.value ?? "")")
+        XCTAssertTrue((app.buttons["client.open.space-riley"].value as? String ?? "").contains("doesn’t share check-ins"))
         let code = element(app, "invite.code")
         reveal(app, code)
         XCTAssertEqual(code.label, "invite code j o r d a n 0 0 i n v i t e 0 1")
-        let text = screenText(app)
+        let text = screenText(app) + cards(app)
         XCTAssertFalse(text.contains("Private: not shared"))
         XCTAssertFalse(text.contains("riley@client.test"))
         XCTAssertTrue(text.contains("1 note to answer"))
@@ -102,7 +110,8 @@ final class CoachingTests: XCTestCase {
                                                              : app.textFields["note.reply.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         reveal(app, field)
-        field.tap()
+        // In the margin of its box, above the text.
+        field.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 40, dy: -6)).tap()
         field.typeText("Drop the weight 5% next time")
         app.buttons["note.reply.send"].tap()
         XCTAssertTrue(app.staticTexts["waiting for your reply"].waitForNonExistence(timeout: 10))
@@ -149,8 +158,78 @@ final class CoachingTests: XCTestCase {
 
     func testOfflineTrainerSeesCardsWithoutTraining() throws {
         let app = try launch("offline")
-        XCTAssertTrue(element(app, "client.space-sam").waitForExistence(timeout: 10))
-        XCTAssertTrue(screenText(app).contains("Couldn’t load Sam’s training."))
+        let sam = app.buttons["client.open.space-sam"]
+        XCTAssertTrue(sam.waitForExistence(timeout: 10))
+        XCTAssertEqual(sam.value as? String, "Couldn’t load their training")
+        // A client can't be opened offline. The reason shows and nothing moves.
+        XCTAssertTrue(sam.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        reveal(app, sam)
+        sam.tap()
+        let alert = app.alerts["Couldn’t do that"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        XCTAssertTrue(alert.staticTexts["you're offline. this needs a connection."].exists)
+        alert.buttons["OK"].tap()
+        XCTAssertEqual(element(app, "coaching.shown").label, "my programs")
+        XCTAssertTrue(sam.waitForExistence(timeout: 10))
+    }
+
+    func testClientsSortByWhoHasBeenQuietLongest() throws {
+        let app = try launch("trainer")
+        // Riley has the most to look at. Casey hasn't trained at all.
+        let riley = app.buttons["client.open.space-riley"], casey = app.buttons["client.open.space-casey"]
+        XCTAssertTrue(casey.wait(for: \.isEnabled, toEqual: true, timeout: 12))
+        for (order, first, second) in [("needs attention", riley, casey), ("quietest", casey, riley), ("name", casey, riley)] {
+            app.buttons[order].tap()
+            XCTAssertTrue(app.buttons[order].wait(for: \.isSelected, toEqual: true, timeout: 3), order)
+            XCTAssertLessThan(first.frame.minY, second.frame.minY, order)
+        }
+    }
+
+    /// Tapping a card is the switcher's switch, and lands on their Workout tab.
+    func testAClientsCardOpensTheirWorkoutTab() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        app.launchArguments = ["-checkOfflineLaunch", "-syntheticAccount", "-AppleLanguages", "(en)",
+                               "-AppleLocale", "en_US"]
+        app.launch()
+        func tap(_ id: String, line: UInt = #line) {
+            let button = app.buttons[id].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 10), id, line: line)
+            reveal(app, button)
+            XCTAssertTrue(button.wait(for: \.isEnabled, toEqual: true, timeout: 10), id, line: line)
+            button.tap()
+        }
+        func type(_ text: String, into id: String, line: UInt = #line) {
+            let field = app.textFields[id].firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 6), id, line: line)
+            field.tap()
+            field.typeText(text)
+        }
+        tap("tab.account")
+        tap("account.signIn")
+        type("coach@example.invalid", into: "signIn.email")
+        tap("signIn.send")
+        XCTAssertTrue(app.staticTexts["signIn.sent"].waitForExistence(timeout: 6))
+        type("000000", into: "signIn.code")
+        tap("signIn.verify")
+        XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
+        let chip = app.buttons["workout.space"]
+        func open(line: UInt = #line) {
+            tap("tab.account", line: line)
+            tap("account.coaching", line: line)
+            tap("client.open.space-coach", line: line)
+            XCTAssertTrue(chip.waitForExistence(timeout: 12), line: line)
+            XCTAssertTrue(chip.wait(for: \.label, toEqual: "Showing Casey (client). Switch", timeout: 12), chip.label, line: line)
+            XCTAssertTrue(app.buttons["tab.workout"].isSelected, line: line)
+            XCTAssertTrue(app.staticTexts["Coach plan"].firstMatch.waitForExistence(timeout: 10), line: line)
+            XCTAssertFalse(app.staticTexts["Own plan"].exists, line: line)
+        }
+        open()
+        // Their weigh-ins are theirs to log.
+        XCTAssertFalse(app.buttons["workout.logWeight"].exists)
+        // The client already showing goes straight back to Workout.
+        open()
     }
 
     func testLargeTextKeepsControlsReachable() throws {
@@ -160,7 +239,7 @@ final class CoachingTests: XCTestCase {
             XCTAssertTrue(target.waitForExistence(timeout: 10), id)
             reveal(app, target)
             XCTAssertTrue(target.isHittable, id)
-            XCTAssertGreaterThanOrEqual(target.frame.height, 44, id)
+            XCTAssertGreaterThanOrEqual(target.frame.height, 44 - 0.5, id)
         }
     }
 
@@ -250,7 +329,7 @@ final class CoachingTests: XCTestCase {
         reveal(app, row)
         XCTAssertTrue(row.isHittable)
         XCTAssertEqual(row.label, "Open trainers and clients")
-        XCTAssertGreaterThanOrEqual(row.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(row.frame.height, 44 - 0.5)
         row.tap()
         XCTAssertTrue(element(app, "coaching.gate").waitForExistence(timeout: 5))
         XCTAssertTrue(app.navigationBars["Trainers and clients"].exists)

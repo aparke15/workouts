@@ -11,10 +11,10 @@ on:
         description: "Only these, written as for verify.sh: --filter 'REGEX' or -only-testing:Target/Class/test. Empty runs all."
         type: string
       ios:
-        description: iOS version
+        description: iOS version. The app supports iOS 18 and later.
         type: choice
-        options: [both, '27', '26']
-        default: both
+        options: [all, '27', '26', '18']
+        default: all
 
 # Starting a full run again on a branch replaces the one before. Runs of a few tests don't replace anything.
 concurrency:
@@ -45,10 +45,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m unittest discover -s ios/scripts
+      # The visual tests need Gaius, but whether they still fit the app's code shows without a Mac.
+      - run: python3 -m unittest discover -s ios/VisualTests
       - id: plan
         env:
           TESTS: ${{ inputs.tests }}
-          IOS: ${{ inputs.ios || 'both' }}
+          IOS: ${{ inputs.ios || 'all' }}
         run: |
           set -euo pipefail
           python3 ios/scripts/ci.py plan | tee -a "$GITHUB_OUTPUT"
@@ -81,11 +83,14 @@ jobs:
           name: report-${{ matrix.name }}
           path: ${{ matrix.name }}.json
           if-no-files-found: ignore
-      - if: failure()
+      # Also if a test passed when it ran again: the first try has to show that the simulator was to blame.
+      - if: ${{ failure() || hashFiles(format('{0}-repeat.xcresult/Info.plist', matrix.name)) != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: xcresult-${{ matrix.name }}
-          path: ${{ matrix.name }}.xcresult
+          path: |
+            ${{ matrix.name }}.xcresult
+            ${{ matrix.name }}-repeat.xcresult
           if-no-files-found: ignore
           retention-days: 14
 
@@ -144,7 +149,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.parts) }}
     # GitHub runs five Macs at once for the whole account. The parts of all full runs, of any branch, take
-    # turns on three of them. All other jobs take the next free Mac.
+    # turns on these (ci.py). All other jobs take the next free Mac.
     concurrency:
       group: ios-tests-mac-${{ matrix.mac }}
       queue: max
@@ -171,11 +176,14 @@ jobs:
           name: report-${{ matrix.name }}
           path: ${{ matrix.name }}.json
           if-no-files-found: ignore
-      - if: failure()
+      # Also if a test passed when it ran again: the first try has to show that the simulator was to blame.
+      - if: ${{ failure() || hashFiles(format('{0}-repeat.xcresult/Info.plist', matrix.name)) != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: xcresult-${{ matrix.name }}
-          path: ${{ matrix.name }}.xcresult
+          path: |
+            ${{ matrix.name }}.xcresult
+            ${{ matrix.name }}-repeat.xcresult
           if-no-files-found: ignore
           retention-days: 14
 
@@ -187,6 +195,9 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read  # To tell a job that never got a Mac from one that failed.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -196,4 +207,5 @@ jobs:
           merge-multiple: true
       - env:
           REPORTS: ${{ needs.plan.outputs.reports }}
+          GH_TOKEN: ${{ github.token }}
         run: python3 ios/scripts/ci.py report reports

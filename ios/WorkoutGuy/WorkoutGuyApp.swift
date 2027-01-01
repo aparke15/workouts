@@ -35,31 +35,8 @@ struct WorkoutGuyApp: App {
                     let browsing = model.snapshot?.lineup != nil && model.snapshot?.session == nil
                         && model.timerLibrary == nil && model.snapshot?.draft == nil
                     if model.snapshot?.session == nil || model.snapshot?.session?.interval?.run != nil {
-                        HStack {
-                            if browsing && tab != .workout {
-                                Text(tab.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                                    .accessibilityIdentifier("heading.\(tab.rawValue)")
-                            } else {
-                                Image(systemName: "dumbbell.fill").foregroundStyle(.themeHit).accessibilityHidden(true)
-                                Text("workout guy")
-                                    .font(.headline).accessibilityAddTraits(.isHeader)
-                                    .accessibilityIdentifier("home.title")
-                                    .accessibilityValue(checkingLaunch ? "Network guard active" : "")
-                            }
-                            Spacer()
-                            if model.saving { ProgressView() }
-                            if account.snapshot.phase == .ready, model.store?.isLocal == false {
-                                Button { tab = .account } label: { SyncStatusRow() }
-                                    .buttonStyle(.plain)
-                                    .frame(minHeight: 44)
-                                    .accessibilityHint("Opens Account")
-                            }
-                            if browsing, tab == .workout, let lineup = model.snapshot?.lineup {
-                                WorkoutTools(lineup: lineup, showBackups: $showBackups)
-                            }
-                        }
-                        .padding()
-                        if browsing, tab == .workout { AccountSpaceChip() }
+                        WorkoutHeader(tab: $tab, showBackups: $showBackups, browsing: browsing,
+                                      checkingLaunch: checkingLaunch)
                     }
                     if account.gatesTraining(model) {
                         AccountGateView()
@@ -105,18 +82,22 @@ struct WorkoutGuyApp: App {
                 // Sheets disable their own forms. Disabling their presenter
                 // would also disable Retry on the sheet's failure alert.
                 .disabled(model.saving && model.correction == nil && model.editor == nil && model.historyEditor == nil)
-                // Undo for corrections, deletion and early finish. Takes no space without a notice.
+                // Undo for corrections, deletion and early finish. It floats, so nothing moves.
                 .modifier(CorrectionFeedback())
                 .onChange(of: model.historyRevision) {
                     // A committed file restore can replace the entire lineup.
                     if showBackups { tab = .workout }
                 }
+                // A sheet about one account or space must not outlive it.
+                .onChange(of: model.scopeRevision) { showBackups = false }
                 .modifier(AccountSpaces())
+                .modifier(AccountDeletion())
                 .modifier(AccountCoaching())
                 .onChange(of: account.switches) {
                     // Stay put if the person has moved on (web Spaces.act).
                     if tab == .account { tab = .workout }
                 }
+                .exerciseGuides()
                 .sheet(isPresented: $showBackups) { BackupView() }
                 // The first import can replace NewProgramView. Keep its
                 // confirmation and export list attached to the stable parent.
@@ -125,6 +106,7 @@ struct WorkoutGuyApp: App {
                     NavigationStack {
                         ProgramEditor(program: editor.programID ?? model.snapshot?.program?.program.id ?? SlotID.oneOffs, editor: editor)
                     }
+                    .exerciseGuides()
                     .interactiveDismissDisabled(model.saving)
                     .modifier(SaveFailureAlert(inEditor: true))
                 }
@@ -161,11 +143,16 @@ struct WorkoutGuyApp: App {
                 // Read the bundled exercise library off the main thread before a name is typed.
                 .task { await Task.detached(priority: .utility) { _ = ExerciseLibrary.builtIn }.value }
                 .workoutAppTheme(appTheme, model: model)
+                .scrollingEndsPresses()
             }
             .environment(model)
             .environment(account)
             .environment(coaching)
-            .onChange(of: phase) {
+            .onChange(of: phase, initial: true) {
+                // Under Control Center or a call the app is still in front,
+                // and iOS shows no alert for it.
+                if phase == .background { model.alerts.appLeft() }
+                else { model.alerts.appOpened(at: TrainingModel.now) }
                 if phase == .active { model.activate() }
             }
             // The scene can become active while the store is opening. Observe both
@@ -179,9 +166,9 @@ struct WorkoutGuyApp: App {
             }
             // The timing row may be scrolled offscreen. Sleep to the deadline,
             // recalculating if the clock moved back before waking.
-            .task(id: DeadlineTaskID(rest: phase == .active ? model.snapshot?.session?.runningRest : nil,
+            .task(id: DeadlineTaskID(rest: phase != .background ? model.snapshot?.session?.runningRest : nil,
                                      clockRevision: clockRevision)) {
-                guard phase == .active, let rest = model.snapshot?.session?.runningRest else { return }
+                guard phase != .background, let rest = model.snapshot?.session?.runningRest else { return }
                 while !Task.isCancelled {
                     let now = TrainingModel.now
                     if now >= rest.deadline {
