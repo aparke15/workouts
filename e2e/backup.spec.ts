@@ -109,6 +109,9 @@ test('signed in, the backup nudge shows only when the last sync is over 30 days 
   // Offline, as if the last sync and the program were over a month old. (Moving the clock
   // instead would also expire the sign-in.)
   await context.setOffline(true);
+  // "nothing waiting" can show before a sync is over, and its end writes the time of the last sync.
+  // Once the app says it's offline, that sync is over, and later ones stop before they write it.
+  await expect(page.getByRole('button', { name: 'sync: offline' })).toBeVisible();
   await page.evaluate(
     () =>
       new Promise<void>((resolve, reject) => {

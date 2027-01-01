@@ -25,7 +25,6 @@ struct AccountSpaceChip: View {
             .disabled(account.working)
             .accessibilityLabel("Showing \(shown.title). Switch")
             .accessibilityIdentifier("workout.space")
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

@@ -95,12 +95,17 @@ package actor SessionCoordinator {
         return token
     }
 
-    package func sendCode(to address: String, captcha: String? = nil) async throws -> UUID {
-        try begin()
-        defer { busy = false }
+    private static func checked(_ address: String) throws -> String {
         let email = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard email.range(of: #"^[^\s@]+@[^\s@]+\.[^\s@]+$"#, options: .regularExpression) != nil
         else { throw SessionError.invalidEmail }
+        return email
+    }
+
+    package func sendCode(to address: String, captcha: String? = nil) async throws -> UUID {
+        try begin()
+        defer { busy = false }
+        let email = try Self.checked(address)
         let id = UUID()
         attempt = (id, .exchanging)
         _ = try await store.checkAccount(lease)
@@ -130,6 +135,25 @@ package actor SessionCoordinator {
         try check(id)
         attempt = (id, .exchanging)
         defer { attempt = nil }
+        try await install(credentials, id: UUID(), attemptID: id)
+    }
+
+    /// Nothing waits between two tries, so the password is never kept here.
+    package func signIn(email address: String, password: String, captcha: String? = nil) async throws {
+        try begin()
+        defer { busy = false }
+        let email = try Self.checked(address)
+        guard !password.isEmpty else { throw SessionError.invalidPassword }
+        let id = UUID()
+        attempt = (id, .exchanging)
+        defer { attempt = nil }
+        _ = try await store.checkAccount(lease)
+        try check(id)
+        let token = try takeCaptcha(captcha)
+        let credentials: SessionCredentials
+        do { credentials = try await remote.signIn(email: email, password: password, captcha: token) }
+        catch { throw sanitized(error) }
+        try check(id)
         try await install(credentials, id: UUID(), attemptID: id)
     }
 

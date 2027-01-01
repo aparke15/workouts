@@ -10,15 +10,24 @@ struct WorkoutField: View {
     let focus: FocusState<String?>.Binding
     var keyboard: UIKeyboardType = .default
     var wrapsName = false
-    @State private var selection: TextSelection?
+    /// A selection to make, and the text it's for. Otherwise the text field moves its own cursor:
+    /// with the typing, and to the end when a button changes the text. Don't keep track of either
+    /// here. That drew the field once more with the old text, which lost letters typed quickly.
+    @State private var wanted: (text: String, selection: TextSelection)?
     @State private var fieldWidth: CGFloat = 0
     @ScaledMetric(relativeTo: .title2) private var digitSize: CGFloat = 22
     @Environment(\.workoutTheme) private var theme
 
+    /// Never a selection for another text. iOS 18 crashes if it's past the end.
+    private var cursor: Binding<TextSelection?> {
+        Binding(get: { wanted?.text == text ? wanted?.selection : nil },
+                set: { if let made = wanted, made.selection != $0 { wanted = nil } })
+    }
+
     var body: some View {
         let numeric = keyboard == .decimalPad || keyboard == .numberPad
         let shape = RoundedRectangle(cornerRadius: 12)
-        TextField(label, text: $text, selection: $selection,
+        TextField(label, text: $text, selection: cursor,
                   prompt: Text(prompt).foregroundColor(theme.dim), axis: wrapsName ? .vertical : nil)
             .textFieldStyle(.plain)
             .keyboardType(keyboard)
@@ -44,6 +53,7 @@ struct WorkoutField: View {
             .accessibilityHint(numeric && text.isEmpty ? "Uses \(prompt) if left blank" : "")
             .accessibilityIdentifier(id)
             .onChange(of: text) { old, new in
+                if wanted != nil { wanted = nil }
                 // A wrapping TextField inserts a newline even for a Done return key.
                 // Keep names single-line without changing an imported value on focus.
                 guard wrapsName, focus.wrappedValue == id, new.contains(where: \.isNewline),
@@ -53,12 +63,14 @@ struct WorkoutField: View {
                 focus.wrappedValue = nil
             }
             .onChange(of: focus.wrappedValue) { _, current in
+                // The text field doesn't report that it lost the focus. The next first tap selects anew.
+                if wanted != nil { wanted = nil }
                 guard current == id, !text.isEmpty else { return }
                 // Let the initiating tap finish placing the insertion point.
                 let draft = text
                 DispatchQueue.main.async {
                     guard focus.wrappedValue == id, draft == text else { return }
-                    selection = TextSelection(range: draft.startIndex..<draft.endIndex)
+                    wanted = (draft, TextSelection(range: draft.startIndex..<draft.endIndex))
                 }
             }
     }
@@ -83,8 +95,30 @@ struct WorkoutField: View {
         }) else { return }
         DispatchQueue.main.async {
             guard focus.wrappedValue == id, draft == text else { return }
-            selection = TextSelection(insertionPoint: index)
+            wanted = (draft, TextSelection(insertionPoint: index))
         }
+    }
+}
+
+extension View {
+    /// Starts editing on a tap anywhere in this view, which has one text field:
+    /// on its label or beside its text too. SwiftUI only reacts on the line of
+    /// text, half as high as the 44 points a finger needs. `reach` goes past
+    /// the view. The default covers a row of a form up to its edges.
+    func editsOnTap(reach: CGFloat = 22) -> some View { modifier(EditOnTap(reach: reach)) }
+}
+
+private struct EditOnTap: ViewModifier {
+    let reach: CGFloat
+    @FocusState private var editing: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($editing)
+            .contentShape(Rectangle().inset(by: -reach))
+            // Only taps reach that far. VoiceOver's frame would cover the rows above and below.
+            .contentShape(.accessibility, Rectangle())
+            .onTapGesture { editing = true }
     }
 }
 

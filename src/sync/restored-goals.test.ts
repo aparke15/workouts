@@ -44,9 +44,16 @@ async function settle(r: SyncResult) {
 const revision = async (space: string, d = db) => JSON.parse((await getSetting(cursorKey(space), d))!).rev as number;
 const sets = [1, 2, 3];
 const resolutions = ['trained siblings file local', 'trained siblings file incoming', 'trained siblings sync local', 'trained siblings sync incoming'] as const;
-type Case = typeof resolutions[number] | 'trained siblings stale' | 'trained siblings plain' | 'trained siblings conflict' | 'trained siblings sync' | 'trained siblings file' | 'second stale' | 'reuse' | 'late undo' | 'archived' | 'second restore' | 'server log' | 'reopen' | 'undo' | 'propagate' | 'reaffirm' | 'undo clear' | 'frozen' | 'untouched' | 'discovery' | 'staged' | 'no prior override' | 'clear' | 'progression' | 'swap' | 'reswap';
+type Case = typeof resolutions[number] | 'trained siblings stale' | 'trained siblings plain' | 'trained siblings conflict' | 'trained siblings sync' | 'trained siblings file' | 'second stale' | 'reuse' | 'late undo' | 'archived' | 'second restore' | 'server log' | 'reopen' | 'undo' | 'propagate' | 'reaffirm' | 'undo clear' | 'frozen' | 'untouched' | 'signed out' | 'discovery' | 'staged' | 'no prior override' | 'clear' | 'progression' | 'swap' | 'reswap';
 
-async function run(scenario: Case, undoRestore = false) {
+/**
+ * Which goals have a time (docs/adr/0012). A backup from before goals had one is 'server', and with
+ * a server from before then too, 'none'. 'newer row' is a file from a phone that worked its goals
+ * out after the server's goal was chosen, without having seen it. In 'file' the file's goal is the later.
+ */
+type Times = 'both' | 'server' | 'none' | 'newer row' | 'file';
+
+async function run(scenario: Case, { undoRestore = false, times = 'both' as Times } = {}) {
   const user = await server.newUser('individual');
   const spaces = server.spaces(user);
   const source = spaceLifecycle(db, spaces);
@@ -86,8 +93,15 @@ async function run(scenario: Case, undoRestore = false) {
   if (scenario === 'server log') await logSet(goal, { weight: 80, reps: 5 });
   await syncSpace(db, real, space, { settle });
   const newer = await plan();
+  const inFile = file.spaces[0]!.records.setPlans! as SetPlan[];
+  const fileGoal = inFile.find(p => p.id === goal)!;
+  if (times === 'server' || times === 'none') for (const p of inFile) delete p.overrideAt;
+  if (times === 'newer row') fileGoal.updatedAt = newer.updatedAt + 500;
+  if (times === 'file') fileGoal.overrideAt = newer.overrideAt! + 500;
+  if (times === 'none') await server.pg.query(`update public.records set data = data - 'overrideAt' where space_id = $1`, [space]);
   const side = scenario.endsWith(' local') ? 'local' : scenario.endsWith(' incoming') ? 'incoming' : undefined;
   const second = scenario.startsWith('trained siblings file ') || scenario === 'second restore' || scenario === 'second stale' || scenario === 'trained siblings file' || scenario === 'trained siblings stale' ? await phoneSnapshot(db) : undefined;
+  if (times === 'none') for (const p of (second?.spaces[0]!.records.setPlans ?? []) as SetPlan[]) delete p.overrideAt;
   const head = await revision(space);
   if (manual) {
     expect(older.override?.weight).toBe(scenario === 'no prior override' ? undefined : 60);
@@ -102,7 +116,9 @@ async function run(scenario: Case, undoRestore = false) {
   expect(restoreTarget(section, { syncOn: false })).toMatchObject({ ok: true, asClient: false });
   const preview = previewRestore(await localLookup(), section, file.account);
   expect(await applyRestore(preview)).toBe(preview.put.length);
-  expect(await plan()).toMatchObject({ updatedAt: older.updatedAt, goalWeight: 45, dirty: 1 });
+  expect(await plan()).toMatchObject({ updatedAt: fileGoal.updatedAt, goalWeight: 45, dirty: 1 });
+  // A goal from before goals had a time doesn't get one by being restored.
+  expect((await plan()).overrideAt).toBe(fileGoal.overrideAt);
   expect((await plan()).override).toEqual(older.override);
   expect(await getSetting(cursorKey(space))).toBeUndefined();
 
@@ -267,7 +283,7 @@ async function run(scenario: Case, undoRestore = false) {
       await db.setLogs.update(log.id, { actualReps: 6 });
       await expect(applyRestore(next, review)).rejects.toBeInstanceOf(GoalsChanged);
       await db.setLogs.put(log);
-      const incoming = next.put.find(p => p.row.id === goal)!.row as SetPlan;
+      const incoming = second.spaces[0]!.records.setPlans!.find(p => p.id === goal) as SetPlan;
       incoming.override!.weight = 95;
       await expect(applyRestore(next, review)).rejects.toBeInstanceOf(GoalsChanged);
       incoming.override!.weight = 80;
@@ -296,6 +312,7 @@ async function run(scenario: Case, undoRestore = false) {
     return;
   }
 
+  if (scenario === 'signed out') await edit();
   const life = spaceLifecycle(db, {
     ...spaces,
     async mySpaces() {
@@ -318,7 +335,7 @@ async function run(scenario: Case, undoRestore = false) {
         const incoming = (await db.staged.get(['setPlans', goal]))!.data as SetPlan;
         expect(incoming.updatedAt).toBe(newer.updatedAt);
         expect(incoming.override).toEqual(newer.override);
-        expect((await plan()).override).toEqual(older.override);
+        if (scenario !== 'signed out') expect((await plan()).override).toEqual(older.override);
         if (scenario === 'progression' || scenario === 'reswap') {
           for (const n of sets) {
             const id = scenario === 'progression' ? ex + ':w2:s' + n : replacement + ':w1:s' + n;
@@ -327,7 +344,7 @@ async function run(scenario: Case, undoRestore = false) {
             expect((await db.setPlans.get(id))?.goalWeight).toBe(base);
           }
         }
-        if (scenario !== 'discovery') await edit();
+        if (scenario !== 'discovery' && scenario !== 'signed out') await edit();
         staged = true;
         time += 1000;
       }
@@ -478,7 +495,7 @@ async function run(scenario: Case, undoRestore = false) {
   async function checkTraining(d: LiftDB) {
     if (scenario === 'swap' || scenario === 'reswap') await checkSwap(d, true);
     if (scenario === 'progression') await checkProgression(d);
-    if (['discovery', 'staged', 'no prior override', 'progression', 'reopen', 'undo', 'undo clear'].includes(scenario)) {
+    if (['signed out', 'discovery', 'staged', 'no prior override', 'progression', 'reopen', 'undo', 'undo clear'].includes(scenario)) {
       expect((await plan(d)).goalWeight).toBe(50);
       for (const n of sets) await checkLog(d, ex + ':w1:s' + n, 45, 12);
     }
@@ -545,4 +562,17 @@ it.each(['reopen', 'undo', 'propagate', 'reaffirm', 'undo clear', 'frozen'] as c
 it.each(['untouched', 'clear', 'progression', 'swap', 'reswap'] as const)('control: %s', scenario => run(scenario));
 it.each(resolutions)('review and confirm: %s', scenario => run(scenario));
 it.each(['trained siblings file local', 'trained siblings file incoming'] as const)(
-  'undo and review the same backup without resurrecting logs: %s', scenario => run(scenario, true));
+  'undo and review the same backup without resurrecting logs: %s', scenario => run(scenario, { undoRestore: true }));
+
+/*
+ * The same, by which goals have a time. The server's 80 is the later choice, whatever a backup
+ * without times or a newer row suggests, and only setting or clearing it here (before or while
+ * signing in) is later still.
+ */
+const dated = (['server', 'none', 'newer row'] as const).flatMap(times =>
+  (['signed out', 'discovery', 'staged', 'untouched', 'no prior override', 'clear', 'reaffirm', 'progression', 'frozen', 'second restore', 'undo clear'] as const)
+    .map(scenario => [times, scenario] as const));
+it.each(dated)('goal times (%s): %s', (times, scenario) => run(scenario, { times }));
+it.each((['none', 'server', 'file'] as const).flatMap(times => resolutions.map(scenario => [times, scenario] as const)))(
+  'a decision holds whichever goal has the later time (%s): %s', (times, scenario) => run(scenario, { times }));
+it('manual 80 survives logging (signed out)', () => run('signed out'));

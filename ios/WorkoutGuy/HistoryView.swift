@@ -284,7 +284,7 @@ private struct WorkoutTimeEditor: View {
                     ))
                     .multilineTextAlignment(.trailing).keyboardType(.decimalPad)
                     .accessibilityIdentifier("history.minutes")
-                }
+                }.editsOnTap()
             } footer: {
                 if let problem {
                     Text(problem).foregroundStyle(.themeBad)
@@ -325,8 +325,8 @@ private struct WorkoutTimeEditor: View {
                 }
                 .disabled(!draft.changed || problem != nil)
             }
-            ToolbarItem(placement: .keyboard) { DismissKeyboard() }
         }
+        .keyboardDone()
         .disabled(model.saving)
         .alert("Delete this workout?", isPresented: $deleting) {
             Button("Keep workout", role: .cancel) {}

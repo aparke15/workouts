@@ -11,13 +11,15 @@ shared WorkoutGuy scheme and choose an iPhone simulator. The app links the
 local [WorkoutKit package](WorkoutKit/Package.swift). A simulator needs no
 personal signing team.
 
-From the repository root, run a focused test while editing, then use the
-complete check before merging.
+Run a few tests while editing, then everything on one iOS version before
+merging. GitHub's Macs do both:
 
 ```sh
-ios/scripts/verify.sh --filter 'testReplayV2|testKillBeforeCommit'
-ios/scripts/verify.sh
+gh workflow run ios-tests.yml --ref my-branch -f ios=26 -f tests="--filter 'testReplayV2|testKillBeforeCommit'"
+gh workflow run ios-tests.yml --ref my-branch -f ios=26
 ```
+
+On a Mac, `ios/scripts/verify.sh` runs the same tests with the same selectors.
 
 See [verification](docs/verification.md) for running the tests on GitHub or
 Gaius, runtime selection, fresh simulators, two-pass checks, result bundles
@@ -33,6 +35,7 @@ Use [synthetic fixtures](../fixtures/parity/README.md) for every rehearsal.
 | Progress | [Using the app](docs/feature-guide.md), [weekly trends](docs/weekly-progress.md), [exercise history](docs/exercise-history.md), [muscle maps](docs/muscle-map.md), [body measurements](docs/body-measurements.md) |
 | Library | [Guides](docs/guides.md), [demo player](docs/demo-player.md) |
 | Account | [Files and settings](docs/files-settings.md), [phone backups and program files](docs/phone-backups.md), [themes](docs/themes.md), [trainer and client](docs/trainer-client.md), [Sign in with Apple](docs/apple-sign-in.md) |
+| App Store | [Screenshots](AppStore/README.md), [listing and review](../docs/app-store/README.md) |
 | Design | [Theme coverage](docs/ui-polish.md), [visual comparisons](docs/offline-training.md) |
 
 ## Architecture

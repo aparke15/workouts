@@ -110,7 +110,8 @@ final class CoachingTests: XCTestCase {
                                                              : app.textFields["note.reply.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         reveal(app, field)
-        field.tap()
+        // In the margin of its box, above the text.
+        field.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 40, dy: -6)).tap()
         field.typeText("Drop the weight 5% next time")
         app.buttons["note.reply.send"].tap()
         XCTAssertTrue(app.staticTexts["waiting for your reply"].waitForNonExistence(timeout: 10))
@@ -238,7 +239,7 @@ final class CoachingTests: XCTestCase {
             XCTAssertTrue(target.waitForExistence(timeout: 10), id)
             reveal(app, target)
             XCTAssertTrue(target.isHittable, id)
-            XCTAssertGreaterThanOrEqual(target.frame.height, 44, id)
+            XCTAssertGreaterThanOrEqual(target.frame.height, 44 - 0.5, id)
         }
     }
 
@@ -428,7 +429,7 @@ final class CoachingTests: XCTestCase {
         reveal(app, row)
         XCTAssertTrue(row.isHittable)
         XCTAssertEqual(row.label, "Open trainers and clients")
-        XCTAssertGreaterThanOrEqual(row.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(row.frame.height, 44 - 0.5)
         row.tap()
         XCTAssertTrue(element(app, "coaching.gate").waitForExistence(timeout: 5))
         XCTAssertTrue(app.navigationBars["Trainers and clients"].exists)

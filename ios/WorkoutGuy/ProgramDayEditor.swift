@@ -103,8 +103,8 @@ struct ProgramDayEditor: View {
                     .labelStyle(.iconOnly)
                     .accessibilityIdentifier("edit.day.done")
             }
-            ToolbarItem(placement: .keyboard) { Button("Done") { focus = nil }.workoutSystemSurface() }
         }
+        .keyboardDone()
     }
 
     private func exerciseRow(_ exercise: RecordValue, label: String?) -> some View {

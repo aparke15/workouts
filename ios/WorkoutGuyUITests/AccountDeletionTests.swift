@@ -86,6 +86,7 @@ final class AccountDeletionTests: XCTestCase {
         XCTAssertTrue(any("delete.stays").exists)
         keep("delete-explanation")
         type("remove", into: "delete.typed")
+        app.textFields["delete.typed"].firstMatch.expectText("remove")
         XCTAssertFalse(app.buttons["delete.confirm"].isEnabled)
         tap("delete.close")
         tap("tab.workout")
@@ -108,6 +109,27 @@ final class AccountDeletionTests: XCTestCase {
         tap("tab.workout")
         see("Program B")
         never("Program A")
+    }
+
+    /// iOS alone would press the button that such a drag starts on (ScrollingEndsPresses.swift).
+    func testScrollingFromTheDeleteButtonDeletesNothing() {
+        launch()
+        signIn()
+        tap("account.delete")
+        type("delete\n", into: "delete.typed")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
+        let confirm = app.buttons["delete.confirm"].firstMatch
+        for (distance, rest) in [(-20, 0.05), (25, 0.35), (-120, 0.35), (120, 0.05)] as [(CGFloat, TimeInterval)] {
+            // On iOS 18 a scroll down by 25 points already moves the button off the screen.
+            for _ in 0..<6 where !confirm.settlesOnScreen() || confirm.isUnderHomeBar { app.swipeUp() }
+            XCTAssertTrue(confirm.isHittable && confirm.isEnabled, "The next scroll wouldn’t start on the button")
+            confirm.drag(by: distance, after: rest)
+            RunLoop.current.run(until: .now.addingTimeInterval(1))
+            XCTAssertTrue(confirm.exists && confirm.isEnabled, "Scrolling by \(distance) points after \(rest) seconds deleted the account")
+        }
+        tap("delete.close")
+        tap("tab.workout")
+        see("Program A")
     }
 
     func testABackupCanBeSavedBeforeDeleting() {
@@ -188,6 +210,7 @@ final class AccountDeletionTests: XCTestCase {
         XCTAssertTrue(notice.waitForExistence(timeout: 12))
         XCTAssertTrue(notice.buttons["Show me how"].exists)
         keep("delete-apple-by-hand")
+        app.letAlertOpen()
         notice.buttons["OK"].tap()
     }
 

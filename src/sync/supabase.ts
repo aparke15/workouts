@@ -80,7 +80,15 @@ function must(): SupabaseClient {
 
 class SyncError extends Error {}
 
-function fail(e: { message: string } | null): asserts e is null {
+/** The CAPTCHA answer was refused or already used. The form keeps what was typed and gets a new answer. */
+export const CHECK_REFUSED = "the check didn't go through. try again.";
+
+/** The owner blocked this account, so nobody can sign in to it. */
+export const ACCOUNT_BLOCKED = "this account is blocked. write to support@integratedsoftware.dev if you think that's a mistake.";
+
+function fail(e: { message: string; code?: string } | null): asserts e is null {
+  if (e?.code === 'captcha_failed') throw new SyncError(CHECK_REFUSED);
+  if (e?.code === 'user_banned') throw new SyncError(ACCOUNT_BLOCKED);
   if (e) throw new SyncError(e.message.replace(/^AbortError: /, ''));
 }
 

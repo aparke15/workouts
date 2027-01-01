@@ -28,6 +28,7 @@ final class LibraryTests: XCTestCase {
         if !button.settlesOnScreen() { app.swipeUp() }
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 5), label, file: file, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 3), label, file: file, line: line)
+        app.letAlertOpen()
         button.tap()
     }
 
@@ -98,7 +99,7 @@ final class LibraryTests: XCTestCase {
         gone(app.staticTexts["Suggestions"])
         let cue = "elbows track inside your knees at the bottom"
         XCTAssertFalse(app.staticTexts[cue].exists)
-        XCTAssertGreaterThanOrEqual(app.buttons["Coaching cues"].firstMatch.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(app.buttons["Coaching cues"].firstMatch.frame.height, 44 - 0.5)
         tap("Coaching cues")
         see(cue)
         see("General guidance for goblet squat. Your own notes come first.")

@@ -40,12 +40,14 @@ final class BodyMeasurementTests: XCTestCase {
         XCTAssertFalse(app.buttons["body.save"].isEnabled)
         XCTAssertFalse(app.buttons["body.next"].isEnabled)
         fixture.enter("body.weight", "1501")
+        app.textFields["body.weight"].expectText("1501")
         XCTAssertFalse(app.buttons["body.save"].isEnabled)
         fixture.tap("body.cancel")
         XCTAssertTrue(app.staticTexts["body.empty"].waitForExistence(timeout: 5))
         reach("body.log")
         fixture.tap("body.unit.kg")
         fixture.enter("body.weight", "72.5")
+        fixture.tap("Done") // The keyboard covers the next field on iOS 18.
         fixture.enter("body.percent", "17")
         fixture.tap("body.save")
         fixture.tap("body.retry")
@@ -83,6 +85,7 @@ final class BodyMeasurementTests: XCTestCase {
         open()
         reach("body.log")
         fixture.enter("body.weight", "160")
+        fixture.tap("Done") // The keyboard covers the next field on iOS 18.
         fixture.enter("body.percent", "17")
         fixture.tap("body.save")
         let id = "body.entry.2027-01-15"
@@ -99,7 +102,7 @@ final class BodyMeasurementTests: XCTestCase {
         XCTAssertFalse(original.isEmpty)
         field.tap()
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: original.count) + ".")
-        XCTAssertEqual(field.value as? String, ".")
+        field.expectText(".")
         XCTAssertFalse(app.buttons["body.save"].isEnabled)
         XCTAssertFalse(retry.isEnabled)
         field.typeText(XCUIKeyboardKey.delete.rawValue + "161")

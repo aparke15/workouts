@@ -30,11 +30,10 @@ struct BackupView: View {
         var needsChoice: Bool { preview.availableAccountRows > 0 && accountChoice == nil }
     }
 
-    private struct Notice: Identifiable {
+    private struct Notice {
         let title, message: String
         var retryRestore = false
         var resolution: GoalResolution?
-        var id: String { title }
     }
 
     private var title: String {
@@ -93,15 +92,16 @@ struct BackupView: View {
                     restoreButton(review)
                 }
             }
-            .alert(item: $notice) { notice in
+            .alert(notice?.title ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
+                   presenting: notice) { notice in
                 if notice.retryRestore, let review {
-                    return Alert(title: Text(notice.title), message: Text(notice.message),
-                                 primaryButton: .default(Text("Retry")) {
-                                     confirm(review, resolution: notice.resolution)
-                                 },
-                                 secondaryButton: .cancel())
+                    Button("Retry") { confirm(review, resolution: notice.resolution) }
+                    Button("Cancel", role: .cancel) {}
+                } else {
+                    Button("OK", role: .cancel) {}
                 }
-                return Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .default(Text("OK")))
+            } message: { notice in
+                Text(notice.message)
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json], allowsMultipleSelection: false) {
                 result in
@@ -137,19 +137,11 @@ struct BackupView: View {
         }
         VStack(spacing: 12) {
             BackupExportButton(busy: $exporting)
-            if model.canRestoreBackups {
-                Button("Restore from Files", systemImage: "square.and.arrow.down", action: chooseFile)
-                    .disabled(exporting)
-            }
+            Button("Restore from Files", systemImage: "square.and.arrow.down", action: chooseFile)
+                .disabled(exporting)
         }
         .buttonStyle(WorkoutButtonStyle(variant: .secondary))
         .disabled(status == nil)
-        if !model.canRestoreBackups {
-            Text("Restoring while signed in isn’t available yet. You can restore the backups you save now once it is.")
-                .font(.footnote).foregroundStyle(.themeDim)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("backup.restoreUnavailable")
-        }
         Text("Backups contain personal data. Save a copy somewhere private before restoring. Choose On My iPhone for offline access.")
             .font(.footnote).foregroundStyle(.themeDim)
         Button("Program files", systemImage: "doc", action: { programs = true })
@@ -218,7 +210,9 @@ struct BackupView: View {
                 Text("Keep this file to recover skipped records later.")
             }
             if restored == nil {
-                Text("Newer records win, including deletions. Ties usually keep this iPhone’s copy. A newer manual goal or a trained week can take priority over a generated update. You’ll review conflicting goals before saving.")
+                Text(signedIn
+                     ? "Newer records win, including deletions. Ties usually keep this iPhone’s copy. A set keeps the goal chosen last."
+                     : "Newer records win, including deletions. Ties usually keep this iPhone’s copy. A newer manual goal or a trained week can take priority over a generated update. You’ll review conflicting goals before saving.")
                 limits
             }
         }
@@ -290,7 +284,7 @@ struct BackupView: View {
             .buttonStyle(WorkoutButtonStyle(variant: .primary))
             .disabled(review.needsChoice || !ownerConfirmed || preview.changes == 0)
             .padding().frame(maxWidth: .infinity).background(.themeBase)
-            .alert("Restore to this iPhone?", isPresented: $confirming) {
+            .alert(signedIn ? "Restore to your account?" : "Restore to this iPhone?", isPresented: $confirming) {
                 Button("Cancel", role: .cancel) {}
                 Button("Restore", role: .destructive) { confirm(review) }
             } message: {
@@ -312,10 +306,6 @@ struct BackupView: View {
 
     private func report(_ error: Error, title: String, restoring: Bool = false, resolution: GoalResolution? = nil) {
         guard !(error is CancellationError), (error as? CocoaError)?.code != .userCancelled else { return }
-        if case GoalReviewError.clock = error {
-            notice = Notice(title: "Check the clock", message: "Nothing changed. To keep this iPhone’s goals, try again when the device clock is later than both versions.")
-            return
-        }
         let retry = restoring && BackupFiles.canRetryRestore(error)
         if restoring && !retry {
             conflict = nil

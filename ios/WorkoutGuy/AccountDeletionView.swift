@@ -196,15 +196,17 @@ struct AccountDeletionView: View {
 
     private var confirmation: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Type “delete” to confirm").font(.subheadline.bold())
-            TextField("Type “delete” to confirm", text: $typed, prompt: Text("delete").foregroundColor(theme.systemPrompt))
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .textFieldStyle(.roundedBorder).workoutSystemSurface()
-                .frame(minHeight: 44)
-                .focused($typing)
-                .submitLabel(.done)
-                .accessibilityIdentifier("delete.typed")
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Type “delete” to confirm").font(.subheadline.bold())
+                TextField("Type “delete” to confirm", text: $typed, prompt: Text("delete").foregroundColor(theme.systemPrompt))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .textFieldStyle(.roundedBorder).workoutSystemSurface()
+                    .frame(minHeight: 44)
+                    .focused($typing)
+                    .submitLabel(.done)
+                    .accessibilityIdentifier("delete.typed")
+            }.editsOnTap(reach: 0)
             if let problem = account.deletionProblem { failed(problem) }
             if account.snapshot.appleAvailable, account.snapshot.identity?.appleUser != nil {
                 Text("Apple asks you to confirm first. That also ends this app’s access to your Apple Account.")

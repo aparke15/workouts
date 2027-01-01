@@ -32,7 +32,7 @@ struct AccountGateView: View {
         let snapshot = account.snapshot
         switch snapshot.phase {
         case .ready where snapshot.spaceLocked:
-            AccountSpaceChip()
+            AccountSpaceChip().frame(maxWidth: .infinity, alignment: .leading)
             if let stopped = account.loadingStopped {
                 status("Loading stopped", systemImage: stopped == .offline ? "wifi.slash" : "exclamationmark.icloud",
                        message: stopped == .offline

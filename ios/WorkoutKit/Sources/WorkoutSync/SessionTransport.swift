@@ -5,10 +5,13 @@ import os
 /// The synthetic adapter owns provider-specific validation. Never forward a
 /// provider's error text, a callback URL or credentials to the UI or logs.
 package enum SessionError: Error, Equatable {
-    case invalidEmail, invalidCode, captchaRequired, staleAttempt, busy
+    case invalidEmail, invalidCode, invalidPassword, captchaRequired, staleAttempt, busy
     case offline, unauthorized, expired, unavailable, storage, locked, pendingSignOut, scopeChanged
     /// A rate limit or provider refusal the person can retry later.
     case refused
+    /// The owner blocked the account. Only signing in reports it: a renewal or
+    /// sign-out refused for a block is unauthorized, like any ended session.
+    case blocked
     /// The server knows this session but does not allow the request, for
     /// example a client pushing a new program. The session stays valid.
     case denied
@@ -48,6 +51,8 @@ package struct SessionCredentials: Codable, Sendable, CustomStringConvertible, C
 package protocol SessionTransport: Sendable {
     func sendCode(email: String, captcha: String?) async throws
     func verify(email: String, code: String, captcha: String?) async throws -> SessionCredentials
+    /// Only for accounts that were given a password, such as App Review's.
+    func signIn(email: String, password: String, captcha: String?) async throws -> SessionCredentials
     func exchangeGoogle(code: String, verifier: String) async throws -> SessionCredentials
     /// Apple's ID token carries the SHA-256 of `nonce`. The server compares them.
     func exchangeApple(token: String, nonce: String) async throws -> SessionCredentials
