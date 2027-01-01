@@ -28,6 +28,8 @@ Use the [v1 manifest](v1-manifest.json) for independent replay. Require every li
 
 [goal-merge.json](goal-merge.json) has the cases for two versions of a set plan with goals set by hand (ADR 0012), written by hand rather than recorded. Each lists the fields that differ from `plan` in both versions and in what they merge to. The database, the web app and the iPhone app are each tested with every case in both orders.
 
+[copied-goals.json](copied-goals.json) has the cases for which goal a program copy keeps when its source has several live plans for one set. The web app and the iPhone app each run them in both orders.
+
 ## Replay version 1
 
 Use the [JSON-only replay test](../../scripts/replication/replay.test.ts) as a guide. Each file starts with **empty rows and settings**. Keep that database across steps, even after an offline error. All IDs and epoch milliseconds are explicit. `serverTime` records the fixed UTC clock in milliseconds. Replay needs no clock or ID generator.

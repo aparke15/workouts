@@ -24,6 +24,7 @@ let package = Package(
             exclude: ["ReplicationCases/README.md"],
             resources: [.process("ReplicationCases/v1"), .process("ReplicationCases/v1-manifest.json"),
                         .process("ReplicationCases/goal-merge.json"),
+                        .process("ReplicationCases/copied-goals.json"),
                         .copy("ReplicationCases/restored-goals"), .copy("AccountCases")]
         ),
     ]

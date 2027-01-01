@@ -533,7 +533,7 @@ function ExerciseList({
       <>
         <div className="min-w-0 flex-1">
           <div className="truncate text-xl font-bold">
-            {labels.has(ex.id) && <span className="mr-1 rounded-md bg-raised px-1.5 py-0.5 text-base text-dim">{labels.get(ex.id)}</span>}{labels.has(ex.id) && ' '}
+            {labels.has(ex.id) && <span className="mr-1 rounded-md bg-raised px-1.5 py-0.5 text-md text-dim">{labels.get(ex.id)}</span>}{labels.has(ex.id) && ' '}
             {ex.name}
           </div>
           {ex.swapOf && <InsteadOf full={full} ex={ex} />}
