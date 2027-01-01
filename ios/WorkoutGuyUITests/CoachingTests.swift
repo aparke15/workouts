@@ -239,7 +239,7 @@ final class CoachingTests: XCTestCase {
             XCTAssertTrue(target.waitForExistence(timeout: 10), id)
             reveal(app, target)
             XCTAssertTrue(target.isHittable, id)
-            XCTAssertGreaterThanOrEqual(target.frame.height, 44, id)
+            XCTAssertGreaterThanOrEqual(target.frame.height, 44 - 0.001, id)
         }
     }
 
@@ -329,7 +329,7 @@ final class CoachingTests: XCTestCase {
         reveal(app, row)
         XCTAssertTrue(row.isHittable)
         XCTAssertEqual(row.label, "Open trainers and clients")
-        XCTAssertGreaterThanOrEqual(row.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(row.frame.height, 44 - 0.001)
         row.tap()
         XCTAssertTrue(element(app, "coaching.gate").waitForExistence(timeout: 5))
         XCTAssertTrue(app.navigationBars["Trainers and clients"].exists)

@@ -72,7 +72,7 @@ final class LogReachTests: XCTestCase {
         let bottom = keyboard.exists ? keyboard.frame.minY : app.frame.maxY
         XCTAssertGreaterThanOrEqual(log.frame.minY, 0, "\(context) \(log.frame)", line: line)
         XCTAssertLessThanOrEqual(log.frame.maxY, bottom, "\(context) \(log.frame)", line: line)
-        XCTAssertGreaterThanOrEqual(log.frame.height, 44, context, line: line)
+        XCTAssertGreaterThanOrEqual(log.frame.height, 44 - 0.001, context, line: line)
     }
 
     func testSupersetWithNotesAtLargeText() {

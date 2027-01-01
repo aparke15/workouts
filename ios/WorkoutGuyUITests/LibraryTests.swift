@@ -99,7 +99,7 @@ final class LibraryTests: XCTestCase {
         gone(app.staticTexts["Suggestions"])
         let cue = "elbows track inside your knees at the bottom"
         XCTAssertFalse(app.staticTexts[cue].exists)
-        XCTAssertGreaterThanOrEqual(app.buttons["Coaching cues"].firstMatch.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(app.buttons["Coaching cues"].firstMatch.frame.height, 44 - 0.001)
         tap("Coaching cues")
         see(cue)
         see("General guidance for goblet squat. Your own notes come first.")

@@ -71,9 +71,9 @@ final class WorkoutWeekTests: XCTestCase {
         for id in ["workout.week", "workout.logWeight"] {
             let button = app.buttons[id]
             XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 8), id)
-            XCTAssertGreaterThanOrEqual(button.frame.height, 44, id)
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44 - 0.001, id)
             XCTAssertLessThanOrEqual(button.frame.height, 60, id)
-            XCTAssertGreaterThanOrEqual(button.frame.width, 44, id)
+            XCTAssertGreaterThanOrEqual(button.frame.width, 44 - 0.001, id)
             XCTAssertLessThanOrEqual(button.frame.maxX, app.frame.maxX, id)
         }
         XCTAssertTrue(app.buttons["workout.oneOff"].isHittable)

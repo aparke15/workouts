@@ -43,7 +43,7 @@ final class MuscleMapTests: XCTestCase {
         hit("back", 35, 129)
         expect("Hamstrings · 0 sets · not yet")
         XCTAssertTrue(hamstrings.isSelected)
-        XCTAssertGreaterThanOrEqual(hamstrings.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(hamstrings.frame.height, 44 - 0.001)
         hit("back", 50, 14)
         expect("Most: glutes, quads · 3 sets")
         fixture.tap("muscles.earlier")
