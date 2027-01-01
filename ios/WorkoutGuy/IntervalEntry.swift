@@ -8,6 +8,7 @@ struct IntervalEntry: View {
     let log: IntervalLog
     let countdown: Int
     let logPinned: Bool
+    let logRow: ViewMarker
     let logBottom: (CGFloat) -> Void
 
     var body: some View {
@@ -61,6 +62,7 @@ struct IntervalEntry: View {
                 }.buttonStyle(WorkoutButtonStyle(variant: .secondary, expand: false))
             }
             .disabled(model.blockingRepeatTap)
+            .background { logRow }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { logBottom($0) }
         }
     }

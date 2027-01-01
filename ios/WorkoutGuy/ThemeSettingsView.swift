@@ -434,7 +434,7 @@ struct CustomThemeEditor: View {
         .foregroundStyle(theme.ink)
         .background(theme.base)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
+        .keyboardDone()
         .onChange(of: check.ok) {
             // Say so when the colors stop or start being readable.
             UIAccessibility.post(notification: .announcement, argument: check.summary)

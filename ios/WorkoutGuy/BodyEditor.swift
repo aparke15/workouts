@@ -101,10 +101,6 @@ struct BodyEditor: View {
                     Button("Save", action: commit).disabled(!canCommit)
                         .accessibilityIdentifier("body.save")
                 }
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") { focused = false }.workoutSystemSurface()
-                }
             }
             .safeAreaInset(edge: .bottom) {
                 if let failure {
@@ -128,6 +124,7 @@ struct BodyEditor: View {
                     .onAppear { UIAccessibility.post(notification: .announcement, argument: failure) }
                 }
             }
+            .keyboardDone()
             .onChange(of: day, initial: true) {
                 weight = entry?["weight"].number.map { WeightEntry.format($0) } ?? ""
                 fat = entry?["bodyFat"].number.map { WeightEntry.format($0) } ?? ""

@@ -170,7 +170,7 @@ private struct TimerForm: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
-            .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
+            .keyboardDone()
         }
     }
 }
