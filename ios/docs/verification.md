@@ -158,6 +158,12 @@ fixed time. Ask `settlesOnScreen()` before a tap that follows something
 moving, such as a closing sheet. Check typed text with `expectText()`,
 because `typeText` can return before the app has taken in the last keys.
 
+On iOS 27 a test that signs in sometimes takes up to half an hour longer, but
+still passes. In about one of 200 sign-ins XCTest counts one animation too
+many. It then waits up to two minutes for each tap until the app restarts, and
+logs `App animations complete notification not received`. The app is at rest
+meanwhile, so it needs no fix.
+
 ## Verify from the repository root
 
 On Gaius the active developer directory is `/Applications/Xcode.app/Contents/Developer`.
