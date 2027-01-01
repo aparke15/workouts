@@ -45,6 +45,8 @@ test('finding a program template that fits, looking inside, and setting a start 
   await page.getByLabel('goblet squat start weight').fill('25');
   await page.getByRole('button', { name: 'next: edit program' }).click();
   await page.getByRole('region', { name: 'create program' }).getByRole('button', { name: 'create program' }).click();
+  // The editor has a button for home a too, and stays up until the program is saved.
+  await expect(page.getByText('on week 1 of 8')).toBeVisible();
   await page.getByRole('button', { name: /^home a/ }).click();
   await expect(page.getByRole('main')).toContainText('25 lb × 12');
 });
