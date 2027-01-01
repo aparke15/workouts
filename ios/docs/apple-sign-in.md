@@ -140,8 +140,44 @@ project out of this repository.
    as well as domains, and shows whether the source passes its SPF check. If the
    Gmail address fails, codes need to come from a domain of ours with SPF and DKIM.
    Repeat this step whenever the sending address changes.
-7. **Privacy policy.** Check that it mentions Apple, including the name from web,
-   before either button shows.
+7. **Privacy policy and support page.** The owner approves this text first. Add it
+   just before the buttons are switched on, because it isn't true earlier. It
+   replaces the sentence that is there now, unless it says "add".
+
+   In `src/legal/privacy.html`:
+
+   - **What we store**, add after the item about Google:
+     > **If you sign in with Apple:** the email address you share, or the private
+     > address Apple makes if you hide yours, and an ID Apple creates for you to
+     > use with us. If you first sign in on the web, also the name you share on
+     > Apple's page. We ask for nothing else from your Apple Account.
+   - **Signing in**, the first sentence:
+     > You sign in with a code sent to your email, with Apple, or with Google.
+   - **Service providers**, add after the item about Google:
+     > **Apple:** Sign in with Apple, and forwarding our emails to you if you hide
+     > your address.
+   - **Keeping and deleting your data**, "Delete your account", add before "If you
+     can't sign in":
+     > If you signed in with Apple, the iPhone app also asks Apple to end our
+     > access. On the web, or if that doesn't work, we show you Apple's steps for it.
+   - The same item, add after "email us from your account's address and we'll
+     delete it":
+     > If you hid your address with Apple, tell us the private address instead. You
+     > can find it in your iPhone's Settings, under Sign in with Apple.
+
+   In `src/legal/support.html`:
+
+   - **Signing in**, the second sentence:
+     > Enter your email and type the code we send you, or continue with Apple or Google.
+   - **Signing in**, add at the end:
+     > Already have an account? Sign in the way you did before. Hiding your email
+     > from us with Apple starts a new account.
+   - **Delete your account**, add after "email us from your account's address and
+     we'll delete it": the same two sentences about a hidden address as above.
+
+   People can't send a new email from a private address. Before deleting an
+   account for someone who writes from another one, send a message to the private
+   address and wait for the answer.
 8. **Web.** Set `VITE_APPLE_SIGN_IN=true` for a preview build, test it, then set it
    for production and redeploy.
 9. **iPhone.** Select the company's team for the app target and archive. The archive
