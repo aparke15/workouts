@@ -44,7 +44,7 @@ export function PlateLine({ ex, weight, onWeight }: { ex: Exercise; weight: numb
         type="button"
         aria-label={`plates: ${text}. show plates`}
         onClick={() => setOpen(true)}
-        className={cx('-mt-2 flex min-h-11 items-center gap-2 rounded-xl text-left text-base font-semibold active:bg-pressed', r.kind === 'exact' ? 'text-ink' : 'text-miss')}
+        className={cx('-mt-2 flex min-h-11 items-center gap-2 rounded-xl text-left text-md font-semibold active:bg-pressed', r.kind === 'exact' ? 'text-ink' : 'text-miss')}
       >
         <span className="flex-1">{text}</span>
         <span aria-hidden className="text-dim">
