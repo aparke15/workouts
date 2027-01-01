@@ -32,6 +32,7 @@ export const JOURNEYS: Journey[] = [
   { id: 'S3', source: T, deferred: `first-load staging and resume: ${sync}` },
   { id: 'S4', source: T, deferred: `suspended network steps across space switches: ${sync}` },
   { id: 'S5', source: T, deferred: 'authentication and revocation: needs real test identities (#120, #122)' },
+  { id: 'apple', source: 'e2e/apple.spec.ts', deferred: 'Sign in with Apple: authentication only. See AppleSignInTests and AccountSyncTests.' },
   { id: 'assign', source: 'e2e/assign.spec.ts', deferred: `trainer assignment: ${sync} (#122)` },
   { id: 'backup', source: 'e2e/backup.spec.ts' },
   { id: 'body-map', source: 'e2e/body-map.spec.ts', deferred: ui },
