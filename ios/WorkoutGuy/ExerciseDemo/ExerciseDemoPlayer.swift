@@ -90,7 +90,6 @@ private struct DemoControls: View {
     @Environment(\.colorScheme) private var scheme
     @State private var atlas: MTLTexture?
     @State private var visible = true
-    @State private var dragX = 0.0
 
     private var caption: String {
         ([variant.map { "Shown with " + $0 } ?? "Illustrated demo"] + renderer.scene.track.shownMuscles)
@@ -107,15 +106,12 @@ private struct DemoControls: View {
                         .accessibilityLabel(label)
                         .accessibilityAddTraits(.isImage)
                         .accessibilityIdentifier("demo.figure")
+                        .angleProbe(playback.yaw)
                         .contentShape(Rectangle())
-                        .simultaneousGesture(DragGesture(minimumDistance: 5)
-                            .onChanged { touch in
-                                let delta = touch.translation
-                                guard abs(delta.width) > abs(delta.height), proxy.size.width > 0 else { return }
-                                playback.drag((delta.width - dragX) / proxy.size.width)
-                                dragX = delta.width
-                            }
-                            .onEnded { _ in dragX = 0 })
+                        // scrollingEndsPresses() would end a DragGesture as soon as the finger drifts.
+                        .gesture(SidewaysDrag { _, distance in
+                            if proxy.size.width > 0 { playback.drag(distance / proxy.size.width) }
+                        })
                 }
             }
             .aspectRatio(1, contentMode: .fit)
@@ -173,5 +169,16 @@ private struct DemoControls: View {
                 last = now
             }
         }
+    }
+}
+
+private extension View {
+    /// UI tests read the figure's angle in degrees (launch argument -themeProbe, Debug only).
+    @ViewBuilder func angleProbe(_ yaw: Double) -> some View {
+        #if DEBUG
+        if ThemeDebug.probing { accessibilityValue("\(Int((yaw * 180 / .pi).rounded()))") } else { self }
+        #else
+        self
+        #endif
     }
 }

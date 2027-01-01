@@ -59,10 +59,11 @@ final class FieldRowTests: XCTestCase {
         let name = app.textFields["Exercise name"].firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 6))
         edit(name, byTapping: above(name, by: 16))  // The edge of the row.
+        let start = app.textFields["Starting weight"].firstMatch
+        XCTAssertLessThanOrEqual(name.frame.maxY, start.frame.minY + 1, "VoiceOver’s frames of two rows overlap")
         name.typeText("Press")
         name.expectText("Press")
         closeKeyboard()
-        let start = app.textFields["Starting weight"].firstMatch
         edit(start, byTapping: label("Starting weight"))
         start.typeText("45")
         start.expectText("45")

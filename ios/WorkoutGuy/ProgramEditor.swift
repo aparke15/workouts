@@ -144,8 +144,8 @@ struct ProgramEditor: View {
                         Button("Cancel", systemImage: "xmark") { model.editor = nil }
                             .labelStyle(.iconOnly).disabled(model.saving)
                     }
-                    ToolbarItem(placement: .keyboard) { DismissKeyboard() }
                 }
+                .keyboardDone()
         } else if editing {
             // The other forms have no title. Even an empty one moves them down on iOS 26,
             // and the starting weight ends up behind the keyboard's bar.
@@ -459,8 +459,8 @@ struct ProgramEditor: View {
                     }.disabled(model.saving)
                 }
             }
-            ToolbarItem(placement: .keyboard) { DismissKeyboard() }
         }
+        .keyboardDone()
     }
 
     private var editScope: String {

@@ -298,9 +298,6 @@ struct SetCorrectionView: View {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                         .labelStyle(.iconOnly).tint(theme.ink).disabled(model.saving)
                 }
-                ToolbarItem(placement: .keyboard) {
-                    DismissKeyboard().accessibilityIdentifier("correction.keyboard.done")
-                }
             }
         }
         .task(id: log) {
