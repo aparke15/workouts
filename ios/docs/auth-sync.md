@@ -448,8 +448,9 @@ except the test account's own data:
 2. **The real Turnstile check.** Tap "Email me a code", cancel the check, and
    see that the email address is still there. Tap it again and finish the
    check. "Sign in" must open a second check and keep the typed code.
-3. **Google's new return address.** Choose "Continue with Google". The app must come back signed in. Sign
-   out, try again and cancel. The app must stay signed out.
+3. **Google's new return address.** Choose "Continue with Google". The app
+   must come back signed in. Sign out, try again and cancel. The app must stay
+   signed out.
 4. **The Keychain on a signed iPhone.** Sign in, force-quit the app and open
    it again. It must open without a new sign-in. Repeat after restarting the
    iPhone, and in airplane mode. Sign out, force-quit and open it. It must be signed out. The
