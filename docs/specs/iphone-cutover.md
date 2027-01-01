@@ -6,7 +6,7 @@ For #116 and #118 to #123. This page has three parts:
   computer and checks that no data changes between web and iPhone.
 - [Real-phone checklist](#real-phone-checklist) covers what only a phone can
   show, in eight sittings.
-- [Performance budgets](#performance-budgets) proposes limits for #116 and
+- [Performance budgets](#performance-budgets) has the limits for #116 and
   says how to measure them.
 
 **Never use the phone that holds your real workouts for any of this, and never
@@ -1224,8 +1224,9 @@ For #123. Fill this in with the release build's results.
 
 ## Performance budgets
 
-**Proposed for #116, not approved yet.** They apply to the oldest supported
-phone with `one-year.json` restored.
+**The three median times were approved on January 1, 2027, for #116.** They
+apply to the oldest supported phone with `one-year.json` restored. The worst
+times and the sizes weren't put to the owner: they're our own working limits.
 
 | What | Median | Worst | Samples | Today |
 | --- | ---: | ---: | ---: | --- |

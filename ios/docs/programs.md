@@ -289,15 +289,12 @@ changed review requires reselection. Copying uses the same transaction,
 pending marks, backup limits and collision checks as
 [personal copies](#personal-program-copies-121).
 
-**Open web differences.** The web repository compares raw weights across
-units and per-side settings. Raw fixture replay retains that behavior.
-For a 40 kg total press at 12 reps with an 8–12 range and a 2.5 kg step,
-web suggests 42.5 for a per-side target. The native draft excludes that
-set. For compatible counting, iPhone applies the web history converter,
-rounding to half kilograms or whole pounds. For example, 100 lb becomes
-45.5 kg before adding a 2.5 kg increment. Web returns 102.5 for that kg
-template. The web report also omits per-side weight labels. No web
-runtime behavior changed.
+The web follows the same rules (`recommendationsFor` in `src/db/repo.ts`), and
+both apps replay `recommendations-next-goals`. Converted weights are rounded to
+half kilograms or whole pounds before the increment: 100 lb at the top of the
+range becomes 45.5 kg, then 48 kg with a 2.5 kg step. A 40 kg total press gives
+no suggestion for a per-side target. The suggestions during a workout use the
+same code. The web report still omits per-side weight labels.
 
 ### Reproduce the offline comparison
 
@@ -316,9 +313,8 @@ pnpm exec vitest run --dir ios ios/scripts/program-results.test.ts
   after writes, rollback and retry, reopen and a full backup restore.
 - [Web comparison](../scripts/program-results.test.ts) loads the pre-review
   synthetic rows in IndexedDB, renders the real web results component,
-  checks repository recommendations and runs both web copies. It checks
-  side compatibility and converted suggestions independently with `perSideOf`,
-  `weightIn` and `recommendStartWeight`. Draft comparison normalizes generated
+  checks repository recommendations, with their notes about converted and
+  left-out sets, and runs both web copies. Draft comparison normalizes generated
   IDs and timestamps. SQLite and web cases include both directions, mixed
   same-name history, prior-week and mixed-week units, edits and reopen.
 - `testProgramResultsWeightAndRepCountingAfterRestore` restores a synthetic
@@ -352,8 +348,11 @@ including set-count reductions for weeks lent to quick swaps. Copies keep
 library tags, program and exercise instructions, starting weights, per-side
 settings, superset labels, timer prescriptions and applicable manual goals.
 The goal generator starts at week one without logs or frozen weeks.
-If multiple live manual goals map to the same exercise, week and set,
-iPhone rejects the entire copy. The web copier can omit that set.
+If several live plans for the same exercise, week and set have a goal set by
+hand, the copy gets one plan, with the goal chosen last
+([ADR 0012](../../docs/adr/0012-a-goal-set-by-hand-keeps-its-own-time.md)).
+On a tie the newer row wins, then the later ID. Assigning to a client and the
+web app do the same.
 Workouts, logged results, workout notes and lineup state stay on the original.
 
 Finish or discard any running workout or standalone timer first. The store

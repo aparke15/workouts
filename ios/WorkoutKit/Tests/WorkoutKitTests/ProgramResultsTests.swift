@@ -369,8 +369,12 @@ extension WorkoutStoreTests {
             try check("both", .null, excluded: "both")
             XCTAssertEqual(NextProgramReview.initialWeight(try XCTUnwrap(items["target"])), 12)
             XCTAssertNil(NextProgramReview.initialWeight(try XCTUnwrap(items["bilateral"])))
-            let raw = try tx.trainingProgram("block").recommendations
-            XCTAssertEqual(raw.first { $0["exercise"].id == "hands" }?["rec"]["weight"], .numeric(42.5))
+            // The workout screen's suggestions follow the same rules: 40 kg in total is no weight per hand.
+            let during = try tx.trainingProgram("block").recommendations
+            func shown(_ id: RecordKey) throws -> RecordValue { try XCTUnwrap(during.first { $0["exercise"].id == id }) }
+            XCTAssertEqual(try shown("hands")["rec"]["weight"], .null)
+            XCTAssertEqual(try shown("hands")["excluded"], "weight")
+            XCTAssertEqual(try shown("lb")["rec"]["weight"], .numeric(112.5))
             let observations: RecordValue = ["repeat": .array(repeatReview.items), "saved": .array(saved.items)]
             try output(observations.jsonData(), "side-review")
             let first = try tx.beginNextProgram(repeatReview, name: "Repeat counting", edits: [:], nextStamp())

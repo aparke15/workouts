@@ -177,7 +177,9 @@ extension StoreCommand {
         }
         // A next program always starts a new progression. Even an empty
         // weight map drops every manual goal, including timed and reps goals.
-        let manual = startWeights == nil ? full.plans.filter { $0["override"].fields != nil } : []
+        // Of several plans for one set, only the goal chosen last comes along.
+        let manual = startWeights == nil
+            ? GoalMerge.choicePerSet(full.plans).filter { $0["override"].fields != nil } : []
         let overrides = Dictionary(grouping: manual) { $0["exerciseId"] }
         let swaps = Dictionary(grouping: full.exercises.filter { $0.has("swapOf") }) { $0["swapOf"] }
         var remaining = try checkBackupRowCounts()
@@ -222,9 +224,6 @@ extension StoreCommand {
             return stamp.newRow(fields, id: SlotID.plan(exercise.id, week: week, set: n))
         }
         let manual = try overrides.map(slot)
-        // Distinct source IDs can collapse onto one deterministic slot.
-        // Generator cleanup would then remove both manual goals by ID.
-        guard Set(manual.map(\.id)).count == manual.count else { throw StoreError.invalidRecord }
         let changes = Goals.generate(exercise: exercise, weeks: weeks, plans: manual,
                                      logs: [], frozen: [], current: 1)
         let removed = Set(changes.remove)
