@@ -11,7 +11,6 @@ import { join } from 'node:path';
 const first = Number(process.argv[2]);
 if (!first) throw new Error('usage: node e2e/serve.ts <first port>');
 const supabase = `http://localhost:${first + 2}`;
-const contact = 'privacy@example.test';
 
 const children: ChildProcess[] = [];
 function fail(message: string): never {
@@ -39,9 +38,9 @@ await Promise.all([
   server('fake-supabase.ts', [], { FAKE_SUPABASE_PORT: String(first + 2) }),
   server('site.ts', ['dist', String(first)], {
     VITE_TURNSTILE_SITE_KEY: '', VITE_SUPABASE_URL: supabase, VITE_SUPABASE_ANON_KEY: 'fake-anon-key', VITE_GOOGLE_SIGN_IN: 'true', VITE_APPLE_SIGN_IN: 'true',
-    VITE_GOOGLE_CLIENT_ID: 'fake-client-id.apps.googleusercontent.com', VITE_CONTACT_EMAIL: contact,
+    VITE_GOOGLE_CLIENT_ID: 'fake-client-id.apps.googleusercontent.com',
   }),
   // Built into its own folder, so the two builds don't overwrite each other.
-  server('site.ts', ['dist-local', String(first + 1)], { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_CONTACT_EMAIL: contact }),
+  server('site.ts', ['dist-local', String(first + 1)], { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' }),
 ]);
 createServer((_, res) => res.end('ready')).listen(first + 3);

@@ -64,9 +64,15 @@ export default function AccountScreen() {
             <DeleteAccount />
           </section>
         )}
-        <a className="text-center text-sm text-dim underline underline-offset-2" href="/privacy.html">
-          privacy policy
-        </a>
+        <p className="text-center text-sm text-dim">
+          <a className="underline underline-offset-2" href="/privacy.html">
+            privacy policy
+          </a>
+          {' · '}
+          <a className="underline underline-offset-2" href="/support.html">
+            support
+          </a>
+        </p>
         {/* RepDB's license asks for this link, in these words. */}
         <a className="text-center text-sm text-dim underline underline-offset-2" href="https://repdb.co" target="_blank" rel="noopener noreferrer">
           Exercise data by RepDB (repdb.co)
