@@ -35,8 +35,16 @@ test('the logger shows the plates to load under the weight, and the sheet offers
   // Zero taps: the line follows the weight.
   await weight.fill('135');
   await expect(page.getByRole('button', { name: /^plates: bar \+ 45 \/ side/ })).toBeVisible();
+  // The field changes together with the line. When it followed a moment later, a weight typed just
+  // then was added to the old one: 140 and 45 became 14045.
+  const line140 = page.getByRole('button', { name: /^plates: bar \+ 45 · 2\.5 \/ side/ });
+  await weight.evaluate((field: HTMLInputElement) => {
+    const plates = document.querySelector('[aria-label^="plates:"]')!;
+    new MutationObserver(() => { field.dataset.withLine ??= field.value; }).observe(plates, { attributes: true, childList: true, characterData: true, subtree: true });
+  });
   await page.getByRole('button', { name: 'increase weight' }).click();
-  await expect(page.getByRole('button', { name: /^plates: bar \+ 45 · 2\.5 \/ side/ })).toBeVisible();
+  await expect(line140).toBeVisible();
+  await expect(weight).toHaveAttribute('data-with-line', '140');
   await weight.fill('45');
   await expect(page.getByRole('button', { name: /^plates: just the bar/ })).toBeVisible();
   await weight.fill('40');

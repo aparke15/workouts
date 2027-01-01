@@ -19,6 +19,7 @@ final class ExerciseProgressUITests: XCTestCase {
 
     func testExerciseProgressSearchRecordsAndFilters() {
         continueAfterFailure = false
+        // "squat" adds rows under the name. The starting weight has to stay clear of the keyboard's bar.
         fixture.open(.empty, exercise: "squat")
         complete()
         history()
@@ -86,6 +87,11 @@ final class ExerciseProgressUITests: XCTestCase {
         XCTAssertFalse(app.buttons["history.earlier"].isEnabled)
         fixture.tap("history.later")
         XCTAssertEqual(value.label, "30 lb × 12")
+        // A finger on the chart does the same, also if it drifts a little.
+        let chart = app.descendants(matching: .any)["history.chart"].firstMatch
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.65)))
+        XCTAssertTrue(value.wait(for: \.label, toEqual: "20 lb × 12", timeout: 4), value.label)
         fixture.tap("history.done")
         fixture.tap("history.range")
         fixture.tap("4 weeks")
@@ -146,7 +152,7 @@ final class ExerciseProgressUITests: XCTestCase {
         fixture.tap("Create program")
         fixture.tap("program.edit.strength")
         fixture.enter("edit.name", "Winter")
-        XCTAssertEqual(app.textFields["edit.name"].value as? String, "Winter")
+        app.textFields["edit.name"].expectText("Winter")
         fixture.tap("Done")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
         let historyButton = app.buttons["editor.history"]

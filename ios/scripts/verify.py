@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 from contextlib import contextmanager
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -52,15 +53,34 @@ PURE_METHODS.update({
 })
 
 
-def run(label, *cmd, check=True):
+# Seconds. On GitHub's small Macs the slowest of 28 first boots took 121, and the slowest other simctl command 72.
+BOOT_LIMIT, SIMCTL_LIMIT = 600, 300
+
+# About one touch in ten thousand gets lost in the simulator. XCTest makes a new virtual finger for each one, and
+# sometimes its first event arrives before the system knows that finger. The button then lights up, but the system
+# skips the rest, so the app never hears that the finger was lifted. It logs this for every event it skips.
+LOST_TOUCH = "didn't see a previous touch down or range-in event"
+# More tests than this in one run are unlikely to be chance, so the run fails. A real fault must not hide behind repeats.
+REPEATS = 3
+
+
+def run(label, *cmd, check=True, timeout=None):
     start = time.monotonic()
-    code = subprocess.run(cmd, check=check).returncode
+    code = subprocess.run(cmd, check=check, timeout=timeout).returncode
     print(f"{label} wall {time.monotonic() - start:.2f}s")
     return code
 
 
-def output(*cmd):
-    return subprocess.check_output(cmd, text=True).strip()
+def output(*cmd, timeout=None):
+    return subprocess.check_output(cmd, text=True, timeout=timeout).strip()
+
+
+def simctl(*command):
+    """What simctl answers. When its service is stuck, it never does."""
+    try:
+        return output("xcrun", "simctl", *command, timeout=SIMCTL_LIMIT)
+    except subprocess.TimeoutExpired:
+        sys.exit(f"simctl {command[0]} didn't answer in {SIMCTL_LIMIT // 60} minutes. Restart CoreSimulatorService")
 
 
 def problems(expected, cases):
@@ -75,6 +95,8 @@ def problems(expected, cases):
 
 def check(label, expected, cases, code=0):
     for case in cases:
+        if "first_try" in case:
+            print("\n    ".join([f"REPEATED {case['id']}, because the simulator lost a touch", case["lost_touch"], *case["first_try"]]))
         if case["result"] != "Passed":
             print("\n    ".join([f"{case['result'].upper()} {case['id']}", *case["messages"]]))
     found = problems(expected, cases)
@@ -87,14 +109,15 @@ def check(label, expected, cases, code=0):
 
 
 def template():
-    devices = json.loads(output("xcrun", "simctl", "list", "devices", "available", "-j"))["devices"]
+    devices = json.loads(simctl("list", "devices", "available", "-j"))["devices"]
     override, major = os.getenv("SIMULATOR_UDID"), os.getenv("SIMULATOR_IOS")
     rows = [(runtime, d) for runtime, found in devices.items() for d in found]
     if override:
         matches = [(runtime, d) for runtime, d in rows if d["udid"] == override]
     else:
         wanted = rf"{re.escape(major)}-\d+(?:-\d+)?" if major else r"26-3(?:-\d+)?"
-        matches = [(runtime, d) for runtime, d in rows if d["name"] == "iPhone 17"
+        phone = "iPhone 16" if major == "18" else "iPhone 17"  # The iPhone 17 came with iOS 26.
+        matches = [(runtime, d) for runtime, d in rows if d["name"] == phone
                    and re.fullmatch(r"com\.apple\.CoreSimulator\.SimRuntime\.iOS-" + wanted, runtime)]
         if major:  # The newest iOS of that version.
             matches = sorted(matches, key=lambda m: [int(n) for n in re.findall(r"\d+", m[0])])[-1:]
@@ -167,10 +190,17 @@ def test_cases(node):
     if node["nodeType"] == "Test Case":
         yield {"id": "/".join(node["nodeIdentifierURL"].split("/")[-3:]), "result": node.get("result", "unknown"),
                "seconds": node.get("durationInSeconds") or 0,
-               "messages": [n["name"] for n in descendants(node) if n["nodeType"] == "Failure Message"]}
+               "messages": [message(n) for n in descendants(node) if n["nodeType"] == "Failure Message"]}
         return
     for child in node.get("children", []):
         yield from test_cases(child)
+
+
+def message(failure):
+    """What failed, after its file and line. Xcode 26 puts them into the text and Xcode 27 next to it."""
+    place = failure.get("sourceLocation")
+    where = f"{Path(place['filePath']).name}:{place['lineNumber']}: " if place else ""
+    return failure["name"] if failure["name"].startswith(where) else where + failure["name"]
 
 
 def descendants(node):
@@ -205,20 +235,46 @@ def build_tests(destination, folder, *settings):
     return folder / "Build/Products"
 
 
+def boot(udid):
+    """Whether a new simulator finished starting. Now and then one hangs while it migrates its data."""
+    try:
+        run("Boot", "xcrun", "simctl", "bootstatus", udid, "-b", timeout=BOOT_LIMIT)
+        return True
+    except subprocess.TimeoutExpired:
+        print(f"Simulator {udid} didn't finish starting in {BOOT_LIMIT // 60} minutes")
+        return False
+
+
+def delete(udid):
+    """A simulator that can't be deleted doesn't change how the run went."""
+    try:
+        output("xcrun", "simctl", "delete", udid, timeout=SIMCTL_LIMIT)
+    except subprocess.SubprocessError as error:
+        print(f"Simulator {udid} is still there: {error}")
+
+
 @contextmanager
 def simulator(name, device_type, runtime):
-    udid = output("xcrun", "simctl", "create", name, device_type, runtime)
-    try:
-        print("Disposable simulator:", udid)
-        small_mac = os.getenv("SIMULATOR_SLIM") == "1"
-        if small_mac:
-            slim.turn_off(udid)
-        run("Boot", "xcrun", "simctl", "bootstatus", udid, "-b")
-        if small_mac:
-            slim.report(udid)
-        yield udid
-    finally:
-        subprocess.run(["xcrun", "simctl", "delete", udid], check=True)
+    """A new simulator for one use. If it hangs in its first boot, a second one gets a try."""
+    small_mac = os.getenv("SIMULATOR_SLIM") == "1"
+    for _ in range(2):
+        udid = simctl("create", name, device_type, runtime)
+        try:
+            print("Disposable simulator:", udid)
+            if small_mac:
+                slim.turn_off(udid)
+            if boot(udid):
+                # Otherwise iOS explains swipe typing on top of the first keyboard that a test opens.
+                simctl("spawn", udid, "defaults", "write", "com.apple.keyboard.preferences",
+                       "DidShowContinuousPathIntroduction", "-bool", "true")
+                if small_mac:
+                    slim.turn_off_logs(udid)
+                    slim.report(udid)
+                yield udid
+                return
+        finally:
+            delete(udid)
+    sys.exit("Two new simulators didn't finish starting. Restart CoreSimulatorService")
 
 
 def verify(build, results, filters, only, passes=1, products=None, part=None, report=None):
@@ -262,11 +318,62 @@ def verify(build, results, filters, only, passes=1, products=None, part=None, re
                     sys.exit("Incomplete test discovery")
                 selection_flags = only or (["-only-testing:" + t for t in sorted(mine)] if part else
                                            ["-skip-testing:" + t for t in sorted(discovered - expected)])
-            code = run("Simulator tests", *test, *selection_flags, "-resultBundlePath", bundle, check=False)
-            tree = json.loads(output("xcrun", "xcresulttool", "get", "test-results", "tests", "--path", bundle))
-            report["cases"] = [case for root in tree["testNodes"] for case in test_cases(root)]
+            code, report["cases"] = test_run("Simulator tests", test, selection_flags, bundle)
+            # Simulators that run in parallel are copies with logs of their own.
+            lost = lost_touches(udid, bundle, report["cases"]) if workers == "1" else {}
+            if lost:
+                code, report["cases"] = repeat(test, bundle, report["cases"], lost)
             check("Simulator", mine, report["cases"], code)
         print(f"Pass {index} wall {time.monotonic() - started:.2f}s")
+
+
+def test_run(label, test, flags, bundle):
+    """Runs these tests and returns the exit code of xcodebuild with the result of every test."""
+    code = run(label, *test, *flags, "-resultBundlePath", bundle, check=False)
+    tree = json.loads(output("xcrun", "xcresulttool", "get", "test-results", "tests", "--path", bundle))
+    return code, [case for root in tree["testNodes"] for case in test_cases(root)]
+
+
+def lost_touch(udid, bundle, test):
+    """The line in the simulator's log that says it lost a touch while this test ran, if there is one."""
+    details = json.loads(output("xcrun", "xcresulttool", "get", "test-results", "test-details", "--path", bundle,
+                                "--test-id", "test://com.apple.xcode/WorkoutGuy/" + test, timeout=SIMCTL_LIMIT))
+    start, end = details["startTime"], details["startTime"] + details["durationInSeconds"]
+    # The log takes whole seconds. In its first second a test only opens the app, so no other test's touch is found.
+    log = output("xcrun", "simctl", "spawn", udid, "log", "show", "--start", f"@{math.ceil(start)}",
+                 "--end", f"@{math.ceil(end)}", "--predicate", f'subsystem == "com.apple.BackBoard" AND eventMessage CONTAINS "{LOST_TOUCH}"',
+                 timeout=SIMCTL_LIMIT)
+    return next((" ".join(line.split()) for line in log.splitlines() if LOST_TOUCH in line), None)
+
+
+def lost_touches(udid, bundle, cases):
+    """The failed UI tests that may run once more, with the line in the log that allows it."""
+    found = {}
+    for case in cases:
+        if case["result"] == "Failed" and is_ui(case["id"]):
+            started = time.monotonic()
+            try:
+                line = lost_touch(udid, bundle, case["id"])
+            except (subprocess.SubprocessError, LookupError, ValueError) as error:
+                print(f"{case['id']} stays failed, because the simulator's log can't be read: {error!r}")
+                continue
+            print(f"{case['id']} failed. The simulator lost {'a' if line else 'no'} touch meanwhile. "
+                  f"Reading its log took {time.monotonic() - started:.1f}s")
+            if line:
+                found[case["id"]] = line
+    if len(found) > REPEATS:
+        print(f"{len(found)} tests stay failed, although the simulator lost a touch in each. More than {REPEATS} are unlikely to be chance")
+        return {}
+    return found
+
+
+def repeat(test, bundle, cases, lost):
+    """Runs these tests once more. Their second result counts, and the first one stays in the report."""
+    code, second = test_run("Repeat after a lost touch", test, ["-only-testing:" + name for name in lost],
+                            bundle.with_name(bundle.stem + "-repeat.xcresult"))
+    second = {case["id"]: case for case in second}
+    return code, [{**second.get(case["id"], case), "first_try": case["messages"], "lost_touch": lost[case["id"]]}
+                  if case["id"] in lost else case for case in cases]
 
 
 def part_number(text):

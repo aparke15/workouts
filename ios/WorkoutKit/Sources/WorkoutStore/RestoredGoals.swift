@@ -20,9 +20,12 @@ struct GoalSelection {
     let saved: [RecordKey: RecordValue]
     let trained: Set<RecordValue>
 
+    // Which choice is newer: the one with the later goal time (GoalMerge). A
+    // backup from before goals had one says nothing about when it was chosen,
+    // so it gives way to any goal with a time. Between two without, the row
+    // times from before the restore decide.
     func prefers(_ local: RecordValue, _ incoming: RecordValue) -> Bool {
         guard let original = saved[incoming.id], local.liveGoalRow, incoming.liveGoalRow,
-              let at = original["at"].number, let updated = incoming["updatedAt"].number, updated >= at,
               local.slot == original["slot"], local.position == incoming.position,
               local.choice == original.fields?["choice"] else { return false }
         // Legacy plans can omit creation time. Compare it only when
@@ -30,7 +33,12 @@ struct GoalSelection {
         if let created = incoming["createdAt"].number, let here = local["createdAt"].number, created < here {
             return false
         }
-        if incoming.choice != local.choice { return updated > at }
+        let differs = incoming.choice != local.choice
+        let later = GoalMerge.time(incoming) - GoalMerge.time(local)
+        if differs, later > 0 { return true }
+        guard let at = original["at"].number, let updated = incoming["updatedAt"].number, updated >= at
+        else { return false }
+        if differs, later == 0 { return updated > at }
         return trained.contains(local.weekKey) && local.generated != incoming.generated
     }
 }
@@ -82,7 +90,7 @@ extension StoreCommand {
     }
 }
 
-public enum GoalReviewError: Error { case changed, clock }
+public enum GoalReviewError: Error { case changed }
 public enum GoalSide: Sendable { case local, incoming }
 
 public struct GoalConflict: Error, Equatable {
@@ -156,6 +164,14 @@ public struct GoalConflict: Error, Equatable {
     public enum Block: Sendable { case ownership, incompatible, perSide }
     public let groups: [Group]
     public let blocked: Block?
+    public fileprivate(set) var copyNames: [String] = []
+
+    /// This is only offered for an owner's blocked first sync. File restores
+    /// and reviews that can be settled by choosing goals never offer a copy.
+    public func keepBothCopies() -> GoalResolution? {
+        guard blocked != nil, !copyNames.isEmpty else { return nil }
+        return GoalResolution(copying: self)
+    }
 
     /// Build an opaque decision only for this complete, unblocked review.
     /// Confirmation reconstructs the comparison in the restore transaction.
@@ -176,10 +192,18 @@ public struct GoalConflict: Error, Equatable {
 public struct GoalResolution: Sendable {
     let review: GoalConflict
     let sides: [GoalSide]
+    fileprivate let copying: Bool
 
     package init(review: GoalConflict, sides: [GoalSide]) {
         self.review = review
         self.sides = sides
+        copying = false
+    }
+
+    fileprivate init(copying review: GoalConflict) {
+        self.review = review
+        sides = []
+        copying = true
     }
 }
 
@@ -192,9 +216,13 @@ extension StoreCommand {
     // Called before any incoming logs or structure are visible in records.
     func decideGoals(records: RecordValue, plans: [RecordValue], logs: [RecordValue],
                      saved: [RecordKey: RecordValue], source: UUID, writable: Bool,
+                     mayCopy: Bool = false,
                      resolution: GoalResolution?, stamp: () -> TrainingWrite) throws -> GoalDecisions {
         var decisions = GoalDecisions()
         let selection = try goalSelection(saved, logs: logs)
+        // A restore may already have merged a plan with ours. Review the file's own version.
+        let sources = Dictionary((records["setPlans"].elements ?? []).map { ($0.id, $0) },
+                                 uniquingKeysWith: { first, _ in first })
         var frozen = [GoalConflict.Pair]()
         var weeks = [RecordKey: Int]()
         var progress = [RecordKey: ProgramProgress]()
@@ -215,25 +243,36 @@ extension StoreCommand {
                 logged.formUnion(try liveRows(.setLogs, program: id).map(\.weekKey))
             }
             if week < (weeks[id] ?? 1) || logged.contains(local.weekKey) {
-                frozen.append(.init(local: local, incoming: row))
+                frozen.append(.init(local: local, incoming: sources[row.id] ?? row))
             }
         }
         guard !frozen.isEmpty else {
             if resolution != nil { throw GoalReviewError.changed }
             return decisions
         }
-        let review = try reviewTraining(frozen, records, logs, source, writable, progress: progress)
-        guard let resolution, review.blocked == nil else { throw review }
+        var review = try reviewTraining(frozen, records, logs, source, writable, progress: progress)
+        if review.blocked != nil, writable, mayCopy, receiving?.staged == true {
+            let write = stamp()
+            let versions = try deviceVersions(for: Set(frozen.compactMap { $0.local["programId"].key }),
+                                              staged: records, at: write.at)
+            review.copyNames = versions.map { String(decoding: $0.name.units, as: UTF16.self) }
+            if let resolution, resolution.copying, !versions.isEmpty, resolution.review == review {
+                try keepDeviceVersions(versions, staged: records, write: write)
+                return decisions
+            }
+        }
+        guard let resolution, !resolution.copying, review.blocked == nil else { throw review }
         guard resolution.review == review, resolution.sides.count == review.groups.count
         else { throw GoalReviewError.changed }
-        for (group, side) in zip(review.groups, resolution.sides) where side == .local {
-            let write = stamp()
+        for (group, side) in zip(review.groups, resolution.sides) {
+            let at = stamp().at
             for pair in group.sets {
-                guard let remote = pair.incoming["updatedAt"].number, let local = pair.local["updatedAt"].number,
-                      Double(write.at) > remote, Double(write.at) >= local else { throw GoalReviewError.clock }
-                decisions.retained.insert(pair.local.id)
-                try revise(.setPlans, pair.local, write) { _ in }
+                // The incoming plan is taken as it is, unless a later goal here would be merged into it.
+                if side == .incoming, GoalMerge.merge(pair.incoming, pair.local) == pair.incoming { continue }
+                let (picked, other) = side == .local ? (pair.local, pair.incoming) : (pair.incoming, pair.local)
+                try write(.setPlans, GoalMerge.pick(picked, over: other, at: at))
                 try retireBaseline(pair.local.id)
+                decisions.retained.insert(pair.local.id)
                 decisions.incoming.remove(pair.local.id)
             }
         }
@@ -252,7 +291,7 @@ extension StoreCommand {
         }
     }
 
-    package func reconcileStagedGoals(writable: Bool, resolution: GoalResolution?,
+    package func reconcileStagedGoals(writable: Bool, mayCopy: Bool = false, resolution: GoalResolution?,
                                       stamp: () -> TrainingWrite) throws -> Set<RecordKey> {
         guard let source = receiving?.id else { throw ReplicationError.loading }
         let saved = try savedGoals()
@@ -262,15 +301,11 @@ extension StoreCommand {
         }
         var rows = [RecordKey: [RecordValue]]()
         try mergeStaged { kind, data in
-            switch kind {
-            case .programs, .days, .exercises, .setPlans, .setLogs:
-                rows[RecordKey(kind.rawValue), default: []].append(data)
-            default: break
-            }
+            rows[RecordKey(kind.rawValue), default: []].append(data)
         }
         let decisions = try decideGoals(records: .object(rows.mapValues(RecordValue.array)),
                                         plans: rows["setPlans"] ?? [], logs: rows["setLogs"] ?? [],
-                                        saved: saved, source: source, writable: writable,
+                                        saved: saved, source: source, writable: writable, mayCopy: mayCopy,
                                         resolution: resolution, stamp: stamp)
         try db.execute("DELETE FROM restored_goals WHERE owner = ? AND space = ?", space.bindings)
         return decisions.incoming

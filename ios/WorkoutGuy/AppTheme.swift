@@ -44,8 +44,9 @@ enum ThemeDebug {
         #endif
     }()
 
-    /// UI tests read the painted colors through an accessibility value
-    /// (ThemeChrome.swift). Off unless a test launch asks for it.
+    /// UI tests read the painted colors (ThemeChrome.swift) and the angle of
+    /// the 3D figure through an accessibility value. Off unless a test launch
+    /// asks for it.
     static let probing: Bool = {
         #if DEBUG
         let process = ProcessInfo.processInfo

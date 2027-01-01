@@ -2,6 +2,7 @@ import { RESTORED_GOAL, ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE
 import { BACKUP_PREFIX } from '../db/backup';
 import { dropLegacySample } from '../db/legacy';
 import { SESSION_KEY, saveSession, storedSession } from '../db/workout';
+import { mergeVersions } from '../domain/goalMerge';
 import type { BaseRecord, ID, Setting } from '../domain/types';
 import { OUTBOX } from '../db/library';
 import { ACCOUNT_CURSOR, accountRecordSet } from './account';
@@ -143,8 +144,13 @@ async function setAside(d: LiftDB, owner: ID, withoutSpace: boolean): Promise<vo
   }
   if (records.length && own) kept.local = { rows: records, goals: await d.settings.where('key').startsWith(RESTORED_GOAL).toArray() };
   else if (records.length && shown) {
-    // Some may still wait from an earlier time: the later version of a record counts.
-    const byId = new Map([...(kept.spaces?.[shown.id] ?? []), ...records].map((r) => [`${r.kind}:${r.data.id}`, r]));
+    // Some may still wait from an earlier time: the later version of a record counts, with the
+    // later goal set by hand.
+    const byId = new Map((kept.spaces?.[shown.id] ?? []).map((r) => [`${r.kind}:${r.data.id}`, r]));
+    for (const { kind, data } of records) {
+      const earlier = byId.get(`${kind}:${data.id}`);
+      byId.set(`${kind}:${data.id}`, { kind, data: earlier ? mergeVersions(kind, data, earlier.data) : data });
+    }
     kept.spaces = { ...kept.spaces, [shown.id]: [...byId.values()] };
   }
   await writeKept(d, owner, kept);
@@ -167,7 +173,8 @@ async function giveBack(d: LiftDB, user: ID): Promise<void> {
   const { rows, outbox, spaces, local } = kept;
   for (const { kind, data } of [...rows, ...(local?.rows ?? [])]) {
     const here = await d.recordTable(kind).get(data.id);
-    if (!here || here.updatedAt < data.updatedAt) await d.recordTable(kind).put({ ...data, dirty: 1 });
+    const kept = !here ? data : here.updatedAt < data.updatedAt ? mergeVersions(kind, data, here) : mergeVersions(kind, here, data);
+    if (kept !== here) await d.recordTable(kind).put({ ...kept, dirty: 1 });
   }
   if (outbox) {
     const queued = JSON.parse((await getSetting(OUTBOX, d)) ?? '[]') as unknown[];

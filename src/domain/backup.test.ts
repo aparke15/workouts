@@ -61,6 +61,8 @@ describe('the storage line', () => {
 });
 
 const row = (id: string, updatedAt: number, extra: object = {}): BaseRecord => ({ id, createdAt: 1, updatedAt, ...extra });
+/** A goal set by hand at `overrideAt`. */
+const goal = (weight: number, overrideAt: number) => ({ override: { weight, propagate: false }, overrideAt });
 
 describe('building a backup', () => {
   it('has every kind, in order, rows by id', () => {
@@ -77,6 +79,13 @@ describe('building a backup', () => {
     const phone = { programs: [row('p1', 200, { name: 'phone' }), row('p2', 200, { name: 'phone' }), row('p3', 900, { name: 'pushed long ago' }), row('p4', 1, { name: 'new here' })] };
     const out = overlay(server, phone, new Set(['programs:p1', 'programs:p2', 'programs:p4']));
     expect(Object.fromEntries(out.programs!.map((r) => [r.id, (r as { name?: string }).name]))).toEqual({ p1: 'phone', p2: 'server', p3: 'server', p4: 'new here' });
+  });
+
+  it('has the goal set by hand last, from the phone or the server, whichever row is newer', () => {
+    const server = { setPlans: [row('sp1', 300, { goalWeight: 50 }), row('sp2', 200, goal(70, 200))] };
+    const phone = { setPlans: [row('sp1', 200, goal(80, 200)), row('sp2', 300, { goalWeight: 50, ...goal(60, 100) })] };
+    const out = overlay(server, phone, new Set(['setPlans:sp1', 'setPlans:sp2']));
+    expect(out.setPlans).toEqual([row('sp1', 301, { goalWeight: 50, ...goal(80, 200) }), row('sp2', 301, { goalWeight: 50, ...goal(70, 200) })]);
   });
 
   it("keeps a client's training and the structure of programs they trained in", () => {
@@ -237,6 +246,36 @@ describe('restoring', () => {
       expect(plan.space.keptNewer).toBe(1);
       expect(plan.account).toMatchObject({ updated: 1, deleted: 1 });
       expect(describeCounts(plan.account)).toBe('updates 1 · deletes 1');
+    });
+
+    it('a set plan keeps the goal set by hand last, from the file or from here', () => {
+      const here = {
+        setPlans: [
+          row('older file', 200, goal(80, 200)),
+          row('newer file', 100, { goalWeight: 45, ...goal(80, 100) }),
+          row('worked out since', 300, { goalWeight: 50 }),
+          row('from before goals had a time', 300, { goalWeight: 50, override: { weight: 60, propagate: false } }),
+        ],
+      };
+      const file = {
+        setPlans: [
+          row('older file', 300, { goalWeight: 50, ...goal(70, 100) }),
+          row('newer file', 200, { goalWeight: 50, ...goal(70, 200) }),
+          row('worked out since', 200, { goalWeight: 45, ...goal(80, 200) }),
+          row('from before goals had a time', 200, { override: { weight: 70, propagate: false } }),
+        ],
+      };
+      const plan = planRestore(local(here), section(file), {});
+      const merged = [
+        row('older file', 301, { goalWeight: 50, ...goal(80, 200) }),
+        row('newer file', 200, { goalWeight: 50, ...goal(70, 200) }),
+        row('worked out since', 301, { goalWeight: 50, ...goal(80, 200) }),
+      ];
+      expect(plan.put).toEqual(merged.map((r) => ({ kind: 'setPlans', row: r })));
+      expect(plan.space).toMatchObject({ updated: 3, keptNewer: 1 });
+      // The same file again finds nothing newer.
+      const again = planRestore(local({ setPlans: [...merged, here.setPlans[3]!] }), section(file), {});
+      expect(again.put).toEqual([]);
     });
 
     it('the same file twice writes nothing the second time (example 9)', () => {

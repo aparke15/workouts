@@ -349,6 +349,7 @@ final class FilesSettingsTests: XCTestCase {
         XCTAssertFalse(use.isEnabled)
         field.tap()
         field.typeText("ok")
+        field.expectText("ok")
         XCTAssertFalse(use.isEnabled)
         field.clearText()
         field.typeText("🧘")

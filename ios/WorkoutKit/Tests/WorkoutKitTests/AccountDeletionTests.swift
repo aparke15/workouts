@@ -72,6 +72,9 @@ final class AccountDeletionTests: XCTestCase {
         func verify(email: String, code: String, captcha: String?) async throws -> SessionCredentials {
             try await server.verify(email: email, code: code, captcha: captcha)
         }
+        func signIn(email: String, password: String, captcha: String?) async throws -> SessionCredentials {
+            try await server.signIn(email: email, password: password, captcha: captcha)
+        }
         func exchangeGoogle(code: String, verifier: String) async throws -> SessionCredentials {
             try await server.exchangeGoogle(code: code, verifier: verifier)
         }
@@ -279,6 +282,24 @@ final class AccountDeletionTests: XCTestCase {
         let kept = await phone.account.sync(online: true)
         XCTAssertEqual(kept.attempt, sent.attempt)
         let gone = try await phone.account.verify(XCTUnwrap(sent.attempt).id, code: SyntheticAccountServer.code, captcha: nil)
+        XCTAssertEqual(deletions(phone), 2)
+        try await checkClear(phone, gone)
+    }
+
+    func testAccountDeletionFinishesWhenTheOwnerSignsInWithAPassword() async throws {
+        let (phone, scope) = try await signedIn("client@example.invalid")
+        phone.remote.failNextDeletion(.loseRequest)
+        phone.remote.goOfflineAfterDeletion()
+        _ = try await phone.account.deleteAccount(from: scope, online: true)
+        phone.remote.revokeSessions()
+        phone.remote.setOnline(true)
+        let ended = await phone.account.sync(online: true)
+        XCTAssertEqual(ended.phase, .deleting(.signIn))
+        let password = SyntheticAccountServer.password
+        await fails(.otherAccount) {
+            _ = try await phone.account.signIn(email: "coach@example.invalid", password: password, captcha: nil)
+        }
+        let gone = try await phone.account.signIn(email: "client@example.invalid", password: password, captcha: nil)
         XCTAssertEqual(deletions(phone), 2)
         try await checkClear(phone, gone)
     }

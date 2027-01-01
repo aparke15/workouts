@@ -18,7 +18,9 @@ import WorkoutStore
 ///   their trainer pat@, and "Lee plan" for a client who hasn't joined yet.
 /// - any other name@ is a new account with no space or account type.
 /// - Google signs in as a separate account with "Program G".
-/// The code is always 000000. CAPTCHA responses start with "synthetic-captcha-".
+/// - blocked@ can't sign in.
+/// The code is always 000000. coach@ and client@ also have the password
+/// "synthetic-password", like the listed accounts on the server. CAPTCHA responses start with "synthetic-captcha-".
 public final class SyntheticAccountServer: Sendable {
     public struct Options: Sendable, Equatable {
         public var captchaRequired = false
@@ -109,6 +111,8 @@ public final class SyntheticAccountServer: Sendable {
     }
 
     public static let code = "000000"
+    public static let password = "synthetic-password"
+    private static let passwordAccounts: Set = ["synthetic-coach", "synthetic-client"]
     public static let googleCode = "synthetic-google-code-0001"
     public static let callbackScheme = "workoutguy-synthetic"
 
@@ -388,9 +392,24 @@ extension SyntheticAccountServer: SessionTransport {
             if required, captcha?.hasPrefix("synthetic-captcha-") != true { throw SessionError.captchaRequired }
             guard let account = Self.account(email: email) else { throw SessionError.invalidEmail }
             guard code == Self.code else { throw SessionError.invalidCode }
+            if account == "synthetic-blocked" { throw SessionError.blocked }
             // The provider gives a deleted address a new, empty account.
             let gone = current.deleted?.filter { $0 == account || $0.hasPrefix(account + "-again") }.count ?? 0
             return issue(gone == 0 ? account : account + "-again\(gone)", &current)
+        }
+    }
+
+    /// One answer for a wrong password, an unlisted account and no account.
+    package func signIn(email: String, password: String, captcha: String?) async throws -> SessionCredentials {
+        let required = options.captchaRequired
+        return try mutate("password") { current in
+            try requireOnline(current)
+            if required, captcha?.hasPrefix("synthetic-captcha-") != true { throw SessionError.captchaRequired }
+            let account = Self.account(email: email)
+            if account == "synthetic-blocked" { throw SessionError.blocked }
+            guard let account, Self.passwordAccounts.contains(account), password == Self.password,
+                  current.deleted?.contains(account) != true else { throw SessionError.invalidPassword }
+            return issue(account, &current)
         }
     }
 
@@ -443,8 +462,8 @@ extension SyntheticAccountServer: SessionTransport {
         }
     }
 
-    /// As push_records: accepted rows return nothing, a newer stored row
-    /// returns as the winner, a refusal has no revision.
+    /// As push_records: accepted rows return nothing, a newer stored row or
+    /// one merged with it returns as the winner, a refusal has no revision.
     static func store(_ pushed: [RecordValue], _ set: RecordSet, owner: String, space: String?, _ current: inout State,
                       refusing: (String) -> String?) -> [RecordValue] {
         pushed.compactMap { row -> RecordValue? in
@@ -455,16 +474,22 @@ extension SyntheticAccountServer: SessionTransport {
             }
             let index = current.rows.firstIndex { $0.set == set.rawValue && $0.owner == owner
                 && $0.space == space && $0.kind == kind && $0.id == id }
+            func answer(_ data: RecordValue, _ revision: Int64) -> RecordValue {
+                ["kind": row["kind"], "id": row["id"], "data": data, "updated_at": data["updatedAt"],
+                 "rev": .integer(revision), "refused": .null]
+            }
+            var data = row["data"]
             if let index, let stored = try? RecordValue(json: Data(current.rows[index].data.utf8)),
-               let theirs = stored["updatedAt"].number, let ours = row["updated_at"].number, theirs > ours {
-                return ["kind": row["kind"], "id": row["id"], "data": stored, "updated_at": stored["updatedAt"],
-                        "rev": .integer(current.rows[index].rev), "refused": .null]
+               let theirs = stored["updatedAt"].number, let ours = row["updated_at"].number {
+                let (newer, older) = theirs > ours ? (stored, data) : (data, stored)
+                data = GoalMerge.versions(RecordKind(rawValue: kind), base: newer, other: older)
+                if theirs > ours, data == stored { return answer(stored, current.rows[index].rev) }
             }
             current.revision += 1
             let next = Row(set: set.rawValue, owner: owner, space: space, kind: kind, id: id, rev: current.revision,
-                           data: String(decoding: (try? row["data"].jsonData()) ?? Data(), as: UTF8.self))
+                           data: String(decoding: (try? data.jsonData()) ?? Data(), as: UTF8.self))
             if let index { current.rows[index] = next } else { current.rows.append(next) }
-            return nil
+            return data == row["data"] ? nil : answer(data, next.rev)
         }
     }
 

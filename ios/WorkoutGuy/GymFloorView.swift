@@ -86,7 +86,7 @@ struct PlatesEditor: View {
                 TextField("Weight", text: Binding(get: { bar(u) }, set: { bars[u] = $0 }))
                     .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                     .accessibilityIdentifier("plates.bar.\(u)")
-            }.id(u)
+            }.editsOnTap().id(u)
             ForEach(["lb", "kg"], id: \.self) { key in
                 if (bar(key).weight ?? .infinity) > 1000 {
                     Text("Enter a bar weight from 0 to 1000 \(key).").foregroundStyle(.themeBad)
@@ -159,7 +159,7 @@ struct ExerciseLoadEditor: View {
             LabeledContent("Starting weight") {
                 TextField("Optional", text: $start).multilineTextAlignment(.trailing)
                     .keyboardType(.decimalPad).accessibilityIdentifier("load.start")
-            }
+            }.editsOnTap()
             if unit != exercise.unit { Text("Changing units does not convert existing weights.") }
             if Equipment.perSide(of: exercise)["weight"] == true { Text("Weight per side hides plates and warm-ups.") }
             Text("Updates this exercise and regenerates open goals. Clears last-set undo.")

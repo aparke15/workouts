@@ -133,7 +133,7 @@ private struct HowToFields: View {
                     .lineLimit(2...6)
                     .accessibilityLabel("How-to: \(Self.label(section))")
                     .accessibilityIdentifier("share.howTo.\(section.rawValue)")
-            }
+            }.editsOnTap()
         }
         if let problem = draft.problem {
             Text(Self.message(problem) + " Until then, the exercise is shared without it.")

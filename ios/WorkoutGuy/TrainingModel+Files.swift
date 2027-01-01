@@ -10,9 +10,6 @@ extension TrainingModel {
         return Self.now
     }
 
-    /// Off for signed-in accounts until #109 and #111 are fixed (SignedInRestore).
-    var canRestoreBackups: Bool { store?.isLocal == true || SignedInRestore.isEnabled }
-
     func restore(_ preview: PhoneRestorePreview, resolution: GoalResolution?) async throws -> Int {
         let (store, space) = try backupDestination()
         guard preview.destination == space else { throw StoreError.wrongSpace }

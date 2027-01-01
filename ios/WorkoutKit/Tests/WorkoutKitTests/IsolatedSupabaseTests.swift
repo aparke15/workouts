@@ -18,7 +18,7 @@ private func fixtureWrite(_ id: String = "new", _ at: Int64 = 100) -> TrainingWr
 /// database and two independent browser sessions. The transport below can
 /// drop replies, but never supplies a row, an auth answer or a status code.
 final class IsolatedSupabaseTests: XCTestCase {
-    private struct Driver {
+    struct Driver {
         let api: URL
         let key: String
         let owner: String
@@ -119,6 +119,29 @@ final class IsolatedSupabaseTests: XCTestCase {
         }
     }
 
+    /// Each simulator is newly created for this test. Require the real iOS
+    /// vault to work, including cleanup during the interrupted logout.
+    func isolatedVault() throws -> any SessionVault {
+        #if targetEnvironment(simulator)
+        guard Bundle.main.bundleIdentifier == "invalid.example.IsolatedSync" else {
+            XCTFail("Run the simulator test in the isolated app host")
+            throw SessionError.storage
+        }
+        let vault = KeychainSessionVault(namespace: UUID())
+        guard try vault.load() == nil else {
+            XCTFail("The new namespace was not empty")
+            throw SessionError.storage
+        }
+        addTeardownBlock {
+            try vault.remove()
+            XCTAssertTrue(try vault.load() == nil)
+        }
+        return vault
+        #else
+        return SyntheticMemoryVault()
+        #endif
+    }
+
     private func confirm(_ phone: AccountService, _ driver: Driver, at stage: String) async throws {
         let address = ["other", "adopt"].contains(stage) ? driver.other : driver.owner
         let sent = try await phone.sendCode(to: address, captcha: nil)
@@ -166,7 +189,7 @@ final class IsolatedSupabaseTests: XCTestCase {
     }
 
     /// Return the persisted payloads, not the values passed to the commands.
-    private func snapshot(_ phone: AccountService, _ state: AccountSnapshot) async throws -> Data {
+    func snapshot(_ phone: AccountService, _ state: AccountSnapshot) async throws -> Data {
         let scope = try XCTUnwrap(state.trainingScope)
         XCTAssertEqual(state.context?.role, .personal)
         XCTAssertEqual(state.activity, .idle)
@@ -201,7 +224,21 @@ final class IsolatedSupabaseTests: XCTestCase {
             XCTAssertNotNil(try tx.record(.programs, id: "assigned"))
             XCTAssertNil(try tx.record(.programs, id: "first"))
         }
+        func logSet(_ id: String) async throws {
+            _ = try await phone.perform(in: scope) {
+                try $0.put(.setLogs, payload: """
+                {"id":"\(id)","programId":"assigned","exerciseId":"row","setPlanId":"row:w1:s1","week":1,
+                 "date":60,"actualReps":8,"done":true,"createdAt":60,"updatedAt":60}
+                """)
+            }
+        }
+        try await logSet("client-set")
+        let logged = await phone.sync(online: true)
+        XCTAssertEqual(logged.pending, 0)
+        XCTAssertEqual(logged.refused, 0)
+        try await driver.step("shared")
         _ = await phone.sync(online: false)
+        try await logSet("late-set")
         try await driver.step("revoke")
         let after = await phone.sync(online: true)
         let stillValid = await phone.isCurrent(scope)
@@ -216,7 +253,9 @@ final class IsolatedSupabaseTests: XCTestCase {
         try await phone.perform(in: XCTUnwrap(personal.trainingScope)) { tx in
             XCTAssertNil(try tx.record(.programs, id: "assigned"))
             XCTAssertNotNil(try tx.record(.programs, id: "first"))
+            for id in ["client-set", "late-set"] { XCTAssertNil(try tx.record(.setLogs, id: id)) }
         }
+        try await driver.step("removed")
     }
 
     // The same SQLite file is used after logout. Unlike the fresh-install
@@ -303,21 +342,7 @@ final class IsolatedSupabaseTests: XCTestCase {
     func testBrowserAndSwiftOnFreshSupabase() async throws {
         let driver = try Driver()
         XCTAssertFalse(LiveSync.isEnabled)
-        #if targetEnvironment(simulator)
-        // Each simulator is newly created for this test. Require the real
-        // iOS vault to work, including cleanup during the interrupted logout.
-        guard Bundle.main.bundleIdentifier == "invalid.example.IsolatedSync" else {
-            return XCTFail("Run the simulator test in the isolated app host")
-        }
-        let vault = KeychainSessionVault(namespace: UUID())
-        guard try vault.load() == nil else { return XCTFail("The new namespace was not empty") }
-        addTeardownBlock {
-            try vault.remove()
-            XCTAssertTrue(try vault.load() == nil)
-        }
-        #else
-        let vault = SyntheticMemoryVault()
-        #endif
+        let vault = try isolatedVault()
         let http = InterruptedNetwork(base: driver.api)
         let now: @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1_000) }
         let remote = SupabaseSessionTransport(base: driver.api, key: driver.key, http: http, now: now)
@@ -371,8 +396,10 @@ final class IsolatedSupabaseTests: XCTestCase {
         try await editOffline(reopened, XCTUnwrap(synced.trainingScope), recovery: true)
         try await driver.step("logout")
         let recovery = try open()
-        let offline = await recovery.start(online: false)
-        XCTAssertNil(offline.trainingScope)
+        // Offline the phone can't know that the session has ended.
+        let reopenedAgain = await recovery.start(online: false)
+        XCTAssertEqual(reopenedAgain.activity, .offline)
+        XCTAssertNotNil(reopenedAgain.trainingScope)
         let expired = await recovery.sync(online: true)
         XCTAssertEqual(expired.phase, .locked(.signInAgain))
         XCTAssertNil(expired.context)

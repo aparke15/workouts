@@ -57,6 +57,7 @@ struct NoteReplyView: View {
                         .padding(10)
                         .background(theme.raised, in: RoundedRectangle(cornerRadius: 10))
                         .accessibilityIdentifier("note.reply.field")
+                        .editsOnTap(reach: 0)
                     HStack {
                         Text("\(draft.utf16.count) / \(Limits.exerciseNote)").font(.footnote)
                             .foregroundStyle(draft.utf16.count > Limits.exerciseNote ? theme.bad : theme.dim)

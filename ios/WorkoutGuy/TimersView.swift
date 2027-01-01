@@ -23,6 +23,8 @@ struct TimersView: View {
     private func edit(_ draft: TimerDraft) {
         model.timerNotice = nil
         model.timerEditor = draft
+        // Without a new ID, iOS 18 can open the form with the name and times of the timer just closed.
+        model.timerScreenID = UUID()
     }
 
     private var list: some View {
@@ -155,7 +157,7 @@ private struct TimerForm: View {
                 }
                 .buttonStyle(WorkoutButtonStyle(variant: .primary))
                 .disabled(current == nil)
-                TextField("Timer name", text: $name)
+                TextField("Timer name", text: $name).editsOnTap()
                 if name.utf16.count > Limits.name { Text("Use up to \(Limits.name) characters.").foregroundStyle(.themeBad) }
                 IntervalEditor(draft: $draft)
                 if let id = initial.id {
@@ -168,7 +170,7 @@ private struct TimerForm: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
-            .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
+            .keyboardDone()
         }
     }
 }

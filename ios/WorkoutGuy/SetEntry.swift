@@ -25,7 +25,8 @@ struct SetEntry<Details: View>: View {
     let log: SetLog
     let open: Int
     let logPinned: Bool
-    /// The bottom of the Log set row on screen, pinned or not.
+    /// The Log set row on screen, pinned or not, and its bottom.
+    let logRow: ViewMarker
     let logBottom: (CGFloat) -> Void
     @ViewBuilder let details: () -> Details
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -139,6 +140,7 @@ struct SetEntry<Details: View>: View {
                         .accessibilityIdentifier("workout.skip")
                     }
                     .disabled(paused || model.blockingRepeatTap)
+                    .background { logRow }
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { logBottom($0) }
                 }
             }
