@@ -17,6 +17,10 @@
  * black, white or a fixed gray, so every theme, light or dark, works everywhere.
  */
 @theme {
+  /* 16px text. Tailwind calls it text-base, but with a color named base that class paints the text in
+   * the page's color and sets no size. */
+  --text-md: 1rem;
+  --text-md--line-height: 1.5;
   /* Page, inputs, header and tab bar. */
   --color-base: #000000;
   /* Cards and sheets, a step up from the page; raised controls a step further. */

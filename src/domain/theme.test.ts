@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { MARK_COLORS } from './types';
 import { describe, expect, it } from 'vitest';
 import { BAND_OPACITY } from './bodyMap';
@@ -49,6 +49,19 @@ describe('built-in themes', () => {
     expect(contrast(v['on-ink']!, v['ink']!), 'text on ink').toBeGreaterThanOrEqual(4.5);
     expect(contrast(v['on-hit']!, v['hit']!), 'text on the accent').toBeGreaterThanOrEqual(4.5);
     expect(contrast(v['faint']!, v['base']!), 'inactive tabs').toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('color names', () => {
+  it('are never mistaken for a text size (text-base would paint the text in the page color)', () => {
+    const colors = new Set(Object.keys(cssThemes()['midnight']!));
+    const sizes = ['xs', 'sm', 'md', 'base', 'lg', 'xl', '2xl', '3xl', '4xl', '5xl', '6xl', '7xl', '8xl', '9xl'].filter((s) => colors.has(s));
+    const mistaken = new RegExp(`(?<![\\w-])text-(${sizes.join('|')})(?![\\w-])`);
+    const src = new URL('../', import.meta.url);
+    const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.tsx'));
+    expect(sizes).toEqual(['base']);
+    expect(files.length).toBeGreaterThan(40);
+    expect(files.filter((f) => mistaken.test(readFileSync(new URL(f.replaceAll('\\', '/'), src), 'utf8')))).toEqual([]);
   });
 });
 
