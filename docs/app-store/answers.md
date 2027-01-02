@@ -75,7 +75,7 @@ A search of `ios/` found no other encryption and no third-party packages. Check 
 
 ## EU trader status
 
-The owner makes this declaration. It is needed even if the app isn't sold in the EU ([Apple's page](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/)).
+**Trader.** The owner declares this for Integrated Software, LLC, and version 1 is sold in the EU too. The declaration is needed even without the EU ([Apple's page](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/)).
 
 A trader's address, phone number and email appear on the app's page in the EU. For a company, the address comes from its D-U-N-S record. Apple checks the phone number and email with a code, and asks for a document.
 
