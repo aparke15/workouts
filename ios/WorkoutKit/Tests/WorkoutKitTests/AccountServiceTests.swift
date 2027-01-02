@@ -1706,6 +1706,9 @@ final class AccountServiceTests: XCTestCase {
         // As Auth sends them: the error is in the query and again in the fragment.
         let refused = "error=access_denied&error_code=user_banned&error_description=User+is+banned"
         XCTAssertEqual(parse("workoutguy-test://auth-callback?\(refused)#\(refused)&sb="), .blocked)
+        let unverified = "error=access_denied&error_code=provider_email_needs_verification&error_description=Unverified+email+with+google"
+        XCTAssertEqual(parse("workoutguy-test://auth-callback?\(unverified)#\(unverified)&sb="), .failed)
+        XCTAssertEqual(parse("workoutguy-test://auth-callback?error=access_denied&error_description=#error=access_denied&error_description=&sb="), .cancelled)
         XCTAssertEqual(parse("workoutguy-test://auth-callback?error=access_denied#error=access_denied&sb="), .cancelled)
         XCTAssertEqual(parse("workoutguy-test://auth-callback?code=abcdefgh#access_token=leak"), .failed)
         XCTAssertEqual(parse("workoutguy-test://auth-callback?code=abcdefgh&code=ijklmnop"), .failed)
