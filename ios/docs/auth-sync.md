@@ -397,14 +397,14 @@ decides whether the account may use it.
 
 ### Before live sync is turned on
 
-Since 2027-01-01 the production database has account deletion, the password
-rule and goal times. Only the part of `supabase/schema.sql` for leaving and
-deleting a space is missing: the `departures` table, an id for each stay in
-`space_members.membership`, which `my_spaces` returns, and `depart_space`.
-The privacy policy has to name that record first. Until then the iPhone
-sends people to the web to leave a trainer or delete a client's space.
-Running the file again is safe. Afterwards `supabase/checks/goal-times.sql`
-must still pass, and all three values here must be `true`:
+Since 2027-01-01 the production database has all of `supabase/schema.sql`:
+account deletion, the password rule, goal times, and leaving and deleting a
+space (the `departures` table, an id for each stay in
+`space_members.membership`, and `depart_space`).
+
+When the file changes again, run it again. That is safe. Afterwards
+`supabase/checks/goal-times.sql` must still pass, and all three values here
+must be `true`:
 
 ```sql
 select public.account_deleted(gen_random_uuid()) as account_deleted,
@@ -450,10 +450,10 @@ project. They change nothing there except the test account's own data:
    [S5 Keychain results](account-recovery.md#storage-and-verification-limits)
    cover simulators only.
 5. **Leaving and deleting.** Leave a trainer, and delete a client's space,
-   once with a connection that drops after the tap. The
-   service needs the current `supabase/schema.sql`: until it has
-   `depart_space`, the iPhone sends people to the web for both
+   once with a connection that drops after the tap. A server without
+   `depart_space` sends people to the web for both
    ([trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)).
+   Production has it.
 
 The hosted project's own settings can differ from the local ones. The
 [read-only check](hosted-supabase.md#read-only-server-checks) reports whether
