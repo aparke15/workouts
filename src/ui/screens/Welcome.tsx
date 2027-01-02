@@ -48,12 +48,14 @@ export default function Welcome() {
   // Coming back from Google or Apple with an error (e.g. they cancelled): say so, and tidy the address.
   useEffect(() => {
     const q = new URLSearchParams(location.search);
-    const err = q.get('error_description') ?? q.get('error');
+    // Supabase sends an empty description when the provider gave none, as for a cancel.
+    const err = q.get('error_description') || q.get('error');
     if (!err) return;
     const provider = leftFor();
     if (q.get('error_code') === 'user_banned') showToast(ACCOUNT_BLOCKED);
-    else showToast(/denied|cancel/i.test(`${q.get('error')} ${err}`) ? `${provider}sign-in was cancelled` : `${provider}sign-in failed: ${err}`);
-    history.replaceState(null, '', `${location.pathname}${location.hash}`);
+    else showToast(/denied|cancel/i.test(err) ? `${provider}sign-in was cancelled` : `${provider}sign-in failed: ${err}`);
+    // Supabase repeats the error after the #, so that goes too.
+    history.replaceState(null, '', location.pathname);
   }, []);
   const go = async (p: Promise<unknown>) => {
     setBusy(true);
