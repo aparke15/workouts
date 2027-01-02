@@ -487,13 +487,14 @@ on a phone yet.
 2. In the app, tap **Sync now** and wait until nothing is waiting. Open the space
    in **Trainers and clients**, tap **Leave …** or **Delete …**, and leave the
    question open.
-3. Switch to Settings, turn **Enable** on and go back to the question.
+3. Switch to Settings, turn **Enable** on and go back to the question. Wait a
+   minute, because coming back starts a sync, and it is slow now.
 4. Confirm it, count to seven, and turn on Airplane Mode from Control Center.
 5. After checking the message, turn **Enable** and Airplane Mode off and open the
    app again.
 
 If the app says it couldn't do that and the space is still there, you were too
-early: repeat with a longer count. If it says at once that it worked, you were
+early: repeat with a longer count. If it is still syncing, wait and repeat. If it says at once that it worked, you were
 too late: make a new client and use a shorter count.
 
 The hosted project's own settings can differ from the local ones. The
