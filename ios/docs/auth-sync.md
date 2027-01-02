@@ -401,14 +401,14 @@ decides whether the account may use it.
 
 ### Before the App Store
 
-Since 2027-01-01 the production database has account deletion, the password
-rule and goal times. Only the part of `supabase/schema.sql` for leaving and
-deleting a space is missing: the `departures` table, an id for each stay in
-`space_members.membership`, which `my_spaces` returns, and `depart_space`.
-The privacy policy has to name that record first. Until then the iPhone
-sends people to the web to leave a trainer or delete a client's space.
-Running the file again is safe. Afterwards `supabase/checks/goal-times.sql`
-must still pass, and all three values here must be `true`:
+Since 2027-01-01 the production database has all of `supabase/schema.sql`:
+account deletion, the password rule, goal times, and leaving and deleting a
+space (the `departures` table, an id for each stay in
+`space_members.membership`, and `depart_space`).
+
+When the file changes again, run it again. That is safe. Afterwards
+`supabase/checks/goal-times.sql` must still pass, and all three values here
+must be `true`:
 
 ```sql
 select public.account_deleted(gen_random_uuid()) as account_deleted,
@@ -437,30 +437,64 @@ unless noted. No hosted test project is needed for these:
 
 #### Checks on the test phones
 
-Left for the owner, by hand, with a test account and never a personal one.
-[Install a signed Release build](account-settings.md#install-on-a-test-phone)
-on a test phone. It uses the production project and changes nothing there
-except the test account's own data:
+Left for the owner, by hand, on two test phones with a
+[signed Release build](account-settings.md#install-on-a-test-phone). They use
+the production project and change only the test accounts' data. **Never sign in
+with a personal account.**
 
-1. **Real emails.** On the iPhone, ask for a code. Check that the email
-   arrives, isn't in spam and has a code that works. Ask for another, wait
-   until it expires, and check that it's refused.
-2. **The real Turnstile check.** Tap "Email me a code", cancel the check, and
-   see that the email address is still there. Tap it again and finish the
-   check. "Sign in" must open a second check and keep the typed code.
-3. **Google's new return address.** Choose "Continue with Google". The app
-   must come back signed in. Sign out, try again and cancel. The app must stay
-   signed out.
-4. **The Keychain on a signed iPhone.** Sign in, force-quit the app and open
-   it again. It must open without a new sign-in. Repeat after restarting the
-   iPhone, and in airplane mode. Sign out, force-quit and open it. It must be signed out. The
-   [S5 Keychain results](account-recovery.md#storage-and-verification-limits)
-   cover simulators only.
-5. **Leaving and deleting.** Leave a trainer, and delete a client's space,
-   once with a connection that drops after the tap. The
-   service needs the current `supabase/schema.sql`: until it has
-   `depart_space`, the iPhone sends people to the web for both
-   ([trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)).
+You need:
+
+- **Phone 1** for the trainer: an email address that has no account yet and
+  whose mail you can read. With many providers `name+trainer@…` works.
+- **Phone 2** for the client: a Google account made for testing.
+- **A computer** to read the test mail and open the website in a private window.
+
+| # | Phone | Do this | This should happen |
+| --- | --- | --- | --- |
+| 1 | Both | Open the app. Workout → **New Program** → **Browse program templates**, pick one and use it. In the program, tap **How to** on two exercises, then **Play demo** | The app opens. Templates are listed. The guide shows written steps, and the demo moves |
+| 2 | 1 | Account → **Sign in**. Type the trainer's email, tap **Email me a code**, then cancel the check | The email address is still there, and no mail arrives |
+| 3 | 1, computer | Tap **Email me a code** again and finish the check. Read the mail, type the code and tap **Sign in** | The mail arrives, not in spam. A second check opens and the code stays. Then you're signed in |
+| 4 | 1 | Choose **I’m a trainer**, then **Open my programs** | The program from step 1 is there |
+| 5 | 2 | Account → **Sign in** → **Continue with Google**, and close Google's page | "Google sign-in was cancelled." Still signed out |
+| 6 | 2 | **Continue with Google** again, with the test account. Choose **For myself** | The app comes back by itself, signed in. Your programs open, with the program from step 1 |
+| 7 | Both | Force-quit and open. Then restart the phone and open. Then Airplane Mode, force-quit and open. Airplane Mode off | Signed in every time, with the workouts |
+| 8 | 1 | Account → **Trainers and clients** → **Open**. Add a client called Test One, and read the invite code | A 16-character code |
+| 9 | 2 | Account → **Trainers and clients** → **Open** → **Join a trainer**. Type the code and tap **Join** | The trainer's space opens |
+| 10 | 1, then 2 | Phone 1: **Assign a program** to Test One. Phone 2: Account → **Sync now**, then log a set and sync again | Phone 2 gets the program. Phone 1 shows the set in the overview |
+| 11 | 1, then 2 | Phone 1, in **Trainers and clients**: under **Spaces** open Test One's, tap **Delete Test One’s space** and confirm. Phone 2: open the app | Phone 1: the space was deleted. Phone 2: "Space no longer available", and its own program is still there |
+| 12 | Both | Repeat 8 and 9 with a client called Test Two | Phone 2 shows the trainer's space |
+| 13 | 2 | **Leave the trainer**, with [a lost answer](#lose-the-answer) | "Leaving isn’t confirmed yet". With the connection back: "You left your trainer" |
+| 14 | 1 | Open Test Two's space and **delete it**, with [a lost answer](#lose-the-answer) | "Deleting isn’t confirmed yet". With the connection back: "Space deleted" |
+| 15 | Computer | Sign in to [the website](https://workout-guy.pages.dev) in the private window with the trainer's email | The same program. No Test One or Test Two |
+| 16 | Both | **Sign out**, force-quit and open. Airplane Mode on, force-quit and open. Airplane Mode off | Signed out every time |
+| 17 | 1 | Ask for a code and leave the sign-in sheet open until the code has expired: one hour, unless Supabase's email settings say otherwise. Then type it | It's refused. Still signed out |
+
+If step 1 shows no templates, no written steps or no demo, stop. The test ID
+renames the bundle with the templates and guides, and
+[the old app's update](privacy-and-release.md#update-the-old-app-in-place)
+does the same.
+
+##### Lose the answer
+
+Turning the connection off before the tap proves nothing, because the app first
+asks the server whether the space is still the same. So delay the answers and
+cut the connection after the request has arrived. Nobody has tried these times
+on a phone yet.
+
+1. In iOS: Settings → Developer → **Network Link Conditioner** → **Add a
+   profile**. Set **In Delay** to 5000 ms and leave the rest as it is. Choose it,
+   but leave **Enable** off.
+2. In the app, tap **Sync now** and wait until nothing is waiting. Open the space
+   in **Trainers and clients**, tap **Leave …** or **Delete …**, and leave the
+   question open.
+3. Switch to Settings, turn **Enable** on and go back to the question.
+4. Confirm it, count to seven, and turn on Airplane Mode from Control Center.
+5. After checking the message, turn **Enable** and Airplane Mode off and open the
+   app again.
+
+If the app says it couldn't do that and the space is still there, you were too
+early: repeat with a longer count. If it says at once that it worked, you were
+too late: make a new client and use a shorter count.
 
 The hosted project's own settings can differ from the local ones. The
 [read-only check](hosted-supabase.md#read-only-server-checks) reports whether

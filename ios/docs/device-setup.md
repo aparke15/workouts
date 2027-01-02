@@ -12,11 +12,16 @@ For device builds, provide an Apple account with access to the signing team,
 the team ID, a development certificate with its private key
 and a provisioning profile covering the test phone. Xcode can manage the
 certificate and profile automatically. Pair and trust the phone, enable
-Developer Mode and select the team in Xcode. Keep credentials out of Git.
+Developer Mode. Keep credentials out of Git.
 Confirm the distribution method separately before beta.
 
-A phone build also needs the [account settings](account-settings.md). That page
-has the commands for a test phone.
+A phone build also needs the [account settings](account-settings.md).
+
+**With a personal team, build only with
+[the commands for a test phone](account-settings.md#install-on-a-test-phone).**
+Don't pick that team in Xcode and press Run on a phone: Xcode would register the
+app's final bundle ID for it, and
+[the company could lose that ID](privacy-and-release.md#the-final-id-waits-for-the-companys-team).
 
 A phone that has the app under its old bundle ID needs
 [its own steps](privacy-and-release.md#bundle-id-and-the-phone-with-the-old-one).

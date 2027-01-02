@@ -60,6 +60,11 @@ python3 ios/scripts/account_settings.py path/to/WorkoutGuy.app
 > real on it, and check the identifier before every install. Never delete an
 > app from the owner's phone.
 
+> **Never sign `dev.integratedsoftware.workoutguy` with a personal team.** Until
+> the company's team exists, test phones use
+> `dev.integratedsoftware.workoutguy.test`, as below.
+> [Why](privacy-and-release.md#the-final-id-waits-for-the-companys-team).
+
 The Mac needs `ios/Accounts.xcconfig`, and an Apple account for the team in
 Xcode → Settings → Accounts. The phone needs Developer Mode and must be
 unlocked, connected and trusted.
@@ -80,16 +85,22 @@ unlocked, connected and trusted.
      ! grep -qi 'com\.aparke15\.WorkoutGuy' "$apps" && echo OK || echo "STOP: wrong phone, or it couldn't be read"
    ```
 
-3. Build, signed, with accounts on. This doesn't touch the phone.
+3. Build, signed, with accounts on. This registers the test ID and this phone
+   with the team. It installs nothing. Copy the whole command.
 
    ```sh
-   out="$(mktemp -d)"
+   out="${out:-$(mktemp -d)}"
+   info="$(mktemp)"
+   xcrun devicectl device info details --device "$DEVICE" --json-output "$info" >/dev/null
+   udid="$(plutil -extract result.hardwareProperties.udid raw "$info")"
    xcodebuild build -project ios/WorkoutGuy.xcodeproj -scheme WorkoutGuy \
-     -configuration Release -destination 'generic/platform=iOS' \
-     -derivedDataPath "$out" -allowProvisioningUpdates DEVELOPMENT_TEAM="$TEAM"
+     PRODUCT_BUNDLE_IDENTIFIER=dev.integratedsoftware.workoutguy.test \
+     -configuration Release -destination "platform=iOS,id=$udid" \
+     -derivedDataPath "$out" -allowProvisioningUpdates \
+     -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM="$TEAM"
    app="$out/Build/Products/Release-iphoneos/WorkoutGuy.app"
    python3 ios/scripts/account_settings.py "$app"            # The account settings are complete.
-   plutil -extract CFBundleIdentifier raw "$app/Info.plist"  # dev.integratedsoftware.workoutguy
+   plutil -extract CFBundleIdentifier raw "$app/Info.plist"  # dev.integratedsoftware.workoutguy.test
    git rev-parse HEAD                                        # Write it down with the results.
    ```
 
@@ -97,18 +108,29 @@ unlocked, connected and trusted.
 
    ```sh
    xcrun devicectl device install app --device "$DEVICE" "$app"
-   xcrun devicectl device process launch --device "$DEVICE" dev.integratedsoftware.workoutguy
+   xcrun devicectl device process launch --device "$DEVICE" dev.integratedsoftware.workoutguy.test
    ```
 
-5. Repeat steps 1, 2 and 4 for the second phone, then `rm -r "$out"`.
+   If iOS refuses the install, or the app closes at once, stop and keep the
+   message. The test ID also renames WorkoutKit's resource bundle, and no
+   signed build has shown yet that a phone accepts that.
 
+5. Repeat steps 1 to 4 for the second phone, then `rm -r "$out"`. The build has
+   to run again, because the first one is only signed for the first phone.
+
+- If `udid` stays empty, copy the identifier from Xcode → Window → Devices and
+  Simulators.
 - A free team's app stops opening after 7 days. Install it again over the old
   one. With a free team, trust the developer on the phone first, in Settings →
   General → VPN & Device Management.
-- If the bundle ID is registered to another team, signing fails. Use that
-  team. Don't change the bundle ID: the sign-in return address depends on it.
+- The test ID doesn't affect sign-in. The return address is its own setting,
+  `WORKOUT_SYNC_CALLBACK_SCHEME`, and the Keychain item's name is fixed in
+  [SessionVault.swift](../WorkoutKit/Sources/WorkoutSync/SessionVault.swift).
+- To iOS the test app and the final app are two apps, each with its own workouts
+  and its own sign-in.
 - Release hides Sign in with Apple, because a free team can't sign it. To test
-  Apple, use `-configuration AppStore` with the company's team, after
-  [its setup](apple-sign-in.md#setup). The app is then in `AppStore-iphoneos`.
+  Apple, use `-configuration AppStore` with the company's team and the final ID,
+  after [its setup](apple-sign-in.md#setup). The app is then in
+  `AppStore-iphoneos`.
 
 Then do the [checks for the owner](auth-sync.md#checks-on-the-test-phones).

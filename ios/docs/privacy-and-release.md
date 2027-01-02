@@ -49,6 +49,21 @@ were `com.aparke15.WorkoutGuy`. iOS treats the two as different apps, each
 with its own workouts, settings and Keychain items. A normal build installs
 next to an old one and starts empty.
 
+### The final ID waits for the company's team
+
+**Never sign `dev.integratedsoftware.workoutguy` with a personal team.** Signing
+with `-allowProvisioningUpdates`, or pressing Run in Xcode, registers the ID for
+that team. An ID belongs to one team only, and a personal team has no page to
+release it, so Apple could refuse it to the company. See Apple's forums:
+[855896](https://developer.apple.com/forums/thread/855896),
+[843925](https://developer.apple.com/forums/thread/843925),
+[836097](https://developer.apple.com/forums/thread/836097).
+
+Until the company's team exists, test phones use
+`dev.integratedsoftware.workoutguy.test`, set only
+[on the command line](account-settings.md#install-on-a-test-phone).
+Simulator and unsigned builds register nothing and can use the final ID.
+
 **Never delete the old app until the restored data has been checked in the
 new one.** Deleting an app deletes its workouts.
 
@@ -77,8 +92,10 @@ past the error. Keep the old ID out of the project file.
 
 The override also renames WorkoutKit's nested resource bundle. On a
 simulator the update kept every record and the app found its resources.
-A simulator doesn't check signing, so the phone's own install is the first
-test of that part.
+A simulator doesn't check signing. The
+[test phones](account-settings.md#install-on-a-test-phone) use the same override
+with their own ID, so wait until the app opens there and shows exercise guides
+and demos before you do this on a phone with real workouts.
 
 ### Move to the new app
 

@@ -74,7 +74,11 @@ first-week notes. Each file has one synthetic 72.5 kg entry and kg settings.
   Install it again over the old one. Deleting the app deletes its workouts.
 - **Bundle ID.** Version 1 uses `dev.integratedsoftware.workoutguy`. Test builds
   used `com.aparke15.WorkoutGuy`. To iOS these are two different apps, each with
-  its own workouts. Check which one you're installing.
+  its own workouts. Check which one you're installing. **Until the company's
+  team exists, use `dev.integratedsoftware.workoutguy.test`** wherever a sitting
+  says "the new bundle ID":
+  [never sign the final ID with a personal team](../../ios/docs/privacy-and-release.md#the-final-id-waits-for-the-companys-team).
+  Sitting 8 needs the final ID.
 - **Fresh install** below means: delete the app from the test phone, then
   install the build.
 - **Test files.** Generate the three files [above](#repeatable-offline-comparison)
