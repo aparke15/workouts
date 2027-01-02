@@ -38,7 +38,7 @@ test("other sign-ins don't mention a new Apple account", async ({ page }) => {
 test("closing Apple's page says Apple, not Google", async ({ page }) => {
   await page.route('**/auth/v1/authorize?*', (route) => {
     const back = new URL(new URL(route.request().url()).searchParams.get('redirect_to')!);
-    back.search = '?error=access_denied&error_description=user_cancelled_authorize';
+    back.search = '?error=user_cancelled_authorize&error_description=';
     return route.fulfill({ status: 302, headers: { location: back.toString() } });
   });
   await page.goto('/');

@@ -469,10 +469,7 @@ You need:
 | 16 | Both | **Sign out**, force-quit and open. Airplane Mode on, force-quit and open. Airplane Mode off | Signed out every time |
 | 17 | 1 | Ask for a code and leave the sign-in sheet open until the code has expired: one hour, unless Supabase's email settings say otherwise. Then type it | It's refused. Still signed out |
 
-If step 1 shows no templates, no written steps or no demo, stop. The test ID
-renames the bundle with the templates and guides, and
-[the old app's update](privacy-and-release.md#update-the-old-app-in-place)
-does the same.
+If step 1 shows no templates, no written steps or no demo, stop.
 
 ##### Lose the answer
 

@@ -94,7 +94,7 @@ unlocked, connected and trusted.
    xcrun devicectl device info details --device "$DEVICE" --json-output "$info" >/dev/null
    udid="$(plutil -extract result.hardwareProperties.udid raw "$info")"
    xcodebuild build -project ios/WorkoutGuy.xcodeproj -scheme WorkoutGuy \
-     PRODUCT_BUNDLE_IDENTIFIER=dev.integratedsoftware.workoutguy.test \
+     WORKOUT_BUNDLE_ID=dev.integratedsoftware.workoutguy.test \
      -configuration Release -destination "platform=iOS,id=$udid" \
      -derivedDataPath "$out" -allowProvisioningUpdates \
      -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM="$TEAM"
@@ -112,8 +112,7 @@ unlocked, connected and trusted.
    ```
 
    If iOS refuses the install, or the app closes at once, stop and keep the
-   message. The test ID also renames WorkoutKit's resource bundle, and no
-   signed build has shown yet that a phone accepts that.
+   message.
 
 5. Repeat steps 1 to 4 for the second phone, then `rm -r "$out"`. The build has
    to run again, because the first one is only signed for the first phone.

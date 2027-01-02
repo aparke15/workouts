@@ -58,3 +58,12 @@ it('gives the production account settings to Release and AppStore builds only', 
   // The values that say which project this is stay out of a public repository.
   for (const name of ['HOST', 'ANON_KEY', 'TURNSTILE_SITE_KEY']) expect(ios('Accounts.example.xcconfig')).toMatch(new RegExp(`^WORKOUT_SYNC_${name} =$`, 'm'));
 });
+
+it('lets a build change the ID of the app alone', () => {
+  // A command line reaches every target. WorkoutKit's resource bundle has an ID too, so only the app reads this
+  // setting (ios/docs/privacy-and-release.md).
+  for (const app of Object.values(settings)) {
+    expect(app).toMatchObject({ PRODUCT_BUNDLE_IDENTIFIER: '"$(WORKOUT_BUNDLE_ID)"', WORKOUT_BUNDLE_ID: 'dev.integratedsoftware.workoutguy' });
+  }
+  for (const owner of ['Project', 'WorkoutGuyUITests']) expect(JSON.stringify(configurations[owner])).not.toContain('WORKOUT_BUNDLE_ID');
+});
