@@ -43,7 +43,7 @@ Back up with **account → back up**: one JSON file with every program, logged s
 ### One-time Supabase setup
 1. Create a project at supabase.com (a separate one from the budget app keeps the two sets of users and data apart).
 2. **SQL editor**: paste and run [`supabase/schema.sql`](supabase/schema.sql). It's safe to run again, and re-running it upgrades an older version in place.
-3. **Authentication → Emails**: new projects can only edit templates with custom SMTP, so set that up first (Gmail with an app password works). Then both **Magic Link** and **Confirm signup** must show the code, e.g.
+3. **Authentication → Emails**: new projects can only edit templates with custom SMTP, so set that up first: [from our own domain](docs/sign-in-email.md), or from Gmail with an app password while trying things out. Then both **Magic Link** and **Confirm signup** must show the code, e.g.
    ```html
    <h2>workout guy sign-in</h2>
    <p>Your code: <strong>{{ .Token }}</strong></p>
@@ -59,7 +59,7 @@ Back up with **account → back up**: one JSON file with every program, logged s
 
 With custom SMTP the email limit starts at 30 an hour (**Authentication → Rate Limits**).
 
-6. **CAPTCHA** (stops scripts from using the sign-in form to send email through your Gmail): create a Turnstile widget in the Cloudflare dashboard (**Turnstile → Add widget**, domain `workout-guy.pages.dev`). In Supabase, **Authentication → Attack Protection → Enable CAPTCHA protection**, provider Turnstile, paste the **secret** key. Add the **site** key to the deploy's environment variables and redeploy:
+6. **CAPTCHA** (stops scripts from using the sign-in form to send email from your address): create a Turnstile widget in the Cloudflare dashboard (**Turnstile → Add widget**, domain `workout-guy.pages.dev`). In Supabase, **Authentication → Attack Protection → Enable CAPTCHA protection**, provider Turnstile, paste the **secret** key. Add the **site** key to the deploy's environment variables and redeploy:
    ```
    VITE_TURNSTILE_SITE_KEY=<site key>
    ```
@@ -103,8 +103,8 @@ With custom SMTP the email limit starts at 30 an hour (**Authentication → Rate
   - **Authentication → URL Configuration**: Site URL and redirect URLs list only `https://workout-guy.pages.dev`.
   - **Authentication → Providers**: email (and Google and Apple, if used) only; anonymous sign-ins and phone off.
   - **Authentication → Email**: email OTP expiry about 600 seconds.
-  - Send from a Gmail account used only for this app.
-  - Two-factor authentication on Supabase, Cloudflare, GitHub and that Google account.
+  - Send codes [from our own domain](docs/sign-in-email.md), with a key that can only send from it. Until then, from a Gmail account used only for this app.
+  - Two-factor authentication on Supabase, Cloudflare, GitHub, Resend and that Google account.
 
 ### Accounts, trainers and clients
 - The app opens on a sign-in page. Signing in and creating an account are the same step: enter an email, type the code.
@@ -203,7 +203,8 @@ The built-in catalog has about 740 exercises: names, how they're logged, the mus
 - `src/domain/library.ts` holds the hand-written entries: the template exercises and the most common lifts, with **aliases** (other names for the same exercise: "rdl", "ohp") and **related** names (variations that are only search hints: "seated calf raise" finds calf raise). These win over everything else.
 - The rest comes from exercise lists (CSV) converted into one JSON file each in `src/data/exercises/`, all in the same format: `{"format": "workout-guy/exercises@1", "source": ..., "exercises": [{"name", "metric", "muscles", "mains", "equipment", "stretch"}]}` (`mains`, how many of the muscles are main ones, is left out when it's 1; `stretch` is left out unless the entry is a stretch or mobility move). Only names, muscles, equipment, how it's logged and whether it's a stretch are kept. `src/domain/catalog.ts` lists the files the app uses (`SOURCES`, earlier ones win) and drops duplicates: of a hand-written name or alias, of one with its equipment in front ("barbell deadlift"), or of an earlier file's entry.
 - **Exercise data by [RepDB (repdb.co)](https://repdb.co).** `exercises.json` was made from its free dataset. Its license allows use inside apps as long as this credit is visible, so the account tab shows it too. It doesn't allow publishing the data, or a changed version of it, as a dataset.
-- **Adding a list**: put the CSV in `local-assets/` and run `pnpm import-exercises local-assets/the-list.csv`. It writes `src/data/exercises/the-list.json` and reports rows it skipped and any muscle or equipment words it didn't recognize (add those to `MUSCLE_WORDS` / `EQUIPMENT_WORDS` in `scripts/import-exercises.ts` and run it again). Columns are found by name (`COLUMNS` in the script), so a list with different headers may need one added there; per-list fixes and rows to leave out go in `FIXES`. Then add the file to `SOURCES`. `exercise-dataset.json` is converted but not used yet: most of what it would add are barbell and cable variations listed with a single muscle.
+- `grid-view.json` was made from the exercise table shared in [this Reddit post](https://www.reddit.com/r/xxfitness/comments/8y0ljg/i_built_a_searchable_database_of_exercises/). Only names, how they're logged, muscles and equipment were taken, no descriptions or pictures.
+- **Adding a list**: put the CSV in `local-assets/` and run `pnpm import-exercises local-assets/the-list.csv`. It writes `src/data/exercises/the-list.json` and reports rows it skipped and any muscle or equipment words it didn't recognize (add those to `MUSCLE_WORDS` / `EQUIPMENT_WORDS` in `scripts/import-exercises.ts` and run it again). Columns are found by name (`COLUMNS` in the script), so a list with different headers may need one added there; per-list fixes and rows to leave out go in `FIXES`. Then add the file to `SOURCES`.
 - Tests check that names and aliases are unique, that every template exercise is in the catalog, that every converted file is valid and exactly as the converter writes it, and that the muscle and equipment lists match the converter's and `library_clean` in `schema.sql`.
 
 - Typing an exercise name suggests matches from the catalog and the shared library. Picking one fills in the name and how it's logged. Any name can still be typed.

@@ -62,7 +62,7 @@ on the command line, signed by the same team that signed the installed app:
 xcodebuild build -project ios/WorkoutGuy.xcodeproj -scheme WorkoutGuy \
   -configuration Release -destination 'generic/platform=iOS' \
   -derivedDataPath "$TMPDIR/old-id" -allowProvisioningUpdates \
-  DEVELOPMENT_TEAM=<team ID> PRODUCT_BUNDLE_IDENTIFIER=com.aparke15.WorkoutGuy
+  DEVELOPMENT_TEAM=<team ID> WORKOUT_BUNDLE_ID=com.aparke15.WorkoutGuy
 app="$TMPDIR/old-id/Build/Products/Release-iphoneos/WorkoutGuy.app"
 plutil -extract CFBundleIdentifier raw "$app/Info.plist"   # com.aparke15.WorkoutGuy
 xcrun devicectl device install app --device <device ID> "$app"
@@ -72,10 +72,10 @@ Check the printed ID before installing. Install over the old app without
 deleting it. If iOS refuses the install, stop: don't delete the app to get
 past the error. Keep the old ID out of the project file.
 
-The override also renames WorkoutKit's nested resource bundle. On a
-simulator the update kept every record and the app found its resources.
-A simulator doesn't check signing, so the phone's own install is the first
-test of that part.
+`WORKOUT_BUNDLE_ID` is the app target's own setting, so only the app's ID
+changes. Don't pass `PRODUCT_BUNDLE_IDENTIFIER`: on the command line it applies
+to every target and also renames WorkoutKit's resource bundle. On a simulator
+the update kept every record. A simulator doesn't check signing.
 
 ### Move to the new app
 

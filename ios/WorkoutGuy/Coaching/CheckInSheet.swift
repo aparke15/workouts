@@ -58,6 +58,7 @@ struct CheckInSheet: View {
                         .accessibilityLabel("\(values.text.utf16.count) of \(Limits.checkIn) characters")
                 }
             }
+            .keyboardDone()
             .navigationTitle("Check-in")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

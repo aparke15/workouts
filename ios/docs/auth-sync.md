@@ -601,6 +601,7 @@ for the remaining cases, including refused writes and conflicting goals.
 | `-syntheticClientLoadFails` | Downloads of the client's space fail with a server error |
 | `-syntheticRevoke` | Revokes every session at launch |
 | `-syntheticPeerRename` | Renames Program A to Winter training on the synthetic server at launch. The first foreground sync must bring the new name to the phone. |
+| `-syntheticClientNote` | Casey, the client of `coach@`, has a workout note in week 1 for the trainer to answer |
 | `-syntheticLibrary` | Two approved exercises in the synthetic shared library, one with a how-to |
 | `-syntheticShortSession` | Access tokens last eight seconds |
 | `-syntheticRefuseSettings` | The server refuses `accountSettings` pushes |
