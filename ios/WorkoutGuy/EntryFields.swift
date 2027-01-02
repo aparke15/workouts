@@ -58,21 +58,30 @@ struct KeyboardDone: ViewModifier {
     @State private var pinned = false
     @Environment(\.workoutTheme) private var theme
 
-    private final class Edited { weak var field: UITextField? }
+    private final class Edited {
+        weak var field: UITextField?
+        /// A field with several lines.
+        weak var text: UITextView?
+        var watches: [NSKeyValueObservation] = []
+    }
 
     func body(content: Content) -> some View {
+        let content = content
+            .background { page }
+            .onReceive(posts(UITextField.textDidBeginEditingNotification)) { begin($0.object) }
+            .onReceive(posts(UITextView.textDidBeginEditingNotification)) { begin($0.object) }
+            .onReceive(posts(UITextView.textDidChangeNotification)) { post in
+                if let text = edited.text, post.object as? UITextView === text { Self.revealLineSoon(of: text) }
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.bottom } action: { _, _ in reveal() }
         if #available(iOS 26, *) {
             let shown = open && below != nil, added = shown ? height : 0
             content
-                .background { page }
-                .onReceive(posts(UITextField.textDidBeginEditingNotification)) { begin($0.object) }
-                .onReceive(posts(UITextView.textDidBeginEditingNotification)) { begin($0.object) }
                 .onReceive(posts(UIResponder.keyboardWillChangeFrameNotification)) { post in
                     let keyboard = post.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
                     let bottom = page.view?.window?.bounds.maxY ?? 0
                     withAnimation(.keyboard) { open = bottom - (keyboard?.minY ?? .infinity) > 100 }
                 }
-                .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.bottom } action: { _, _ in reveal() }
                 .onPreferenceChange(BottomBarHeight.self) { [$pinned] bar in $pinned.wrappedValue = bar > 0 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if shown {
@@ -108,11 +117,17 @@ struct KeyboardDone: ViewModifier {
 
     private func begin(_ object: Any?) {
         below = nil
+        edited.field = nil
+        edited.text = nil
+        edited.watches = []
         // The page's controller is a screen of a navigation stack, a sheet or the app's root.
         var above: UIResponder? = page.view
         while let next = above, !(next is UIViewController) { above = next.next }
         guard let root = (above as? UIViewController)?.view, let field = object as? UIView,
               field.isDescendant(of: root) else { return }
+        if let text = field as? UITextView { follow(text) }
+        // iOS 18 keeps a one-line field above its own bar.
+        guard #available(iOS 26, *) else { return }
         edited.field = field as? UITextField
         below = Self.room
         if let row = row?.view {
@@ -121,9 +136,49 @@ struct KeyboardDone: ViewModifier {
         }
     }
 
+    /// iOS doesn't scroll when a field with several lines grows, or its cursor moves to another line.
+    private func follow(_ text: UITextView) {
+        edited.text = text
+        edited.watches = [
+            text.layer.observe(\.bounds) { [weak text] _, _ in
+                MainActor.assumeIsolated { Self.revealLineSoon(of: text) }
+            },
+            text.observe(\.selectedTextRange) { [weak text] _, _ in
+                MainActor.assumeIsolated { Self.revealLineSoon(of: text) }
+            },
+        ]
+    }
+
+    /// Once the text has its new place.
+    private static func revealLineSoon(of text: UITextView?) {
+        Task { [weak text] in
+            if let text { revealLine(of: text) }
+        }
+    }
+
+    /// Scrolls the line with the cursor to where it can be seen. The whole field may not fit.
+    private static func revealLine(of text: UITextView) {
+        var above = text.superview
+        while let next = above, !(next is UIScrollView) { above = next.superview }
+        guard text.isFirstResponder, let list = above as? UIScrollView, !list.isTracking,
+              let cursor = text.selectedTextRange, cursor.isEmpty else { return }
+        // Past its last line the field scrolls too, or is about to grow. Both end up here again.
+        let line = text.caretRect(for: cursor.end).intersection(text.bounds)
+        guard !line.isNull, !line.isInfinite else { return }
+        let place = text.convert(line, to: list), inset = list.adjustedContentInset
+        var end = list.bounds.maxY - inset.bottom
+        // From iOS 26 on, the bar keeps this room itself.
+        if #unavailable(iOS 26) { end -= room }
+        let covered = place.maxY - end, over = list.bounds.minY + inset.top - place.minY
+        guard covered > 0 || over > 0 else { return }
+        list.setContentOffset(CGPoint(x: list.contentOffset.x, y: list.contentOffset.y + (covered > 0 ? covered : -over)),
+                              animated: true)
+    }
+
     /// Scrolls the edited field out from under the bars. iOS does the same, but only once the keyboard
     /// is up, and until then the field would be covered.
     private func reveal() {
+        if let text = edited.text { return Self.revealLine(of: text) }
         var above = edited.field?.superview
         while let next = above, !(next is UIScrollView) { above = next.superview }
         guard let field = edited.field, field.isFirstResponder, let list = above as? UIScrollView else { return }

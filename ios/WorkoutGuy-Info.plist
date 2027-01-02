@@ -20,6 +20,8 @@
 		<key>UIColorName</key>
 		<string>LaunchBackground</string>
 	</dict>
+	<key>WorkoutSyncApple</key>
+	<string>$(WORKOUT_APPLE_SIGN_IN)</string>
 	<key>WorkoutSyncCallbackScheme</key>
 	<string>$(WORKOUT_SYNC_CALLBACK_SCHEME)</string>
 </dict>

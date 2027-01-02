@@ -116,7 +116,7 @@ async function run(confirmation?: Confirmation): Promise<void> {
   }
   listed.signedIn(user?.id);
   if (!user) {
-    setSyncStatus({ phase: 'signed-out', message: 'not signed in', email: undefined, accountType: undefined, space: undefined, spaces: undefined, lastSyncedAt: undefined });
+    setSyncStatus({ phase: 'signed-out', message: 'not signed in', email: undefined, apple: undefined, accountType: undefined, space: undefined, spaces: undefined, lastSyncedAt: undefined });
     return;
   }
   const session = listed.session();
@@ -205,7 +205,7 @@ async function show(user: sb.User) {
   const { known, origin } = await db.transaction('r', db.settings, async () => ({
     known: await life.shown(), origin: await spaceIdentity(),
   }));
-  setSyncStatus({ email: user.email, space: known, accountType: await life.accountType(), lastSyncedAt: getSyncStatus().lastSyncedAt ?? (await storedLastSynced()) });
+  setSyncStatus({ email: user.email, apple: user.apple, space: known, accountType: await life.accountType(), lastSyncedAt: getSyncStatus().lastSyncedAt ?? (await storedLastSynced()) });
   return { known, origin };
 }
 
@@ -311,6 +311,8 @@ export function startSync(): () => void {
 // ---------- account and space actions ----------
 
 export const signInWithGoogle = () => sb.signInWithGoogle();
+
+export const signInWithApple = () => sb.signInWithApple();
 
 export async function signInWithGoogleToken(idToken: string, rawNonce: string): Promise<void> {
   await sb.signInWithGoogleToken(idToken, rawNonce);
@@ -621,6 +623,9 @@ export async function refreshLibrary(force = false): Promise<void> {
 
 export const libraryIsAdmin = () => sb.libraryIsAdmin();
 export const libraryPending = () => sb.libraryPending();
+/** What everyone has now, for an admin to withdraw from. Fresh, not this phone's copy. */
+export const libraryApproved = async (): Promise<SharedEntry[]> =>
+  ((await sb.libraryList()) ?? []).map(parseSharedEntry).filter((x): x is SharedEntry => x?.status === 'approved');
 
 export async function libraryReview(...args: Parameters<typeof sb.libraryReview>): Promise<void> {
   await sb.libraryReview(...args);

@@ -252,6 +252,71 @@ extension ControlsTests {
         }
     }
 
+    /// A note grows with its text. iOS doesn't scroll for that, so the line being typed went behind Done.
+    func testDoneLeavesTheLineOfANoteBeingTypedAlone() {
+        continueAfterFailure = false
+        let fixture = ControlsFixture(), app = fixture.app
+        fixture.open(.empty)
+        // At this size the note is taller than what the keyboard leaves of the page.
+        app.terminate()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        let options = app.buttons["Workout options"].firstMatch
+        XCTAssertTrue(options.waitForExistence(timeout: 10))
+        for _ in 0..<6 where !options.settlesOnScreen() { app.swipeUp(velocity: .slow) }
+        options.tap()
+        fixture.tap("Workout note")
+        let empty = app.textFields["Workout note"].firstMatch, done = app.buttons["keyboard.done"].firstMatch
+        XCTAssertTrue(empty.waitForExistence(timeout: 5))
+        empty.focus()
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        // Its name is its placeholder, which goes with the first letter.
+        let note = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        let cancel = app.buttons["Cancel"].firstMatch
+
+        // One line that wraps, then lines of their own. The cursor is in the last one.
+        var text = "Keep both elbows close to the body"
+        note.typeText(text)
+        note.expectText(text)
+        settle { note.frame.maxY <= done.frame.minY }
+        capture("note-wrapped")
+        XCTAssertLessThanOrEqual(note.frame.maxY, done.frame.minY, "wrapped")
+        note.typeText("\nTwo\nThree\nFour\nFive")
+        text += "\nTwo\nThree\nFour\nFive"
+        note.expectText(text)
+        settle { note.frame.maxY <= done.frame.minY }
+        capture("note-typed")
+        XCTAssertLessThanOrEqual(note.frame.maxY, done.frame.minY, "typed")
+        XCTAssertLessThan(note.frame.minY, cancel.frame.maxY, "The note must be too tall to fit, or this checks nothing")
+
+        // Hold the space bar and drag, to move the cursor up to the first line. Typing there keeps it in view.
+        let space = app.keyboards.keys["space"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        space.press(forDuration: 1, thenDragTo: space.withOffset(CGVector(dx: 0, dy: -600)),
+                    withVelocity: .slow, thenHoldForDuration: 1)
+        for step in ["moved", "edited"] {
+            if step == "edited" {
+                note.typeText("x")
+                XCTAssertFalse((note.value as? String ?? "").hasSuffix("x"), "The cursor must have left the last line")
+            }
+            settle { note.frame.minY >= cancel.frame.maxY }
+            capture("note-first-line-\(step)")
+            XCTAssertGreaterThanOrEqual(note.frame.minY, cancel.frame.maxY, "first line, \(step)")
+            XCTAssertLessThan(note.frame.minY, done.frame.minY, "first line, \(step)")
+        }
+    }
+
+    private func settle(_ done: () -> Bool) {
+        let deadline = Date.now.addingTimeInterval(3)
+        while !done(), Date.now < deadline { RunLoop.current.run(until: .now.addingTimeInterval(0.1)) }
+    }
+
+    private func capture(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIApplication().screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     /// Taps a number of the set, types 1 and adds a step. Each time, from the bottom up, Done, Log set and
     /// the number with its buttons must be in full view and take taps.
     private func edit(_ field: XCUIElement, to sum: String, _ app: XCUIApplication, _ size: String) {

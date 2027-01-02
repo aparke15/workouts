@@ -14,6 +14,8 @@ struct AccountProblem: Identifiable, Equatable {
     var confirmDiscard = false
     /// The owner may never get back in. Offer to remove their data here.
     var confirmRemoval = false
+    /// A deletion ended without ending Apple's access. Offer Apple's steps.
+    var apple = false
 }
 
 /// The app's account shell over AccountService (ios/docs/auth-sync.md).
@@ -61,6 +63,7 @@ final class AccountModel {
     @ObservationIgnored private var monitor: NWPathMonitor?
     @ObservationIgnored private var lastShown: (account: String, space: AccountSpace)?
     @ObservationIgnored private var captchaCount = 0
+    @ObservationIgnored private var appleNotices: Task<Void, Never>?
     private(set) var verificationPage: SignInVerification?
     private(set) var configured = false
     @ObservationIgnored private var coach: CoachingCoordinator?
@@ -108,7 +111,10 @@ final class AccountModel {
             }
         }
         #endif
-        if configured { watchNetwork() }
+        if configured {
+            watchNetwork()
+            watchAppleAccess()
+        }
     }
 
     private func makeEnvironment() -> AccountEnvironment {
@@ -128,6 +134,7 @@ final class AccountModel {
                 verificationPage = VerificationFixture.page
             }
             options.google = !arguments.contains("-syntheticNoGoogle")
+            options.apple = arguments.contains("-syntheticApple")
             if arguments.contains("-syntheticShortSession") { options.sessionLifetime = 8_000 }
             options.refuseSettings = arguments.contains("-syntheticRefuseSettings")
             options.departures = !arguments.contains("-syntheticOldServer")
@@ -231,6 +238,7 @@ final class AccountModel {
         loadingRetry?.cancel()
         guard active, service != nil, configured else { return }
         sync()
+        checkAppleAccess()
         periodic = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.periodicInterval)
@@ -405,6 +413,85 @@ final class AccountModel {
         sync()
     }
 
+    /// Apple's own sheet. Closing it is a choice, not a failure, so it only
+    /// returns to the sign-in screen.
+    func signInWithApple(_ controller: AuthorizationController) {
+        run(user: true) { [weak self] service, _ in
+            let request = try await service.beginApple()
+            do {
+                let result = try await self?.authorizeApple(controller, nonce: request.nonce)
+                return try await service.finishApple(request.attempt, token: result?.token)
+            } catch AccountError.cancelled {
+                return await service.snapshot()
+            } catch {
+                _ = await service.cancelSignIn()
+                throw error
+            }
+        }
+        sync()
+    }
+
+    private func authorizeApple(_ controller: AuthorizationController, nonce: String?) async throws -> AppleAuthorization? {
+        #if DEBUG
+        if synthetic != nil {
+            let arguments = ProcessInfo.processInfo.arguments
+            if arguments.contains("-syntheticAppleCancel") { return nil }
+            if arguments.contains("-syntheticAppleMissing") { throw AccountError.appleAccountMissing }
+            return AppleAuthorization(token: nonce.map(SyntheticAccountServer.appleToken),
+                                      code: SyntheticAccountServer.appleCode)
+        }
+        #endif
+        return try await AppleSheet.authorize(controller, nonce: nonce)
+    }
+
+    /// The step before deleting an account. Call it inside the deletion's own
+    /// turn in the queue, right before the server deletes. It never throws:
+    /// after `.byHand`, delete anyway and offer `AppleAccess.help`. Nil means
+    /// this account has no Apple identity (ios/docs/apple-sign-in.md).
+    func revokeAppleBeforeDeletion(_ service: AccountService, controller: AuthorizationController) async -> AppleRevocation? {
+        let now = await service.snapshot()
+        guard now.identity?.appleUser != nil, let scope = now.context?.scope else { return nil }
+        guard now.appleAvailable else { return .byHand }
+        let result = try? await authorizeApple(controller, nonce: nil)
+        return await service.revokeApple(code: result?.code, from: scope)
+    }
+
+    // MARK: Apple access removed in the person's Apple settings
+
+    private func watchAppleAccess() {
+        appleNotices = Task { [weak self] in
+            let name = ASAuthorizationAppleIDProvider.credentialRevokedNotification
+            for await _ in NotificationCenter.default.notifications(named: name).map({ _ in () }) {
+                self?.checkAppleAccess()
+            }
+        }
+    }
+
+    /// Asked outside the queue, so a slow answer never holds up sync. The
+    /// service ignores an answer about anyone but the person signed in now.
+    private func checkAppleAccess() {
+        guard snapshot.appleAvailable, snapshot.phase == .ready, let identity = snapshot.identity, identity.appleOnly,
+              let user = identity.appleUser else { return }
+        Task { [weak self] in
+            guard let self, await self.appleAccessRemoved(user) else { return }
+            self.run { [weak self] service, _ in
+                let next = await service.appleAccessRemoved(user: user)
+                if next.phase == .locked(.signInAgain) {
+                    self?.problem = AccountProblem(title: "Apple access was removed",
+                                                   message: "Sign in with Apple is turned off for workout guy in your Apple Account settings, so this iPhone closed your account. Sign in with Apple again to open it. Unsent changes stay on this iPhone.")
+                }
+                return next
+            }
+        }
+    }
+
+    private func appleAccessRemoved(_ user: String) async -> Bool {
+        #if DEBUG
+        if synthetic != nil { return ProcessInfo.processInfo.arguments.contains("-syntheticAppleRevoked") }
+        #endif
+        return await AppleSheet.accessRemoved(user: user)
+    }
+
     // MARK: onboarding and transitions
 
     func chooseAccountType(_ type: AccountType) {
@@ -509,6 +596,7 @@ final class AccountModel {
 
     // MARK: deleting the account
 
+    static let appleByHand = "Apple still lists workout guy under Sign in with Apple. You can remove it in your Apple Account settings."
     static let deletedMessage = "Everything in it was deleted, and nothing from it is left on this iPhone. You can keep using the app signed out."
 
     func startDeletion() {
@@ -536,15 +624,23 @@ final class AccountModel {
 
     /// Only after the typed confirmation. A deletion without an answer yet
     /// closes the sheet, and AccountGateView takes over.
-    func deleteAccount() {
+    func deleteAccount(_ appleSheet: AuthorizationController) {
         deletionProblem = nil
         guard deletionReview != nil, let scope = snapshot.context?.scope else { return }
-        run(user: true, finished: { [weak self] in self?.deletionStopped($0) }) { service, online in
-            // Revoke Sign in with Apple here (feat/sign-in-with-apple). It
-            // needs Apple's sheet, and the account is deleted even if it fails.
-            try await service.deleteAccount(from: scope, online: online)
+        run(user: true, finished: { [weak self] in self?.deletionStopped($0) }) { [weak self] service, online in
+            // Offline nothing is deleted, so Apple isn't asked either. The
+            // account is deleted even if Apple's access can't be ended.
+            if online { self?.appleNeedsHand = await self?.revokeAppleBeforeDeletion(service, controller: appleSheet) == .byHand }
+            return try await service.deleteAccount(from: scope, online: online)
         }
     }
+
+    /// The last deletion couldn't end Apple's access, so its ending shows
+    /// Apple's steps. Saved, because that ending can come after a relaunch.
+    private(set) var appleNeedsHand = UserDefaults.standard.bool(forKey: appleNeedsHandKey) {
+        didSet { UserDefaults.standard.set(appleNeedsHand, forKey: Self.appleNeedsHandKey) }
+    }
+    private static let appleNeedsHandKey = "account.appleNeedsHand"
 
     private func deletionStopped(_ error: Error?) {
         guard snapshot.phase == .ready else {
@@ -652,15 +748,17 @@ final class AccountModel {
         }
         // The open sheet shows how its own deletion ended.
         if !deletingAccount, next.accountDeleted, !snapshot.accountDeleted {
-            deletionNotice = AccountProblem(title: "Your account was deleted", message: Self.deletedMessage)
+            deletionNotice = AccountProblem(title: "Your account was deleted", message: Self.deletedMessage, apple: appleNeedsHand)
         } else if !deletingAccount, case .deleting = snapshot.phase, next.phase == .ready {
             deletionNotice = AccountProblem(title: "Your account wasn’t deleted",
                                             message: "The server refused, so nothing was deleted. You can try again from Account.")
         }
+        let opened = snapshot.phase != .ready && next.phase == .ready
         snapshot = next
         announce()
         scheduleLoadingRetry()
         await settleTraining(reload: synced)
+        if opened { checkAppleAccess() }
         if synced, next.lastSyncedAt != nil { refreshLibrary() }
     }
 
@@ -820,6 +918,7 @@ final class AccountModel {
         case .captchaRequired?: "The verification didn’t go through. Try again."
         case .staleAttempt?, .expired?: "That sign-in expired. Start again."
         case .cancelled?: "Google sign-in was cancelled."
+        case .appleAccountMissing?: "This iPhone needs an Apple Account for this. Sign in to one in Settings, or use your email instead."
         case .offline?: "Your workouts stay on this iPhone. Try again when you’re connected."
         case .refused?: "Too many attempts. Wait a little and try again."
         case .blocked?: AccountError.blockedMessage

@@ -18,6 +18,9 @@ public struct LiveSyncConfiguration: Sendable, Equatable {
     public let callbackScheme: String
     public let captchaRequired: Bool
     public let google: Bool
+    /// True only in a build signed with the Sign in with Apple entitlement
+    /// (the AppStore configuration). See ios/docs/apple-sign-in.md.
+    public let apple: Bool
 
     public init?(info: [String: Any]) {
         guard let text = info["WorkoutSyncURL"] as? String, let url = URL(string: text),
@@ -42,6 +45,8 @@ public struct LiveSyncConfiguration: Sendable, Equatable {
         callbackScheme = scheme
         captchaRequired = captcha.boolValue
         google = googleEnabled
+        // A build setting, so it reaches the plist as text.
+        apple = info["WorkoutSyncApple"] as? String == "YES"
     }
 }
 
@@ -59,7 +64,8 @@ extension AccountEnvironment {
             google = (scheme, authorize)
         }
         return AccountEnvironment(remote: transport, vault: KeychainSessionVault(namespace: namespace),
-                                  captchaRequired: configuration.captchaRequired, google: google, now: now)
+                                  captchaRequired: configuration.captchaRequired, google: google,
+                                  apple: configuration.apple, now: now)
     }
 }
 
@@ -233,7 +239,17 @@ package struct SupabaseSessionTransport: SessionTransport {
         } else { throw SessionError.unavailable }
         // Refresh a minute ahead, as supabase-js does, without going below now.
         if expiresAt - 60_000 > now() { expiresAt -= 60_000 }
-        return SessionCredentials(account: account, access: access, refresh: refresh, expiresAt: expiresAt)
+        return SessionCredentials(account: account, access: access, refresh: refresh, expiresAt: expiresAt,
+                                  identity: Self.identity(value["user"]))
+    }
+
+    static func identity(_ user: RecordValue) -> SignInIdentity? {
+        guard let providers = user["app_metadata"]["providers"].elements?.compactMap(\.text), !providers.isEmpty
+        else { return nil }
+        let apple = user["identities"].elements?.first { $0["provider"].text == "apple" }
+        // `id` is Apple's own identifier. `identity_id` is the auth server's row.
+        return SignInIdentity(appleOnly: providers.allSatisfy { $0 == "apple" },
+                              appleUser: apple?["identity_data"]["sub"].text ?? apple?["id"].text)
     }
 
     private static func security(_ captcha: String?) -> RecordValue? {
@@ -272,6 +288,25 @@ package struct SupabaseSessionTransport: SessionTransport {
         let body: RecordValue = ["auth_code": .string(code), "code_verifier": .string(verifier)]
         return try await credentials(exchange(
             request("POST", url("auth/v1/token", [("grant_type", "pkce")]), body: body), .auth))
+    }
+
+    package func exchangeApple(token: String, nonce: String) async throws -> SessionCredentials {
+        let body: RecordValue = ["provider": "apple", "id_token": .string(token), "nonce": .string(nonce)]
+        do {
+            return try await credentials(exchange(
+                request("POST", url("auth/v1/token", [("grant_type", "id_token")]), body: body), .auth))
+        } catch let error as SessionError where [.invalidCode, .unauthorized, .staleAttempt].contains(error) {
+            // These say something about a code or a session. Here there is neither.
+            throw SessionError.unavailable
+        }
+    }
+
+    /// supabase/functions/apple-revoke, the only call that isn't GoTrue or PostgREST.
+    package func revokeApple(code: String, access: String) async throws -> Bool {
+        let reply = try await fetch(request("POST", url("functions/v1/apple-revoke"), body: ["code": .string(code)],
+                                            bearer: access), .rest).value
+        guard case .bool(let revoked) = reply["revoked"] else { throw SessionError.unavailable }
+        return revoked
     }
 
     package func resume(_ saved: SessionCredentials) async throws -> SessionCredentials {

@@ -1,3 +1,4 @@
+import { hiddenDetail, trainerName } from '../../domain/hiddenEmail';
 import { useState } from 'react';
 import { spaceLabel, useSyncStatus, type SpaceInfo } from '../../sync/status';
 import { showToast } from '../toast';
@@ -116,7 +117,7 @@ export function SpacesSheet({ open, initial = 'list', onClose }: { open: boolean
               {clients.map((sp) => row(sp, sp.name, sp.members < 2 ? "hasn't joined yet" : undefined))}
             </SpaceGroup>
           )}
-          {trainers.length > 0 && <SpaceGroup title={trainers.length === 1 ? 'your trainer' : 'your trainers'}>{trainers.map((sp) => row(sp, sp.trainerEmail ?? 'your trainer'))}</SpaceGroup>}
+          {trainers.length > 0 && <SpaceGroup title={trainers.length === 1 ? 'your trainer' : 'your trainers'}>{trainers.map((sp) => row(sp, trainerName(sp.trainerEmail), hiddenDetail(sp.trainerEmail)))}</SpaceGroup>}
           {s.accountType === 'trainer' ? (
             <div className="grid grid-cols-2 gap-2">
               <Button onClick={() => setMode('add')}>+ add a client</Button>

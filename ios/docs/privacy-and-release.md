@@ -2,6 +2,17 @@
 
 [Back to the iPhone guide](../README.md)
 
+## Policy and support
+
+The policy and support pages are web pages, built from
+[privacy.html](../../src/legal/privacy.html) and
+[support.html](../../src/legal/support.html). [SupportView.swift](../WorkoutGuy/SupportView.swift)
+links to them from the Account tab, the sign-in sheet and the account gate,
+so the policy is readable before signing in. Offline, or with no mail app,
+the app shows the address and offers to copy it. The card on the Account tab
+also credits RepDB for the exercise data. Its license asks for that link, in
+those words.
+
 ## Privacy manifest
 
 [PrivacyInfo.xcprivacy](../WorkoutGuy/PrivacyInfo.xcprivacy) covers the app

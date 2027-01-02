@@ -53,13 +53,13 @@ public struct CoachingSpace: Sendable, Equatable, Identifiable {
     /// What the space is called from this account's side (spaceLabel).
     public var label: String {
         if personal { return "my programs" }
-        if role == .client { return "training with \(trainerEmail ?? "your trainer")" }
+        if role == .client { return "training with \(HiddenEmail.shown(trainerEmail) ?? "your trainer")" }
         return "\(name) (client)"
     }
 
     /// The other person, as the confirmations name them.
     public var counterpart: String {
-        role == .client ? (trainerEmail ?? "your trainer") : name
+        role == .client ? (HiddenEmail.shown(trainerEmail) ?? "your trainer") : name
     }
 }
 

@@ -145,6 +145,80 @@ final class SharedLibraryTests: XCTestCase {
         tap("Cancel")
     }
 
+    /// The how-to fields take several lines, and grow with them. The bar with Done ends above the
+    /// keyboard, and the line being typed has to stay above that bar.
+    func testDoneNeverCoversTheHowToFieldBeingEdited() {
+        launch(["-syntheticAccount", "-syntheticLibrary"])
+        signIn()
+        addToProgramA()
+        type("Synthetic hip loop", into: "Exercise name")
+        tap("Done")
+        reveal(app.buttons["share.howTo"].firstMatch)
+        tap("share.howTo")
+        let done = app.buttons["keyboard.done"].firstMatch
+        for section in ["setup", "steps", "cues", "mistakes"] {
+            let field = any("share.howTo.\(section)")
+            reveal(field)
+            field.focus()
+            see(done)
+            capture("how-to-\(section)-opened")
+            expect(field, above: done, "\(section) when opened")
+            field.typeText("One\nTwo\nThree\nFour")
+            field.expectText("One\nTwo\nThree\nFour")
+            capture("how-to-\(section)-typed")
+            expect(field, above: done, "\(section) with four lines")
+            done.tap()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 4))
+        }
+        tap("Cancel")
+    }
+
+    /// Gives the page a moment to scroll.
+    private func expect(_ field: XCUIElement, above bar: XCUIElement, _ message: String, line: UInt = #line) {
+        let deadline = Date.now.addingTimeInterval(3)
+        while field.frame.maxY > bar.frame.minY, Date.now < deadline {
+            RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+        }
+        XCTAssertLessThanOrEqual(field.frame.maxY, bar.frame.minY, message, line: line)
+    }
+
+    func testReportingIsOfferedOnlyOnWhatOthersShared() {
+        launch(["-syntheticAccount", "-syntheticLibrary"])
+        signIn()
+        let report = any("library.report")
+
+        // With a how-to, the link is at its end.
+        addToProgramA()
+        type("Synthetic corner", into: "Exercise name")
+        see(app.buttons["Synthetic corner twist"], timeout: 12)
+        tap("Synthetic corner twist")
+        tap("Done")
+        tap("guide.library")
+        see(app.staticTexts["guide.name"])
+        reveal(report)
+        capture("report-guide")
+        tap("guide.done")
+        tap("Cancel")
+
+        // Without one, it is where the exercise is described.
+        addToProgramA()
+        type("Synthetic sled row", into: "Exercise name")
+        see(report)
+        capture("report-form")
+        tap("Cancel")
+
+        // A built-in exercise was written by us.
+        addToProgramA()
+        type("Bench press", into: "Exercise name")
+        tap("Done")
+        tap("guide.library")
+        see(app.staticTexts["guide.name"])
+        reveal(app.staticTexts["guide.notice"])
+        XCTAssertFalse(report.exists)
+        tap("guide.done")
+        tap("Cancel")
+    }
+
     private func checkWaiting() {
         addToProgramA()
         type("Synthetic hip loop", into: "Exercise name")

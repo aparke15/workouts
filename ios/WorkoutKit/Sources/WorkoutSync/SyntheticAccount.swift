@@ -18,6 +18,7 @@ import WorkoutStore
 ///   their trainer pat@, and "Lee plan" for a client who hasn't joined yet.
 /// - any other name@ is a new account with no space or account type.
 /// - Google signs in as a separate account with "Program G".
+/// - Apple signs in as a new account of its own, as with a hidden address.
 /// - blocked@ can't sign in.
 /// The code is always 000000. coach@ and client@ also have the password
 /// "synthetic-password", like the listed accounts on the server. CAPTCHA responses start with "synthetic-captcha-".
@@ -25,6 +26,7 @@ public final class SyntheticAccountServer: Sendable {
     public struct Options: Sendable, Equatable {
         public var captchaRequired = false
         public var google = true
+        public var apple = false
         /// Refuse account settings pushes, to show refused edits.
         public var refuseSettings = false
         public var sessionLifetime: Int64 = 3_600_000
@@ -285,6 +287,14 @@ public final class SyntheticAccountServer: Sendable {
 
     // MARK: identities and seed data
 
+    static let appleAccount = "synthetic-apple"
+    public static let appleUser = "synthetic-apple-user"
+    /// The authorization code Apple's sheet would return with the token.
+    public static let appleCode = "synthetic-apple-code"
+
+    /// The ID token Apple would sign for this request.
+    public static func appleToken(nonce: String) -> String { "synthetic-apple-token." + nonce }
+
     static func account(email: String) -> String? {
         let parts = email.lowercased().split(separator: "@", omittingEmptySubsequences: false)
         guard parts.count == 2, parts[1] == "example.invalid", (1...20).contains(parts[0].count),
@@ -367,7 +377,10 @@ public final class SyntheticAccountServer: Sendable {
         state.access[access] = account
         state.refresh[refresh] = account
         return SessionCredentials(account: account, access: access, refresh: refresh,
-                                  expiresAt: now() + options.sessionLifetime)
+                                  expiresAt: now() + options.sessionLifetime,
+                                  identity: account == Self.appleAccount
+                                      ? SignInIdentity(appleOnly: true, appleUser: Self.appleUser)
+                                      : SignInIdentity(appleOnly: false, appleUser: nil))
     }
 
     func requireOnline(_ state: State) throws {
@@ -422,6 +435,22 @@ extension SyntheticAccountServer: SessionTransport {
             guard code == Self.googleCode, current.challenge == digest else { throw SessionError.staleAttempt }
             current.challenge = nil
             return issue("synthetic-google", &current)
+        }
+    }
+
+    package func exchangeApple(token: String, nonce: String) async throws -> SessionCredentials {
+        try mutate("apple") { current in
+            try requireOnline(current)
+            guard token == Self.appleToken(nonce: AppleChallenge.hash(nonce)) else { throw SessionError.unavailable }
+            return issue(Self.appleAccount, &current)
+        }
+    }
+
+    package func revokeApple(code: String, access: String) async throws -> Bool {
+        try mutate("revokeApple") { current in
+            try requireOnline(current)
+            guard current.access[access] == Self.appleAccount else { throw SessionError.unavailable }
+            return code == Self.appleCode
         }
     }
 
@@ -749,7 +778,7 @@ extension AccountEnvironment {
             google = (SyntheticAccountServer.callbackScheme, authorize)
         }
         return AccountEnvironment(remote: server, vault: vault, captchaRequired: server.options.captchaRequired,
-                                  google: google, now: server.now)
+                                  google: google, apple: server.options.apple, now: server.now)
     }
 }
 #endif

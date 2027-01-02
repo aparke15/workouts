@@ -37,10 +37,16 @@ test("if Google's script can't load, the redirect button takes its place", async
   await expect(page.getByRole('button', { name: 'Sign in with Google (stand-in)' })).toHaveCount(0);
 });
 
-test('a failed Google sign-in says so and tidies the address', async ({ page }) => {
-  await page.goto('/?error=access_denied&error_description=user+denied+access');
-  await expect(page.getByRole('status')).toContainText('google sign-in was cancelled');
-  expect(new URL(page.url()).search).toBe('');
+test('a cancelled or failed Google sign-in says so and tidies the address', async ({ page }) => {
+  // Supabase passes a cancel on with an empty description, and calls some of its own refusals access_denied too.
+  for (const [query, message] of [
+    ['error=access_denied&error_description=', 'sign-in was cancelled'],
+    ['error=access_denied&error_code=provider_email_needs_verification&error_description=Unverified+email+with+google', 'sign-in failed: Unverified email with google'],
+  ]) {
+    await page.goto(`/?${query}#${query}&sb=`);
+    await expect(page.getByRole('status')).toContainText(message!);
+    expect(page.url()).toBe(new URL('/', page.url()).href);
+  }
 });
 
 test('coming back from Google to a blocked account says so', async ({ page }) => {

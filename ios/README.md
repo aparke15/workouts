@@ -34,8 +34,8 @@ Use [synthetic fixtures](../fixtures/parity/README.md) for every rehearsal.
 | Programs | [Week navigation and editing](docs/program-editing.md), [lineup, drafts, set types and results](docs/programs.md), [workout corrections](docs/workout-corrections.md) |
 | Progress | [Using the app](docs/feature-guide.md), [weekly trends](docs/weekly-progress.md), [exercise history](docs/exercise-history.md), [muscle maps](docs/muscle-map.md), [body measurements](docs/body-measurements.md) |
 | Library | [Guides](docs/guides.md), [demo player](docs/demo-player.md) |
-| Account | [Files and settings](docs/files-settings.md), [phone backups and program files](docs/phone-backups.md), [themes](docs/themes.md), [trainer and client](docs/trainer-client.md) |
-| Release | [Privacy manifest, version and bundle ID](docs/privacy-and-release.md), [device setup](docs/device-setup.md) |
+| Account | [Files and settings](docs/files-settings.md), [phone backups and program files](docs/phone-backups.md), [themes](docs/themes.md), [trainer and client](docs/trainer-client.md), [Sign in with Apple](docs/apple-sign-in.md) |
+| Release | [Privacy, support, version and bundle ID](docs/privacy-and-release.md), [device setup](docs/device-setup.md) |
 | App Store | [Screenshots](AppStore/README.md), [listing and review](../docs/app-store/README.md) |
 | Design | [Theme coverage](docs/ui-polish.md), [visual comparisons](docs/offline-training.md) |
 
