@@ -82,6 +82,34 @@ extension XCUIApplication {
         if alerts.firstMatch.exists { RunLoop.current.run(until: .now.addingTimeInterval(0.6)) }
     }
 
+    /// Types lines at the end of a field that grows with them. iOS doesn't scroll for that.
+    func typeLines(_ count: Int, into field: XCUIElement, line: UInt = #line) {
+        for _ in 0..<20 where !field.exists || !field.isHittable || field.isUnderHomeBar { swipeUp() }
+        XCTAssertTrue(field.isHittable, line: line)
+        // What is behind the pinned Log set button or the tab bar counts as hittable too.
+        for _ in 0..<4 where field.frame.midY > frame.height * 0.6 { swipeUp(velocity: .slow) }
+        field.focus(atEnd: true)
+        XCTAssertTrue(buttons["keyboard.done"].firstMatch.waitForExistence(timeout: 5), line: line)
+        field.typeText((1...count).map { "\nLine \($0)" }.joined())
+        let deadline = Date.now.addingTimeInterval(3)
+        while field.frame.maxY > editingBottom(below: field), Date.now < deadline {
+            RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+        }
+    }
+
+    /// The cursor is in the field's last line. The keyboard's own frame is no help here: XCTest
+    /// leaves out its row of suggestions.
+    func checkLineAboveDone(_ field: XCUIElement, line: UInt = #line) {
+        XCTAssertLessThanOrEqual(field.frame.maxY, editingBottom(below: field), line: line)
+    }
+
+    /// Where the bars above the keyboard begin: Done, or a pinned Log set on top of it.
+    private func editingBottom(below field: XCUIElement) -> CGFloat {
+        let done = buttons["keyboard.done"].firstMatch.frame.minY, log = buttons["workout.log"].firstMatch
+        guard log.exists, log.frame.minY > field.frame.minY else { return done }
+        return min(done, log.frame.minY)
+    }
+
     func expandWorkoutDay(_ name: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
         let previews = buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'workout.preview.'"))
         let day = name.map { previews.matching(NSPredicate(format: "label CONTAINS[c] %@", $0)).firstMatch }

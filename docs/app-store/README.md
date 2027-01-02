@@ -15,8 +15,6 @@ What to enter in App Store Connect for version 1 of the iPhone app. Apple's rule
 | --- | --- |
 | **Name** | Not final. It is chosen with the owner, outside this repository |
 | **Reviewer sign-in** | A password that works only for the demo accounts. [Comparison](review.md#how-the-reviewer-signs-in) |
-| **EU trader status** | The owner declares it. [What Apple asks for](answers.md#eu-trader-status) |
-| **Age rating** | Raise the calculated 9+ to 13+, to match the privacy policy. [Answers](answers.md#age-rating) |
 
 ## Decided
 
@@ -24,6 +22,8 @@ What to enter in App Store Connect for version 1 of the iPhone app. Apple's rule
 - Accounts are optional on the iPhone. Signing in adds sync and coaching.
 - The support and privacy pages are live at the addresses in the listing ([#316](https://github.com/aparke15/workouts/pull/316)).
 - Shared exercises can be reported, withdrawn and their sender blocked. [Details](answers.md#user-generated-content-rules)
+- Age rating 13+, raised from the calculated 9+ to match the privacy policy. [Answers](answers.md#age-rating)
+- Version 1 is sold in the EU too. The company declares itself a trader, which makes its address, phone number and email public there. [What Apple asks for](answers.md#eu-trader-status)
 
 ## Blocks submission
 

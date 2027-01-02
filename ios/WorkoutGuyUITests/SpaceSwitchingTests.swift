@@ -117,6 +117,42 @@ final class SpaceSwitchingTests: XCTestCase {
         }
     }
 
+    func testTheReplyLineBeingTypedStaysInView() { reply([]) }
+    func testTheReplyLineBeingTypedStaysInViewAtTheLargestText() {
+        reply(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+    }
+
+    /// A trainer answers their client's note in the workout.
+    private func reply(_ size: [String]) {
+        open("coach@example.invalid", ["-syntheticClientNote"])
+        tap("workout.space")
+        tap("spaces.row.space-coach")
+        shows("Casey (client)", "Coach plan", not: ["Own plan"])
+        tap("Start A")
+        let log = app.buttons["workout.log"]
+        XCTAssertTrue(log.waitForExistence(timeout: 8))
+        if !size.isEmpty {
+            app.terminate()
+            app.launchArguments += size
+            app.launch()
+            XCTAssertTrue(log.waitForExistence(timeout: 15))
+        }
+        let field = app.textFields["note.reply.field"].firstMatch
+        app.typeLines(6, into: field)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "reply" + (size.isEmpty ? "" : ", largest")
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.checkLineAboveDone(field)
+
+        tap("keyboard.done")
+        let send = app.buttons["note.reply.send"].firstMatch
+        for _ in 0..<4 where !send.settlesOnScreen() || send.isUnderHomeBar { app.swipeUp(velocity: .slow) }
+        let waiting = app.staticTexts["waiting for your reply"]
+        send.tap()
+        XCTAssertTrue(waiting.waitForNonExistence(timeout: 10))
+    }
+
     /// On a bad connection a trainer opens a client's space, then goes home
     /// without waiting for it and without signing out.
     private func leavesAClientsSpace(_ flag: String, showing gate: String, line: UInt = #line) {

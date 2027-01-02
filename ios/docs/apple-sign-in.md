@@ -90,7 +90,8 @@ deletion after Apple's access ended, the app closes an Apple-only account as it
 does for access removed in Settings. Signing in with Apple again reopens it.
 
 The web app can't get a code without leaving the page in the middle of a
-deletion, so its delete sheet links to Apple's steps instead.
+deletion, so its delete sheet links to Apple's steps instead. The owner chose this
+for version 1.
 
 ## Setup
 
@@ -133,12 +134,14 @@ project out of this repository.
    ```
 
    There is no SQL to run.
-6. **Sending address.** Certificates, Identifiers & Profiles → Services → Sign in
-   with Apple for Email Communication → + → the exact address Supabase sends codes
-   from. Apple drops mail to hidden addresses from anyone else. It accepts
-   [single addresses](https://developer.apple.com/help/account/capabilities/configure-private-email-relay-service)
-   as well as domains, and shows whether the source passes its SPF check. If the
-   Gmail address fails, codes need to come from a domain of ours with SPF and DKIM.
+6. **Sending address.** First send the codes [from our own domain](../../docs/sign-in-email.md).
+   Then Certificates, Identifiers & Profiles → Services → Sign in with Apple for
+   Email Communication → +. Register `integratedsoftware.dev`,
+   `send.integratedsoftware.dev` (Resend's return address, see its domain settings)
+   and `support@integratedsoftware.dev`. Apple drops mail to hidden addresses from
+   anyone else, accepts only exact matches, and shows whether each passes its SPF check
+   ([Apple](https://developer.apple.com/help/account/capabilities/configure-private-email-relay-service),
+   [Resend](https://resend.com/guides/email/deliverability/apple-private-relay-bounces)).
    Repeat this step whenever the sending address changes.
 7. **Privacy policy and support page.** The owner approves this text first. Add it
    just before the buttons are switched on, because it isn't true earlier. It

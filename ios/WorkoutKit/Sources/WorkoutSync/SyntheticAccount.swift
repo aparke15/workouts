@@ -285,6 +285,21 @@ public final class SyntheticAccountServer: Sendable {
         return URL(string: "\(Self.callbackScheme)://authorize")
     }
 
+    /// Casey's note for the first week, which coach@ can answer in the workout.
+    public func seedClientNote() {
+        let note = CoachingFixtures.note(exercise: "program-coach-row", program: "program-coach", week: 1,
+                                         "My left shoulder felt tight on the last set", at: 20)
+        mutate { current in
+            Self.seed("synthetic-coach", &current)
+            let id = note.id.string ?? ""
+            guard !current.rows.contains(where: { $0.space == "space-coach" && $0.id == id }) else { return }
+            current.revision += 1
+            current.rows.append(Row(set: "space", owner: "", space: "space-coach", kind: RecordKind.exerciseNotes.rawValue,
+                                    id: id, rev: current.revision,
+                                    data: String(decoding: (try? note.jsonData()) ?? Data(), as: UTF8.self)))
+        }
+    }
+
     // MARK: identities and seed data
 
     static let appleAccount = "synthetic-apple"
