@@ -26,7 +26,7 @@ struct ControlsFixture {
         XCTAssertTrue(app.buttons["Start blank workout"].waitForNonExistence(timeout: 5))
         tap("Add exercise for today")
         if state == .long {
-            tap("Reps only")
+            app.pick("Reps only")
             enter("Exercise name", "Slow tempo glute bridge with controlled lowering and overhead reach")
         } else {
             enter("Exercise name", exercise)

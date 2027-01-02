@@ -249,7 +249,7 @@ final class SharedLibraryTests: XCTestCase {
         for _ in 0..<6 where !options.settlesOnScreen() { app.swipeDown(velocity: .slow) }
         tap("Workout options")
         tap("Add exercise for today")
-        tap("Reps only")
+        app.pick("Reps only")
         type("zor", into: "Exercise name")
         see(app.staticTexts["Done before"])
         capture("done-before")

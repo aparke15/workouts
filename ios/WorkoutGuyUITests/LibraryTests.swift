@@ -159,7 +159,7 @@ final class LibraryTests: XCTestCase {
     func testPickingAJumpFillsLowRepsAndLongerRest() {
         createPullDay()
         tap("Add exercise to Pull")
-        tap("Reps only")
+        app.pick("Reps only")
         enter("Exercise name", "Depth jum")
         tap("depth jump")
         XCTAssertEqual(value("Exercise name"), "depth jump")
