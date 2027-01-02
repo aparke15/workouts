@@ -41,3 +41,12 @@ it('archives with the entitlement, and is otherwise the Release build', () => {
   expect(scheme).toContain('<ArchiveAction buildConfiguration="AppStore"');
   for (const action of ['TestAction', 'LaunchAction', 'ProfileAction']) expect(scheme).not.toContain(`<${action} buildConfiguration="AppStore"`);
 });
+
+it('lets a build change the ID of the app alone', () => {
+  // A command line reaches every target. WorkoutKit's resource bundle has an ID too, so only the app reads this
+  // setting (ios/docs/privacy-and-release.md).
+  for (const app of Object.values(settings)) {
+    expect(app).toMatchObject({ PRODUCT_BUNDLE_IDENTIFIER: '"$(WORKOUT_BUNDLE_ID)"', WORKOUT_BUNDLE_ID: 'dev.integratedsoftware.workoutguy' });
+  }
+  for (const owner of ['Project', 'WorkoutGuyUITests']) expect(JSON.stringify(configurations[owner])).not.toContain('WORKOUT_BUNDLE_ID');
+});
