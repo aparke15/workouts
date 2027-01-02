@@ -11,9 +11,9 @@ Apple's [definitions](https://developer.apple.com/app-store/app-privacy-details/
 
 | Data type | What it is here |
 | --- | --- |
-| Name | From Google sign-in, and the name a trainer gives a client's space |
-| Email Address | Sign-in. A client also sees their trainer's address |
-| User ID | The account ID, and Google's for Google sign-in |
+| Name | From Google sign-in, from the first Apple sign-in on the web, and the name a trainer gives a client's space |
+| Email Address | Sign-in, or the private address Apple makes for someone who hides theirs. A client also sees their trainer's address |
+| User ID | The account ID, and Google's or Apple's for those sign-ins |
 | Emails or Text Messages | Workout notes and a trainer's replies. Apple counts private messages between users even when they aren't SMS |
 | Health | Body weight, body fat, weekly check-ins |
 | Fitness | Programs, exercises, goals, workouts, logged sets and times |
@@ -25,7 +25,7 @@ Not collected: location, contacts, photos, audio, browsing or search history, pu
 - **IP address.** The providers keep it for a short time in logs for security. It isn't used for location or as a device ID, so it's under Other Data Types.
 - **Support email.** Optional, rare and sent by the person from their own mail app, which fits Apple's optional disclosure rules.
 
-If Sign in with Apple is added, the name and email it gives fall under the same types.
+Sign in with Apple adds no new type. The iPhone app asks Apple for the address only. The name comes from the web, where Supabase always asks for it.
 
 ## Age rating
 

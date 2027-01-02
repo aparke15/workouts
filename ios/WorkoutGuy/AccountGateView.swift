@@ -14,6 +14,7 @@ struct AccountGateView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 content
+                SupportLinks()
             }
             .padding()
             .frame(maxWidth: 560)
@@ -32,7 +33,7 @@ struct AccountGateView: View {
         let snapshot = account.snapshot
         switch snapshot.phase {
         case .ready where snapshot.spaceLocked:
-            AccountSpaceChip()
+            AccountSpaceChip().frame(maxWidth: .infinity, alignment: .leading)
             if let stopped = account.loadingStopped {
                 status("Loading stopped", systemImage: stopped == .offline ? "wifi.slash" : "exclamationmark.icloud",
                        message: stopped == .offline
@@ -149,6 +150,7 @@ struct AccountGateView: View {
     @ViewBuilder private func onboarding(_ snapshot: AccountSnapshot) -> some View {
         let context = snapshot.context
         if context?.accountTypeKnown == true && context?.accountType == nil {
+            if snapshot.newAppleAccount { newAppleAccount }
             Text("How will you use workout guy?").font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("onboarding.heading")
             Text("You pick this once.").foregroundStyle(theme.dim)
@@ -169,6 +171,27 @@ struct AccountGateView: View {
             status("Setting up your account", systemImage: "person.crop.circle",
                    message: "Finding your spaces.", id: "onboarding.checking", progress: true)
             retry
+        }
+    }
+
+    /// Someone who already has an account lands here after hiding their email
+    /// from Apple's sheet. Signing out leaves this iPhone's workouts as they were.
+    private var newAppleAccount: some View {
+        WorkoutCard {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("This is a new account", systemImage: "person.crop.circle.badge.plus").font(.title3.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Used workout guy before? Your programs are in the account you made with your email or Google. Go back and sign in that way. Nothing from this iPhone has moved yet.")
+                        .foregroundStyle(theme.dim).fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("onboarding.newApple")
+                Button("Use my other account") { account.signOut() }
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                    .accessibilityHint("Signs out, so you can sign in with your email or Google")
+                    .accessibilityIdentifier("onboarding.otherAccount")
+            }
         }
     }
 

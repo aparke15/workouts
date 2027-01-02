@@ -20,6 +20,7 @@ package actor SessionCoordinator {
     private enum Attempt {
         case email(String)
         case google(String)
+        case apple(String)
         case exchanging
     }
 
@@ -48,6 +49,8 @@ package actor SessionCoordinator {
     package private(set) var renewals = 0
     /// The role read when the open grant was validated. Nil without a space.
     package private(set) var role: SpaceRole?
+    /// How the person behind the open grant signs in.
+    package private(set) var identity: SignInIdentity?
     /// The list that validated the open grant. Empty when `openSaved` opened
     /// it, or for a first sign-in, until a sync reads one.
     package private(set) var memberships: [Membership] = []
@@ -192,6 +195,55 @@ package actor SessionCoordinator {
         try await install(credentials, id: UUID(), attemptID: id)
     }
 
+    package func beginApple() async throws -> AppleChallenge {
+        try begin()
+        defer { busy = false }
+        _ = try await store.checkAccount(lease)
+        let id = UUID()
+        let nonce = UUID().uuidString + UUID().uuidString
+        attempt = (id, .apple(nonce))
+        return AppleChallenge(state: id, nonce: AppleChallenge.hash(nonce))
+    }
+
+    /// Nil token: Apple's sheet closed without one. Either way the attempt is
+    /// used up before the first suspension, as for Google.
+    package func finishApple(state id: UUID, token: String?) async throws {
+        guard attempt?.id == id, case .apple(let nonce) = attempt?.kind else { throw SessionError.staleAttempt }
+        attempt = (id, .exchanging)
+        defer { attempt = nil }
+        try begin()
+        defer { busy = false }
+        guard let token, !token.isEmpty else { throw CancellationError() }
+        _ = try await store.checkAccount(lease)
+        try check(id)
+        let credentials: SessionCredentials
+        do { credentials = try await remote.exchangeApple(token: token, nonce: nonce) }
+        catch { throw sanitized(error) }
+        try check(id)
+        try await install(credentials, id: UUID(), attemptID: id)
+    }
+
+    /// Part of deleting the account. A refusal never ends the session: the
+    /// deletion that follows still needs it.
+    package func revokeApple(code: String) async throws -> Bool {
+        let session = try await authorized()
+        do { return try await remote.revokeApple(code: code, access: session.access) }
+        catch { throw sanitized(error) }
+    }
+
+    /// The person removed this app's access in their Apple settings. Close the
+    /// account here first, then end its session on the server if possible.
+    /// Unsent edits stay for the same owner, as after any refused session.
+    package func appleAccessRemoved() async throws {
+        await settle()
+        let session = try opened()
+        let previous = try await store.checkAccount(lease).flatMap { saved in
+            try? (unsaved ?? credentials(for: saved), saved.id)
+        }
+        try await deny(session.binding)
+        if let previous { try? await remote.signOut(previous.0, instance: previous.1) }
+    }
+
     private func check(_ id: UUID) throws {
         try Task.checkCancellation()
         guard attempt?.id == id else { throw SessionError.staleAttempt }
@@ -218,7 +270,7 @@ package actor SessionCoordinator {
         guard !busy else { throw SessionError.busy }
         guard phase == .locked, let saved = try await store.checkAccount(lease), saved.phase == .active
         else { return false }
-        _ = try credentials(for: saved)
+        let session = try credentials(for: saved)
         busy = true
         defer { busy = false }
         let permit = SessionPermit(reopened: now)
@@ -229,6 +281,7 @@ package actor SessionCoordinator {
         role = space.role
         memberships = []
         remembered = space
+        identity = session.identity
         phase = .ready
         return true
     }
@@ -269,7 +322,7 @@ package actor SessionCoordinator {
         guard online else { throw SessionError.offline }
         try Task.checkCancellation()
         let fresh: SessionCredentials
-        do { fresh = try await remote.resume(previous) }
+        do { fresh = try await remote.resume(previous).keeping(previous) }
         catch {
             if error as? SessionError == .unauthorized { try await deny(nil) }
             throw sanitized(error)
@@ -336,6 +389,7 @@ package actor SessionCoordinator {
         }
         unsaved = nil
         active = candidate
+        identity = credentials.identity
         role = SyncLifecycle.role(in: binding.space, validated)
         memberships = validated
         remembered = nil
@@ -415,7 +469,7 @@ package actor SessionCoordinator {
         if let unsaved, now() < unsaved.expiresAt {
             fresh = unsaved
         } else {
-            do { fresh = try await remote.resume(previous) }
+            do { fresh = try await remote.resume(previous).keeping(previous) }
             catch {
                 if error as? SessionError == .unauthorized { try await deny(current.binding) }
                 throw sanitized(error)
@@ -439,6 +493,7 @@ package actor SessionCoordinator {
         let issue = try current.permit.renew(until: fresh.expiresAt)
         active = AuthorizedTransport(remote: remote, binding: current.binding, access: fresh.access,
                                      permit: current.permit, issue: issue)
+        identity = fresh.identity
         renewals += 1
     }
 

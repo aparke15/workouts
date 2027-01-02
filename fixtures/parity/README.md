@@ -344,6 +344,7 @@ Deliberately out of scope (see the deferred journeys below and `notes` in each c
 | S3 | docs/specs/iphone-transfer-sync.md | deferred: first-load staging and resume: needs a server and two clients; covered by src/sync/*.test.ts against the real schema in PGlite and by #120 |
 | S4 | docs/specs/iphone-transfer-sync.md | deferred: suspended network steps across space switches: needs a server and two clients; covered by src/sync/*.test.ts against the real schema in PGlite and by #120 |
 | S5 | docs/specs/iphone-transfer-sync.md | deferred: authentication and revocation: needs real test identities (#120, #122) |
+| apple | e2e/apple.spec.ts | deferred: Sign in with Apple: authentication only. See AppleSignInTests and AccountSyncTests. |
 | assign | e2e/assign.spec.ts | deferred: trainer assignment: needs a server and two clients; covered by src/sync/*.test.ts against the real schema in PGlite and by #120 (#122) |
 | backup | e2e/backup.spec.ts | [backup-phone-v1](v2/cases/backup-phone-v1.json), [backup-server-v1](v2/cases/backup-server-v1.json), [backup-merge-restore](v2/cases/backup-merge-restore.json) |
 | body-map | e2e/body-map.spec.ts | deferred: screen behaviour only (no rule in src/domain or src/db to freeze); #121 covers it with XCUITest |

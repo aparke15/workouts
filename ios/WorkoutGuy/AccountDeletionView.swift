@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 import WorkoutSync
 
@@ -34,6 +35,7 @@ struct AccountDeletionSection: View {
 /// account replaces everything underneath them.
 struct AccountDeletion: ViewModifier {
     @Environment(AccountModel.self) private var account
+    @Environment(\.openURL) private var openURL
 
     func body(content: Content) -> some View {
         @Bindable var account = account
@@ -46,9 +48,10 @@ struct AccountDeletion: ViewModifier {
             .alert(account.deletionNotice?.title ?? "", isPresented: Binding(
                 get: { !account.deletingAccount && account.deletionNotice != nil },
                 set: { if !$0 { account.deletionNotice = nil } }
-            ), presenting: account.deletionNotice) { _ in
+            ), presenting: account.deletionNotice) { notice in
+                if notice.apple { Button("Show me how") { openURL(AppleAccess.help) } }
                 Button("OK", role: .cancel) {}
-            } message: { Text($0.message) }
+            } message: { Text($0.apple ? $0.message + " " + AccountModel.appleByHand : $0.message) }
     }
 }
 
@@ -56,6 +59,7 @@ struct AccountDeletion: ViewModifier {
 struct AccountDeletionView: View {
     @Environment(AccountModel.self) private var account
     @Environment(\.workoutTheme) private var theme
+    @Environment(\.authorizationController) private var appleSheet
     @State private var typed = ""
     @State private var backingUp = false
     @FocusState private var typing: Bool
@@ -111,6 +115,15 @@ struct AccountDeletionView: View {
                 .accessibilityIdentifier("delete.done")
             Text(AccountModel.deletedMessage).foregroundStyle(theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
+            if account.appleNeedsHand {
+                Text(AccountModel.appleByHand).foregroundStyle(theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
+                Link(destination: AppleAccess.help) {
+                    Text("How to stop using Sign in with Apple").underline().frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("delete.appleHelp")
+            }
         }
         .onAppear { finished = true }
     }
@@ -195,9 +208,15 @@ struct AccountDeletionView: View {
                     .accessibilityIdentifier("delete.typed")
             }.editsOnTap(reach: 0)
             if let problem = account.deletionProblem { failed(problem) }
+            if account.snapshot.appleAvailable, account.snapshot.identity?.appleUser != nil {
+                Text("Apple asks you to confirm first. That also ends this app’s access to your Apple Account.")
+                    .foregroundStyle(theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("delete.apple")
+            }
             Button("Delete my account", role: .destructive) {
                 typing = false
-                account.deleteAccount()
+                account.deleteAccount(appleSheet)
             }
             .buttonStyle(WorkoutButtonStyle(variant: .danger, size: .large))
             .disabled(!confirmed || backingUp)

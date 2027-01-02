@@ -6891,8 +6891,8 @@
   },
   "setup": [],
   "source": {
-    "commit": "a8dc8e50daaf0491afe2c7256cf3f4e48c0e97bb",
-    "tree": "56821aa885e9b877e204d9d839dfe8c827409834"
+    "commit": "505d158f1a692e4e4a60db4a9e4d2311caf75bd7",
+    "tree": "b9e456cd7aab924be675212af25e2d35614d5a53"
   },
   "title": "The validator every synced, restored or imported row goes through (src/domain/validate.ts): common and per-kind malformed rows",
   "zone": "UTC"

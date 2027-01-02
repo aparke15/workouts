@@ -172,6 +172,67 @@ final class AccountSyncTests: XCTestCase {
         see("Program A")
     }
 
+    private func openSignIn(_ flags: [String]) {
+        launch(["-syntheticApple"] + flags)
+        tap("tab.account")
+        tap("account.signIn")
+        XCTAssertTrue(app.buttons["signIn.apple"].waitForExistence(timeout: 8))
+    }
+
+    /// Apple's button is at least as large as Google's and comes first.
+    /// Closing Apple's sheet leaves the screen as it was, without an alert.
+    func testAppleButtonLeadsAndClosingItsSheetIsQuiet() {
+        openSignIn(["-syntheticAppleCancel"])
+        let apple = app.buttons["signIn.apple"].frame, google = app.buttons["signIn.google"].frame
+        XCTAssertGreaterThanOrEqual(apple.height, google.height - 0.5)
+        XCTAssertGreaterThanOrEqual(apple.width, google.width - 0.5)
+        XCTAssertLessThan(apple.maxY, google.minY)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "apple-sign-in"
+        shot.lifetime = .keepAlways
+        add(shot)
+        tap("signIn.apple")
+        XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["signIn.apple"].isEnabled)
+        XCTAssertTrue(app.buttons["signIn.google"].isEnabled)
+    }
+
+    func testAppleWithoutAnAccountOnThePhoneSaysWhatToDo() {
+        openSignIn(["-syntheticAppleMissing"])
+        tap("signIn.apple")
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 6))
+        see("This iPhone needs an Apple Account")
+        app.letAlertOpen()
+        app.alerts.buttons["OK"].tap()
+        XCTAssertTrue(app.buttons["signIn.apple"].isEnabled)
+    }
+
+    /// A new account made by Apple is easy to leave for the old one. Kept, it
+    /// closes again when the person removes Apple's access.
+    func testNewAppleAccountOffersTheOldOneAndClosesWhenAccessIsRemoved() {
+        openSignIn([])
+        tap("signIn.apple")
+        XCTAssertTrue(app.descendants(matching: .any)["onboarding.newApple"].waitForExistence(timeout: 10))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "apple-new-account"
+        shot.lifetime = .keepAlways
+        add(shot)
+        tap("onboarding.otherAccount")
+        tap("tab.account")
+        tap("account.signIn")
+        tap("signIn.apple")
+        tap("onboarding.type.individual")
+        tap("tab.account")
+        XCTAssertTrue(app.descendants(matching: .any)["account.syncStatus"].waitForExistence(timeout: 12))
+
+        app.terminate()
+        launch(["-syntheticApple", "-syntheticAppleRevoked"])
+        XCTAssertTrue(app.alerts["Apple access was removed"].waitForExistence(timeout: 12))
+        app.letAlertOpen()
+        app.alerts.buttons["OK"].tap()
+        XCTAssertTrue(app.buttons["gate.signIn"].waitForExistence(timeout: 6))
+    }
+
     /// Restore a backup while signed out, with set 1 at 60 kg and set 2
     /// logged. The account has 80 kg there and set 3 logged (#109, #111).
     private func signInWithRestoredGoals(_ flags: [String] = []) {

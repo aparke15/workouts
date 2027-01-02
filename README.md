@@ -74,7 +74,6 @@ With custom SMTP the email limit starts at 30 an hour (**Authentication → Rate
       ```
       VITE_GOOGLE_CLIENT_ID=<client id>.apps.googleusercontent.com
       VITE_GOOGLE_SIGN_IN=true
-      VITE_CONTACT_EMAIL=<address for privacy questions>
       ```
    With `VITE_GOOGLE_CLIENT_ID`, the sign-in page shows **Google's own button**. Google signs the person in to this site, so its screen names `workout-guy.pages.dev` (or "workout guy" once the branding is verified, below) instead of the Supabase address. The button hands back an ID token that Supabase checks against the client ID and a one-time nonce. `VITE_GOOGLE_SIGN_IN=true` keeps the older redirect as a fallback: a link under the button, and the main button if Google's script can't load. With only `VITE_GOOGLE_SIGN_IN`, you get the redirect alone. Signing in with Google using the same email as an existing account signs in to that account.
 
@@ -82,11 +81,13 @@ With custom SMTP the email limit starts at 30 an hour (**Authentication → Rate
 
    **Testing on a branch**: Cloudflare Pages builds each branch at `https://<branch>.workout-guy.pages.dev`. Preview builds use the **Preview** environment variables, which are set separately from Production. Add that address to the Google client's JavaScript origins and to Supabase's redirect URLs.
 
-8. **Exercise library admin** (you): in the SQL editor, make your account the one that reviews suggested exercises:
+8. **Sign in with Apple** (optional, off by default): follow [the setup](ios/docs/apple-sign-in.md#setup) in Apple's developer account and in Supabase, then set `VITE_APPLE_SIGN_IN=true` and redeploy. The secret Supabase needs for it expires every six months.
+
+9. **Exercise library admin** (you): in the SQL editor, make your account the one that reviews suggested exercises:
    ```sql
    insert into public.library_admins (user_id) select id from auth.users where email = 'you@example.com';
    ```
-   The account tab then shows **review suggestions**. Add more admins the same way; remove one with `delete from public.library_admins where user_id = ...`. **withdraw an exercise** takes an approved one back. To find and block whoever sent it, follow [these steps](docs/shared-library-moderation.md).
+   For an account that hides its email with Apple, use the address the account tab shows. The account tab then shows **review suggestions**. Add more admins the same way; remove one with `delete from public.library_admins where user_id = ...`. **withdraw an exercise** takes an approved one back. To find and block whoever sent it, follow [these steps](docs/shared-library-moderation.md).
 
 ### Security
 - **Database**: the app reads only the `records` table, and only rows from spaces it belongs to. Nothing can be written directly; every write goes through a function that checks membership and role. `push_records` refuses a push of more than 500 records, or one that would take a space past 100,000. A malformed record, or one over 100 KB, is refused on its own and the rest of the push still lands: the phone keeps it, stops sending it, and lists it on the account screen until it's edited. A change dated more than an hour ahead (a phone whose clock runs fast) is stored with the server's time instead, and the phone takes that copy; a far-future timestamp would otherwise win every later conflict and lock the record.
@@ -97,10 +98,10 @@ With custom SMTP the email limit starts at 30 an hour (**Authentication → Rate
 - **Leaving**: a client can leave a trainer; a trainer can remove a client (new code) or delete a client's space. **delete account** (account tab) deletes the login, the account's own spaces, and blanks the sets it logged in a trainer's space.
 - **On the phone**, records from another device are checked against sane limits (at most 104 weeks, 50 sets…) before they're stored, and so are imported files. Signing out empties the phone.
 - **Headers**: the build writes `dist/_headers` for Cloudflare Pages. Its content security policy lets the page talk only to this site, the build's own Supabase project (from `VITE_SUPABASE_URL`), Cloudflare's CAPTCHA and, in builds with `VITE_GOOGLE_CLIENT_ID`, Google's sign-in button. It also blocks framing. Those builds also relax two things for Google's button: inline styles are allowed, since it styles itself that way (scripts stay strict, and styles still can't load anything from other sites), and the cross-origin opener policy becomes `same-origin-allow-popups`, which its sign-in pop-up needs.
-- **Privacy policy**: `/privacy.html`, built from `src/legal/privacy.html` with `VITE_CONTACT_EMAIL` filled in. Keep it in step with what the app stores. `vite preview` (so the e2e tests) serves the same headers.
+- **Privacy policy and support**: `/privacy.html` and `/support.html`, built from `src/legal/`. They cover the web and iPhone apps. When either app stores or sends something new, update the policy and its date, and the iPhone's [privacy manifest](ios/docs/privacy-and-release.md). The contact address is support@integratedsoftware.dev, written in the pages. `vite preview` (so the e2e tests) serves the same headers.
 - **Dashboard settings to check** (they aren't in code):
   - **Authentication → URL Configuration**: Site URL and redirect URLs list only `https://workout-guy.pages.dev`.
-  - **Authentication → Providers**: email (and Google, if used) only; anonymous sign-ins and phone off.
+  - **Authentication → Providers**: email (and Google and Apple, if used) only; anonymous sign-ins and phone off.
   - **Authentication → Email**: email OTP expiry about 600 seconds.
   - Send from a Gmail account used only for this app.
   - Two-factor authentication on Supabase, Cloudflare, GitHub and that Google account.

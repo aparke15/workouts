@@ -116,6 +116,16 @@ export async function signInWithGoogle(): Promise<void> {
   fail(error);
 }
 
+/**
+ * Apple: the same redirect as Google's. Supabase always asks Apple for the address, which the person may hide,
+ * and a name. Apple sends the name only the first time, and Supabase keeps it in the user's metadata.
+ * The app never reads it.
+ */
+export async function signInWithApple(): Promise<void> {
+  const { error } = await must().auth.signInWithOAuth({ provider: 'apple', options: { redirectTo: `${location.origin}/` } });
+  fail(error);
+}
+
 /** Google's button: Supabase checks the ID token (audience = our client ID, nonce = SHA-256 of `rawNonce`). */
 export async function signInWithGoogleToken(idToken: string, rawNonce: string): Promise<void> {
   const { error } = await must().auth.signInWithIdToken({ provider: 'google', token: idToken, nonce: rawNonce });
@@ -136,6 +146,13 @@ export async function signOut(): Promise<void> {
 export interface User {
   id: ID;
   email?: string;
+  /** Whether Apple is one of this account's ways in, or the only one. */
+  apple?: 'linked' | 'only';
+}
+
+function toUser(u: { id: ID; email?: string; app_metadata?: { providers?: unknown } }): User {
+  const providers = Array.isArray(u.app_metadata?.providers) ? (u.app_metadata.providers as unknown[]) : [];
+  return { id: u.id, email: u.email, ...(providers.includes('apple') ? { apple: providers.every((p) => p === 'apple') ? 'only' : 'linked' } : {}) };
 }
 
 /** Who is signed in. An expired session is renewed first: that needs the server, and takes many seconds to fail without it. */
@@ -143,7 +160,7 @@ export async function currentUser(): Promise<User | null> {
   const { data, error } = await must().auth.getSession();
   fail(error);
   const u = data.session?.user;
-  return u ? { id: u.id, email: u.email } : null;
+  return u ? toUser(u) : null;
 }
 
 /** Who the stored session is for, expired or not, without asking the server. An unreadable one is nobody's, as to supabase-js. */
@@ -152,8 +169,8 @@ export function storedUser(): User | null {
   if (!url) throw new SyncError('sync is not set up in this build');
   const raw = store().getItem(sessionKey(url));
   try {
-    const u = raw ? (JSON.parse(raw) as { user?: Partial<User> } | null)?.user : undefined;
-    return u?.id ? { id: u.id, email: u.email } : null;
+    const u = raw ? (JSON.parse(raw) as { user?: Partial<Parameters<typeof toUser>[0]> } | null)?.user : undefined;
+    return u?.id ? toUser({ ...u, id: u.id }) : null;
   } catch {
     return null;
   }

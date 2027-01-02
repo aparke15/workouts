@@ -23,12 +23,22 @@ package struct SessionCredentials: Codable, Sendable, CustomStringConvertible, C
     package let account: String
     package let access, refresh: String
     package let expiresAt: Int64
+    /// Nil when the reply said nothing about it, or for a session saved by an older build.
+    package let identity: SignInIdentity?
 
-    package init(account: String, access: String, refresh: String, expiresAt: Int64) {
+    package init(account: String, access: String, refresh: String, expiresAt: Int64, identity: SignInIdentity? = nil) {
         self.account = account
         self.access = access
         self.refresh = refresh
         self.expiresAt = expiresAt
+        self.identity = identity
+    }
+
+    /// A renewal may leave the identity out. The person hasn't changed.
+    func keeping(_ previous: SessionCredentials) -> SessionCredentials {
+        guard identity == nil, account == previous.account else { return self }
+        return SessionCredentials(account: account, access: access, refresh: refresh, expiresAt: expiresAt,
+                                  identity: previous.identity)
     }
 
     package var description: String { "[private session]" }
@@ -44,6 +54,11 @@ package protocol SessionTransport: Sendable {
     /// Only for accounts that were given a password, such as App Review's.
     func signIn(email: String, password: String, captcha: String?) async throws -> SessionCredentials
     func exchangeGoogle(code: String, verifier: String) async throws -> SessionCredentials
+    /// Apple's ID token carries the SHA-256 of `nonce`. The server compares them.
+    func exchangeApple(token: String, nonce: String) async throws -> SessionCredentials
+    /// Ends Apple's access for this account with a fresh, single-use
+    /// authorization code. False: the code belongs to another Apple Account.
+    func revokeApple(code: String, access: String) async throws -> Bool
     func resume(_ saved: SessionCredentials) async throws -> SessionCredentials
     func signOut(_ saved: SessionCredentials, instance: UUID) async throws
     func prepare(_ binding: SyncBinding, access: String) async throws -> PreparedTransport
@@ -73,6 +88,14 @@ package struct BackupPage: Sendable, Equatable {
 }
 
 extension SessionTransport {
+    package func exchangeApple(token: String, nonce: String) async throws -> SessionCredentials {
+        throw SessionError.unavailable
+    }
+
+    package func revokeApple(code: String, access: String) async throws -> Bool {
+        throw SessionError.unavailable
+    }
+
     package func accountDeleted(_ account: String) async throws -> Bool { throw SessionError.unavailable }
 
     package func account(_ request: AccountRequest, for binding: SyncBinding, access: String) async throws -> AccountReply {

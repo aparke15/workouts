@@ -2,6 +2,17 @@
 
 [Back to the iPhone guide](../README.md)
 
+## Policy and support
+
+The policy and support pages are web pages, built from
+[privacy.html](../../src/legal/privacy.html) and
+[support.html](../../src/legal/support.html). [SupportView.swift](../WorkoutGuy/SupportView.swift)
+links to them from the Account tab, the sign-in sheet and the account gate,
+so the policy is readable before signing in. Offline, or with no mail app,
+the app shows the address and offers to copy it. The card on the Account tab
+also credits RepDB for the exercise data. Its license asks for that link, in
+those words.
+
 ## Privacy manifest
 
 [PrivacyInfo.xcprivacy](../WorkoutGuy/PrivacyInfo.xcprivacy) covers the app
@@ -51,7 +62,7 @@ on the command line, signed by the same team that signed the installed app:
 xcodebuild build -project ios/WorkoutGuy.xcodeproj -scheme WorkoutGuy \
   -configuration Release -destination 'generic/platform=iOS' \
   -derivedDataPath "$TMPDIR/old-id" -allowProvisioningUpdates \
-  DEVELOPMENT_TEAM=<team ID> PRODUCT_BUNDLE_IDENTIFIER=com.aparke15.WorkoutGuy
+  DEVELOPMENT_TEAM=<team ID> WORKOUT_BUNDLE_ID=com.aparke15.WorkoutGuy
 app="$TMPDIR/old-id/Build/Products/Release-iphoneos/WorkoutGuy.app"
 plutil -extract CFBundleIdentifier raw "$app/Info.plist"   # com.aparke15.WorkoutGuy
 xcrun devicectl device install app --device <device ID> "$app"
@@ -61,10 +72,10 @@ Check the printed ID before installing. Install over the old app without
 deleting it. If iOS refuses the install, stop: don't delete the app to get
 past the error. Keep the old ID out of the project file.
 
-The override also renames WorkoutKit's nested resource bundle. On a
-simulator the update kept every record and the app found its resources.
-A simulator doesn't check signing, so the phone's own install is the first
-test of that part.
+`WORKOUT_BUNDLE_ID` is the app target's own setting, so only the app's ID
+changes. Don't pass `PRODUCT_BUNDLE_IDENTIFIER`: on the command line it applies
+to every target and also renames WorkoutKit's resource bundle. On a simulator
+the update kept every record. A simulator doesn't check signing.
 
 ### Move to the new app
 

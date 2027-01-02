@@ -18,8 +18,8 @@ Google return scheme. The repository supplies no live service credentials.
 | App shell | `AccountModel`, `TrainingStore`, `AccountSignInView`, `AccountGateView`, `AccountSyncCard` | app target |
 
 WorkoutSync keeps the access token, refresh token and PKCE verifier.
-The sign-in UI passes an email code, a password, a CAPTCHA response or a
-Google callback URL to the pending action. These values never appear in an
+The sign-in UI passes an email code, a password, a CAPTCHA response, a
+Google callback URL or Apple's ID token to the pending action. These values never appear in an
 `AccountSnapshot`, a `ScopeToken` or a user-facing error.
 
 ## The seam for feature views
@@ -113,6 +113,8 @@ server contract supports exact replay of the original operation (S4).
   sign-in. Google uses `WebAuthenticationSession` with
   an ephemeral browser session and S256 PKCE. A callback is accepted only
   for the pending attempt and only once. Fragment tokens are rejected.
+  Sign in with Apple shows only in builds that can sign its entitlement. See
+  [Sign in with Apple](apple-sign-in.md).
 - **A password** works only for the accounts that were given one, which are
   App Review's ([why and how](../../docs/app-store/review.md#how-the-reviewer-signs-in)).
   **Use a password** swaps the code button for a password field. Each try
@@ -305,7 +307,7 @@ server, so it needs a connection. "Save a backup" there is the same
 [whole-account backup](phone-backups.md#signed-in-files-119) as on the
 Backups screen, and the account can't be deleted while it's being made.
 
-Sign in with Apple will revoke its token in `AccountModel.deleteAccount`,
+Sign in with Apple ends its access in `AccountModel.deleteAccount`,
 just before the service call. It needs Apple's sheet for a new code, so it
 can't live in the transport, and the account is deleted even if it fails.
 
@@ -360,6 +362,7 @@ its own task, and a failure never fails the sync.
 argument. Opening it also needs `WorkoutSyncURL` (HTTPS),
 `WorkoutSyncAnonKey`, `WorkoutSyncCaptcha` and `WorkoutSyncGoogle`
 in the built Info.plist. These service settings remain external.
+The `AppStore` configuration sets `WorkoutSyncApple` to `YES`.
 Set `WorkoutSyncCaptcha` to a Boolean that matches the test service. A
 missing key, a number or a string leaves the configuration unavailable.
 Neither value opens the live gate. If CAPTCHA is required, also configure
@@ -379,6 +382,8 @@ The adapter uses only calls the web client already makes, and
 `grant_type=password`. GoTrue: `/auth/v1/otp`, `/auth/v1/verify`,
 `/auth/v1/token?grant_type=pkce|refresh_token|password`,
 `/auth/v1/logout?scope=global` and `/auth/v1/authorize?provider=google`.
+Sign in with Apple adds `/auth/v1/token?grant_type=id_token` and the server
+function `/functions/v1/apple-revoke`, which web doesn't call.
 PostgREST: `my_spaces`, `push_records`, `push_account_records`,
 `my_account_type`, `set_account_type`, `create_space`, and GET on
 `records` and `account_records`. Account deletion adds `delete_account`
@@ -392,14 +397,14 @@ decides whether the account may use it.
 
 ### Before live sync is turned on
 
-Since 2027-01-01 the production database has account deletion, the password
-rule and goal times. Only the part of `supabase/schema.sql` for leaving and
-deleting a space is missing: the `departures` table, an id for each stay in
-`space_members.membership`, which `my_spaces` returns, and `depart_space`.
-The privacy policy has to name that record first. Until then the iPhone
-sends people to the web to leave a trainer or delete a client's space.
-Running the file again is safe. Afterwards `supabase/checks/goal-times.sql`
-must still pass, and all three values here must be `true`:
+Since 2027-01-01 the production database has all of `supabase/schema.sql`:
+account deletion, the password rule, goal times, and leaving and deleting a
+space (the `departures` table, an id for each stay in
+`space_members.membership`, and `depart_space`).
+
+When the file changes again, run it again. That is safe. Afterwards
+`supabase/checks/goal-times.sql` must still pass, and all three values here
+must be `true`:
 
 ```sql
 select public.account_deleted(gen_random_uuid()) as account_deleted,
@@ -409,7 +414,9 @@ select public.account_deleted(gen_random_uuid()) as account_deleted,
 
 Features still to build:
 
-1. **Sign in with Apple**, next to Google.
+None. Offline opening, leaving and deleting a space, keeping both copies and
+Sign in with Apple are built. [Sign in with Apple](apple-sign-in.md#setup)
+still needs its setup at Apple and in Supabase.
 
 Proven locally, by [the local Supabase test](isolated-supabase.md) on macOS
 unless noted. No hosted test project is needed for these:
@@ -443,10 +450,10 @@ project. They change nothing there except the test account's own data:
    [S5 Keychain results](account-recovery.md#storage-and-verification-limits)
    cover simulators only.
 5. **Leaving and deleting.** Leave a trainer, and delete a client's space,
-   once with a connection that drops after the tap. The
-   service needs the current `supabase/schema.sql`: until it has
-   `depart_space`, the iPhone sends people to the web for both
+   once with a connection that drops after the tap. A server without
+   `depart_space` sends people to the web for both
    ([trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)).
+   Production has it.
 
 The hosted project's own settings can differ from the local ones. The
 [read-only check](hosted-supabase.md#read-only-server-checks) reports whether
@@ -582,6 +589,7 @@ for the remaining cases, including refused writes and conflicting goals.
 | `-syntheticCaptcha` | Requires a CAPTCHA response for each step |
 | `-syntheticVerificationPage` | With `-syntheticCaptcha`, test the WebKit sheet offline instead of generating an answer automatically |
 | `-syntheticNoGoogle` | Hides Google |
+| `-syntheticApple…` | Four arguments, listed in [Sign in with Apple](apple-sign-in.md#synthetic-runs) |
 | `-syntheticGoogleCancel` | The simulated browser returns `error=access_denied` |
 | `-syntheticServerOffline` | The server refuses every request as offline (persists for the folder) |
 | `-syntheticLoadFails` | Every download of a space fails with a server error until someone taps Try again |
@@ -614,6 +622,7 @@ accounts:
 | `both@example.invalid` | personal, client of `pat@`, and trainer of Lee (not joined) | Both plan, Pat plan, Lee plan |
 | `pat@example.invalid` | personal, and trainer of `both@` | Pat’s own plan, Pat plan |
 | Continue with Google (synthetic) | personal | Program G |
+| Continue with Apple (synthetic) | none, a new account with a hidden address | none |
 
 Any other name is a new account with no type and no space. Combine these
 arguments with `WORKOUT_TEST_ID` and `-checkOfflineLaunch`, as in

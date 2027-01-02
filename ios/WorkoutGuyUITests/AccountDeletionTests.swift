@@ -174,6 +174,46 @@ final class AccountDeletionTests: XCTestCase {
         never("Program A")
     }
 
+    private func signInWithApple() {
+        launch(["-syntheticApple"])
+        tap("tab.account")
+        tap("account.signIn")
+        tap("signIn.apple")
+        tap("onboarding.type.individual")
+        tap("tab.account")
+    }
+
+    func testDeletingAnAppleAccountEndsApplesAccessToo() {
+        signInWithApple()
+        tap("account.delete")
+        see("Apple asks you to confirm first")
+        keep("delete-apple")
+        type("delete", into: "delete.typed")
+        tap("delete.confirm")
+        XCTAssertTrue(any("delete.done").waitForExistence(timeout: 12))
+        never("Apple still lists workout guy")
+    }
+
+    /// Closing Apple's sheet never stops the deletion. The way to end Apple's
+    /// access by hand is still there when the ending comes after a relaunch.
+    func testClosingApplesSheetStillDeletesAndSaysHowToEndItsAccess() {
+        signInWithApple()
+        app.terminate()
+        launch(["-syntheticApple", "-syntheticAppleCancel", "-syntheticLostDeletion"])
+        tap("tab.account")
+        confirmDeletion()
+        XCTAssertTrue(any("gate.deleting").waitForExistence(timeout: 12))
+        app.terminate()
+
+        launch(["-syntheticApple", "-syntheticServerOnline"])
+        let notice = app.alerts["Your account was deleted"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 12))
+        XCTAssertTrue(notice.buttons["Show me how"].exists)
+        keep("delete-apple-by-hand")
+        app.letAlertOpen()
+        notice.buttons["OK"].tap()
+    }
+
     func testARefusedDeletionChangesNothing() {
         signInAndSeePrograms()
         app.terminate()

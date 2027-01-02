@@ -1,3 +1,4 @@
+import { trainerName } from '../domain/hiddenEmail';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { checkInFor, setCheckIn } from '../db/checkIns';
@@ -126,7 +127,7 @@ export function CheckInShare() {
   const sp = s.space;
   if (sp?.role !== 'client') return null;
   const sharing = want ?? s.checkInShares?.includes(sp.id) ?? false;
-  const who = sp.trainerEmail ?? 'your trainer';
+  const who = trainerName(sp.trainerEmail);
   const toggle = (on: boolean) => {
     setWant(on);
     void runner()

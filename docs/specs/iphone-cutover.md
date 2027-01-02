@@ -698,9 +698,13 @@ team stay the same, so there are two updates to check:
 | A. Version 1 and its updates | The last build testers had. Until there is one, `09bd19d` with the new bundle ID | The release build |
 | B. A phone that still has the old app | `09bd19d` | The commit you want to install, with the old bundle ID |
 
-To build a commit with the other ID, add `PRODUCT_BUNDLE_IDENTIFIER=` and that ID
-to the `xcodebuild` command. Don't commit it. Install the old build fresh,
-restore `one-year.json`, log a workout and set a goal by hand.
+To build a commit with the other ID, add `WORKOUT_BUNDLE_ID=` and that ID to the
+`xcodebuild` command. Don't commit it. Older commits, such as `09bd19d`, ignore
+that setting. For those use `PRODUCT_BUNDLE_IDENTIFIER=`, which also renames
+WorkoutKit's resource bundle. Check the ID in the built app's Info.plist.
+
+Install the old build fresh, restore `one-year.json`, log a workout and set a goal
+by hand.
 
 1. Export a backup as `before.json`.
 2. Install the new build over the old one. Turn on Airplane Mode, then open it.
