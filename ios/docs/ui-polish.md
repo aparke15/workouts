@@ -9,7 +9,7 @@ This review traces each screen's controls to the selected theme in source.
 The desktop tests exercise the proposed color calculations. Swift
 compilation, layout, rendering and accessibility still need the Mac checks
 below. The saved format, web calculations, 26 presets and backups are
-unchanged. Live sign-in and coaching remain gated.
+unchanged.
 
 The design review follows Apple's guidance on [visual hierarchy and
 consistency](https://developer.apple.com/design/human-interface-guidelines/design-principles),
@@ -142,7 +142,7 @@ in Account; Timers back navigation; drag reordering in HIIT and Edit day
 with their move buttons; the Progress chart and muscle map without
 redundant titles; the compact footer; one-column layouts at large text.
 No selector, accessibility identifier, accessibility label, auth gate or
-validation rule changed. Sign-in stays closed.
+validation rule changed.
 
 ## Where three colors fall short
 

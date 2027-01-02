@@ -10,7 +10,7 @@ struct CoachingAccountCard: View {
         switch coaching.access {
         case .ready: "Share workouts with a trainer, or coach your clients."
         case .signedOut: "Sign in to share workouts with a trainer, or coach your clients."
-        case .unsupported: "Needs sign-in, which isn’t on iPhone yet."
+        case .unsupported: "Needs an account. This test build has no sign-in."
         }
     }
 

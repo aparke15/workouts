@@ -87,7 +87,6 @@ weighted sets through the normal next and selected set APIs.
 alongside weighted strength. Changing type, adding cycles, editing tags
 and undo for lineup transitions remain open.
 Physical VoiceOver, large text and one-handed checks remain open.
-Sign-in and signed-in restore stay disabled.
 
 ## Set types and the last set (#121)
 
@@ -216,8 +215,8 @@ A version outside the real one-hour backup window rolls the action back.
 its program undo can replay an earlier row. iPhone rejects stale reviews
 and undo receipts, checks expiry at restore time and excludes incomplete
 deletion markers. Drafts, templates and the hidden one-off container stay
-outside these actions. This is anonymous personal recovery only. Client
-and trainer permissions, sign-in, signed-in restore, the full web progress
+outside these actions. The role rules when signed in are in
+[accounts and sync](auth-sync.md#what-the-app-does). The full web progress
 dashboard and physical-device accessibility checks remain separate.
 
 ### Reproduce program recovery
@@ -325,8 +324,7 @@ pnpm exec vitest run --dir ios ios/scripts/program-results.test.ts
   template suggestion, retries an injected storage failure, reopens the
   draft and starts the new program with the edited weight and zero logs.
 
-This is an offline personal flow. Sign-in and signed-in restore stay
-disabled. Physical VoiceOver, large text and device checks remain open.
+This also works offline. Physical VoiceOver, large text and device checks remain open.
 
 ## Personal program copies (#121)
 
@@ -457,4 +455,4 @@ The five-week copy has 485.
 
 **Limits.** Type is chosen at setup or inherited from the template.
 Post-creation resizing remains open. Physical VoiceOver, large text and
-device checks remain open. Sign-in and signed-in restore stay disabled.
+device checks remain open.

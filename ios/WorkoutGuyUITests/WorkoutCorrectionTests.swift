@@ -297,7 +297,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         tap("workout.oneOff")
         tap("Start blank workout")
         tap("Add exercise for today")
-        tap("Timer")
+        app.pick("Timer")
         enter("Exercise name", "Morning circuit")
         tap("Done")
         tap("Add block")

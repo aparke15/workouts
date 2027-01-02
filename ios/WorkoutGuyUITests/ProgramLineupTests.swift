@@ -144,7 +144,7 @@ final class ProgramLineupTests: XCTestCase {
         type("Day name", "Circuit")
         tap("Save day")
         tap("Add exercise to Circuit, Cardio · Runs")
-        tap("Time")
+        app.pick("Time")
         type("Exercise name", "Zone 2 jog")
         XCTAssertFalse(app.textFields["Starting weight"].exists)
         tap("Done")

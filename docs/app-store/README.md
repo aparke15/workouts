@@ -18,8 +18,10 @@ What to enter in App Store Connect for version 1 of the iPhone app. Apple's rule
 
 ## Decided
 
-- Bundle ID `dev.integratedsoftware.workoutguy`, iOS 18 or later, iPhone only.
+- Bundle ID `dev.integratedsoftware.workoutguy`, iOS 18 or later, iPhone only. Only the company's team may sign it. [Why](../../ios/docs/privacy-and-release.md#the-final-id-waits-for-the-companys-team)
 - Accounts are optional on the iPhone. Signing in adds sync and coaching.
+- The support and privacy pages are live at the addresses in the listing ([#316](https://github.com/aparke15/workouts/pull/316)).
+- Shared exercises can be reported, withdrawn and their sender blocked. [Details](answers.md#user-generated-content-rules)
 - Age rating 13+, raised from the calculated 9+ to match the privacy policy. [Answers](answers.md#age-rating)
 - Version 1 is sold in the EU too. The company declares itself a trader, which makes its address, phone number and email public there. [What Apple asks for](answers.md#eu-trader-status)
 
@@ -27,8 +29,7 @@ What to enter in App Store Connect for version 1 of the iPhone app. Apple's rule
 
 Each of these belongs to another part of the release work:
 
-- **Sign in with Apple, or an equal.** Guideline [4.8](https://developer.apple.com/app-store/review/guidelines/#login-services) applies because the app offers Google sign-in.
-- **Accounts switched on.** `LiveSync.isEnabled` is `false`, so a Release build can't sign in. The listing describes the app with it on. Don't submit the text or screenshots before then.
-- **Support and privacy pages live** at the addresses in the listing ([#267](https://github.com/aparke15/workouts/pull/267)).
-- **Reporting, withdrawing and blocking for the shared library.** In progress. [Details](answers.md#user-generated-content-rules)
+- **Sign in with Apple set up.** Guideline [4.8](https://developer.apple.com/app-store/review/guidelines/#login-services) applies because the app offers Google sign-in. The code is done. The [setup at Apple and in Supabase](../../ios/docs/apple-sign-in.md#setup) needs the company's developer account.
+- **Accounts checked on test phones.** They are on in the code. The owner does [these checks](../../ios/docs/auth-sync.md#checks-on-the-test-phones) with a signed build before it is merged.
+- **Account settings on the Mac that archives.** Without [`ios/Accounts.xcconfig`](../../ios/docs/account-settings.md) the archive fails.
 - **Demo accounts.** The owner makes them, following [these steps](review.md#set-up-the-demo-accounts).

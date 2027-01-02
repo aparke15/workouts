@@ -1,11 +1,14 @@
 # Accounts and sync on iPhone (#120)
 
-Signing in is optional, and anonymous training, backups and program files
-work as before. Release builds have no provider: `LiveSync.isEnabled` is
-`false`, so `AccountEnvironment.live` throws and the app uses
-`AccountEnvironment.unconfigured`. Debug builds can use a synthetic provider
-and record server with `-syntheticAccount`. The app registers its public
-Google return scheme. The repository supplies no live service credentials.
+Signing in is optional. Without an account, workouts are stored on this
+iPhone, and training, backups and program files all work. Signing in adds sync
+and coaching.
+
+`LiveSync.isEnabled` is `true`, and Release and `AppStore` builds sign in to the
+service in their [account settings](account-settings.md), which aren't in the
+repository. A build without them uses `AccountEnvironment.unconfigured` and
+offers no sign-in. That is every Debug build, unless it runs the synthetic
+provider and record server with `-syntheticAccount`.
 
 ## Layers
 
@@ -13,7 +16,7 @@ Google return scheme. The repository supplies no live service credentials.
 | --- | --- | --- |
 | Session, grant, replication (S1–S5) | `SessionCoordinator`, `SyncLifecycle`, `Replicator` | `package` |
 | App seam | [AccountService.swift](../WorkoutKit/Sources/WorkoutSync/AccountService.swift), [AccountTypes.swift](../WorkoutKit/Sources/WorkoutSync/AccountTypes.swift) | `public` |
-| Supabase adapter (gated) | [LiveSync.swift](../WorkoutKit/Sources/WorkoutSync/LiveSync.swift) | `package` struct, `public` gate |
+| Supabase adapter | [LiveSync.swift](../WorkoutKit/Sources/WorkoutSync/LiveSync.swift) | `package` struct, `public` switch |
 | Synthetic provider (Debug only) | [SyntheticAccount.swift](../WorkoutKit/Sources/WorkoutSync/SyntheticAccount.swift) | `#if DEBUG` |
 | App shell | `AccountModel`, `TrainingStore`, `AccountSignInView`, `AccountGateView`, `AccountSyncCard` | app target |
 
@@ -358,17 +361,18 @@ its own task, and a failure never fails the sync.
 
 ## The live gate
 
-`LiveSync.isEnabled` is a reviewed one-line change, never a launch
-argument. Opening it also needs `WorkoutSyncURL` (HTTPS),
-`WorkoutSyncAnonKey`, `WorkoutSyncCaptcha` and `WorkoutSyncGoogle`
-in the built Info.plist. These service settings remain external.
-The `AppStore` configuration sets `WorkoutSyncApple` to `YES`.
-Set `WorkoutSyncCaptcha` to a Boolean that matches the test service. A
-missing key, a number or a string leaves the configuration unavailable.
-Neither value opens the live gate. If CAPTCHA is required, also configure
-the [email verification page](#email-verification-page) for that environment.
+`LiveSync.isEnabled` is on. `false` turns accounts off in every build. It is a
+reviewed one-line change, never a launch argument.
 
-For both Debug and Release, [the app plist](../WorkoutGuy-Info.plist)
+A build also needs `WorkoutSyncURL` (HTTPS), `WorkoutSyncAnonKey`,
+`WorkoutSyncCaptcha` and `WorkoutSyncGoogle` in its Info.plist, and for the bot
+check `WorkoutSyncVerificationHost` and `WorkoutSyncTurnstileSiteKey`. They come
+from [one file outside Git](account-settings.md), and a build for a phone fails
+without them. The `AppStore` configuration sets `WorkoutSyncApple` to `YES`.
+`WorkoutSyncCaptcha` must be a Boolean, or `YES` or `NO`, which is how a build
+setting arrives. Anything else leaves accounts unavailable.
+
+For every configuration, [the app plist](../WorkoutGuy-Info.plist)
 uses `WORKOUT_SYNC_CALLBACK_SCHEME` for `WorkoutSyncCallbackScheme` and
 the registered URL type. Supabase must allow the exact return address
 `dev.integratedsoftware.workoutguy://auth-callback`. Keep the Google provider's
@@ -395,7 +399,7 @@ listed in [trainer-client.md](trainer-client.md#through-the-signed-in-session).
 Those name a client's or trainer's space in the payload, and the server
 decides whether the account may use it.
 
-### Before live sync is turned on
+### Before the App Store
 
 Since 2027-01-01 the production database has all of `supabase/schema.sql`:
 account deletion, the password rule, goal times, and leaving and deleting a
@@ -431,29 +435,64 @@ unless noted. No hosted test project is needed for these:
 - Two accounts on one phone, a client removed while the phone is offline,
   and web, iPhone and server ending up the same.
 
-Left for the owner, by hand, with a test account and never a personal one.
-These need a signed build with live sync on, connected to the production
-project. They change nothing there except the test account's own data:
+#### Checks on the test phones
 
-1. **Real emails.** On the iPhone, ask for a code. Check that the email
-   arrives, isn't in spam and has a code that works. Ask for another, wait
-   until it expires, and check that it's refused.
-2. **The real Turnstile check.** Tap "Email me a code", cancel the check, and
-   see that the email address is still there. Tap it again and finish the
-   check. "Sign in" must open a second check and keep the typed code.
-3. **Google's new return address.** After step 1 of the settings below,
-   choose "Continue with Google". The app must come back signed in. Sign
-   out, try again and cancel. The app must stay signed out.
-4. **The Keychain on a signed iPhone.** Sign in, force-quit the app and open
-   it again. It must open without a new sign-in. Repeat after restarting the
-   iPhone, and in airplane mode. Sign out, force-quit and open it. It must be signed out. The
-   [S5 Keychain results](account-recovery.md#storage-and-verification-limits)
-   cover simulators only.
-5. **Leaving and deleting.** Leave a trainer, and delete a client's space,
-   once with a connection that drops after the tap. A server without
-   `depart_space` sends people to the web for both
-   ([trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)).
-   Production has it.
+Left for the owner, by hand, on two test phones with a
+[signed Release build](account-settings.md#install-on-a-test-phone). They use
+the production project and change only the test accounts' data. **Never sign in
+with a personal account.**
+
+You need:
+
+- **Phone 1** for the trainer: an email address that has no account yet and
+  whose mail you can read. With many providers `name+trainer@…` works.
+- **Phone 2** for the client: a Google account made for testing.
+- **A computer** to read the test mail and open the website in a private window.
+
+| # | Phone | Do this | This should happen |
+| --- | --- | --- | --- |
+| 1 | Both | Open the app. Workout → **New Program** → **Browse program templates**, pick one and use it. In the program, tap **How to** on two exercises, then **Play demo** | The app opens. Templates are listed. The guide shows written steps, and the demo moves |
+| 2 | 1 | Account → **Sign in**. Type the trainer's email, tap **Email me a code**, then cancel the check | The email address is still there, and no mail arrives |
+| 3 | 1, computer | Tap **Email me a code** again and finish the check. Read the mail, type the code and tap **Sign in** | The mail arrives, not in spam. A second check opens and the code stays. Then you're signed in |
+| 4 | 1 | Choose **I’m a trainer**, then **Open my programs** | The program from step 1 is there |
+| 5 | 2 | Account → **Sign in** → **Continue with Google**, and close Google's page | "Google sign-in was cancelled." Still signed out |
+| 6 | 2 | **Continue with Google** again, with the test account. Choose **For myself** | The app comes back by itself, signed in. Your programs open, with the program from step 1 |
+| 7 | Both | Force-quit and open. Then restart the phone and open. Then Airplane Mode, force-quit and open. Airplane Mode off | Signed in every time, with the workouts |
+| 8 | 1 | Account → **Trainers and clients** → **Open**. Add a client called Test One, and read the invite code | A 16-character code |
+| 9 | 2 | Account → **Trainers and clients** → **Open** → **Join a trainer**. Type the code and tap **Join** | The trainer's space opens |
+| 10 | 1, then 2 | Phone 1: **Assign a program** to Test One. Phone 2: Account → **Sync now**, then log a set and sync again | Phone 2 gets the program. Phone 1 shows the set in the overview |
+| 11 | 1, then 2 | Phone 1, in **Trainers and clients**: under **Spaces** open Test One's, tap **Delete Test One’s space** and confirm. Phone 2: open the app | Phone 1: the space was deleted. Phone 2: "Space no longer available", and its own program is still there |
+| 12 | Both | Repeat 8 and 9 with a client called Test Two | Phone 2 shows the trainer's space |
+| 13 | 2 | **Leave the trainer**, with [a lost answer](#lose-the-answer) | "Leaving isn’t confirmed yet". With the connection back: "You left your trainer" |
+| 14 | 1 | Open Test Two's space and **delete it**, with [a lost answer](#lose-the-answer) | "Deleting isn’t confirmed yet". With the connection back: "Space deleted" |
+| 15 | Computer | Sign in to [the website](https://workout-guy.pages.dev) in the private window with the trainer's email | The same program. No Test One or Test Two |
+| 16 | Both | **Sign out**, force-quit and open. Airplane Mode on, force-quit and open. Airplane Mode off | Signed out every time |
+| 17 | 1 | Ask for a code and leave the sign-in sheet open until the code has expired: one hour, unless Supabase's email settings say otherwise. Then type it | It's refused. Still signed out |
+
+If step 1 shows no templates, no written steps or no demo, stop.
+
+##### Lose the answer
+
+Turning the connection off before the tap proves nothing, because the app first
+asks the server whether the space is still the same. So delay the answers and
+cut the connection after the request has arrived. Nobody has tried these times
+on a phone yet.
+
+1. In iOS: Settings → Developer → **Network Link Conditioner** → **Add a
+   profile**. Set **In Delay** to 5000 ms and leave the rest as it is. Choose it,
+   but leave **Enable** off.
+2. In the app, tap **Sync now** and wait until nothing is waiting. Open the space
+   in **Trainers and clients**, tap **Leave …** or **Delete …**, and leave the
+   question open.
+3. Switch to Settings, turn **Enable** on and go back to the question. Wait a
+   minute, because coming back starts a sync, and it is slow now.
+4. Confirm it, count to seven, and turn on Airplane Mode from Control Center.
+5. After checking the message, turn **Enable** and Airplane Mode off and open the
+   app again.
+
+If the app says it couldn't do that and the space is still there, you were too
+early: repeat with a longer count. If it is still syncing, wait and repeat. If it says at once that it worked, you were
+too late: make a new client and use a shorter count.
 
 The hosted project's own settings can differ from the local ones. The
 [read-only check](hosted-supabase.md#read-only-server-checks) reports whether
@@ -481,9 +520,9 @@ Done:
 
 ## Email verification page
 
-For a test build, set `WorkoutSyncVerificationHost` to the
-lowercase hostname of the trusted web build, without a scheme, port or
-path. Set `WorkoutSyncTurnstileSiteKey` to the public site key used for
+`WORKOUT_SYNC_VERIFICATION_HOST` in the [account settings](account-settings.md)
+is the lowercase hostname of the trusted web build, without a scheme, port or
+path. `WORKOUT_SYNC_TURNSTILE_SITE_KEY` is the public site key used for
 that host. The matching secret stays with the
 [Supabase CAPTCHA provider](https://supabase.com/docs/guides/auth/auth-captcha).
 For the [existing deployment check](hosted-supabase.md#existing-workout-guy-project),
@@ -511,7 +550,7 @@ Run the local browser test with
 The browser test substitutes a script for Cloudflare. The simulator loads
 an in-memory HTML fixture in WebKit. Both use synthetic answers. Neither
 proves the real widget or its domain registration. The local Supabase test
-covers the server's side with Cloudflare's test keys. The [open checks](#before-live-sync-is-turned-on) list what is left.
+covers the server's side with Cloudflare's test keys. The [open checks](#checks-on-the-test-phones) list what is left.
 
 ## Local web and iPhone sign-in rehearsal
 
@@ -557,14 +596,15 @@ the simulator run uses the disposable simulator's Keychain.
 
 The local test covers this table except cancelling the check or Google's
 browser, which UI tests cover with synthetic answers, and the five
-[checks left for the owner](#before-live-sync-is-turned-on). A hosted test
+[checks left for the owner](#checks-on-the-test-phones). A hosted test
 project is optional. If one becomes available, run the
 [read-only preflight](hosted-supabase.md) before any sign-in or test email.
 Use a project with the repository's [schema](../../supabase/schema.sql),
 a fresh browser profile and a separately identified test app with an empty
 store and Keychain. Check that the project, web build, verification host,
 email inboxes and Google redirect all belong to the test environment
-before sending anything. Keep the ordinary build's live gate closed.
+before sending anything. Make a Release build with a copy of the
+[account settings](account-settings.md) that names the test project.
 
 | Exercise | What to compare |
 | --- | --- |

@@ -28,7 +28,7 @@ policy and the [App Privacy answers](../../docs/app-store/answers.md) together.
 
 Every collected type is linked to the account, used for app functionality
 only and never for tracking. The manifest describes the app with accounts
-and sync on, even though `LiveSync.isEnabled` is still `false`.
+and sync on, which is how it ships.
 
 Workout notes and trainer replies are declared as both Emails or Text
 Messages and Other User Content. Apple's [privacy details](https://developer.apple.com/app-store/app-privacy-details/)
@@ -49,13 +49,31 @@ were `com.aparke15.WorkoutGuy`. iOS treats the two as different apps, each
 with its own workouts, settings and Keychain items. A normal build installs
 next to an old one and starts empty.
 
+### The final ID waits for the company's team
+
+**Never sign `dev.integratedsoftware.workoutguy` with a personal team.** Signing
+with `-allowProvisioningUpdates`, or pressing Run in Xcode, registers the ID for
+that team. An ID belongs to one team only, and a personal team has no page to
+release it, so Apple could refuse it to the company. See Apple's forums:
+[855896](https://developer.apple.com/forums/thread/855896),
+[843925](https://developer.apple.com/forums/thread/843925),
+[836097](https://developer.apple.com/forums/thread/836097).
+
+Until the company's team exists, test phones use
+`dev.integratedsoftware.workoutguy.test`, set only
+[on the command line](account-settings.md#install-on-a-test-phone).
+Simulator and unsigned builds register nothing and can use the final ID.
+
 **Never delete the old app until the restored data has been checked in the
 new one.** Deleting an app deletes its workouts.
 
 ### Update the old app in place
 
 Use this to re-sign or update a phone that has the old app. Export a backup
-first (**Account → Backups → Export to Files**). Then build with the old ID
+first (**Account → Backups → Export to Files**). Like every build for a phone,
+this one needs the [account settings](account-settings.md), and it can sign in.
+Don't sign in on a phone with real workouts during a test: signing in moves them
+into that account. Then build with the old ID
 on the command line, signed by the same team that signed the installed app:
 
 ```sh

@@ -1,6 +1,6 @@
 # workout guy
 
-A mobile-first workout tracker, installable as a PWA from Safari. Local-first: data lives in IndexedDB on the device and works offline. With a Supabase project configured, you sign in with an emailed code, your programs back up to your account, and a trainer can build programs for clients who log their sets (see [Sync](#sync)). Builds without Supabase skip sign-in and keep everything on the device.
+A mobile-first workout tracker, installable as a PWA from Safari. It works offline: data is saved in IndexedDB on the device first, then synced. With a Supabase project configured, you sign in with an emailed code, your programs sync to your account, and a trainer can build programs for clients who log their sets (see [Sync](#sync)). Builds without Supabase skip sign-in and keep everything on the device. There is also an [iPhone app](ios/README.md), where an account is optional.
 
 ## Develop
 

@@ -4,7 +4,7 @@ Answers for version 1 with accounts, sync and coaching on. Apple's pages were re
 
 ## App Privacy
 
-Apple's [definitions](https://developer.apple.com/app-store/app-privacy-details/) and [form](https://developer.apple.com/help/app-store-connect/reference/app-information/app-privacy/). These match the [privacy manifest](../../ios/WorkoutGuy/PrivacyInfo.xcprivacy), and the policy and the table in [#267](https://github.com/aparke15/workouts/pull/267), read at commit `c335850`. **Compare them again before submitting**, since sign-in, account and library work is still being merged.
+Apple's [definitions](https://developer.apple.com/app-store/app-privacy-details/) and [form](https://developer.apple.com/help/app-store-connect/reference/app-information/app-privacy/). These match the [privacy manifest](../../ios/WorkoutGuy/PrivacyInfo.xcprivacy), and the [policy](../../src/legal/privacy.html). **Compare them again with the final build before submitting.**
 
 - Do you or your partners collect data from this app? **Yes**
 - Every type below: linked to the person **yes**, used for tracking **no**, purpose **App Functionality** only
@@ -50,14 +50,14 @@ Calculated rating: 9+. **Override it to 13+**, because the privacy policy says t
 
 ### User-generated content rules
 
-[Guideline 1.2](https://developer.apple.com/app-store/review/guidelines/#user-generated-content) asks for four things. Not all of this is on `main` yet.
+[Guideline 1.2](https://developer.apple.com/app-store/review/guidelines/#user-generated-content) asks for four things.
 
-| Apple asks for | What the app has | In progress |
-| --- | --- | --- |
-| "A method for filtering objectionable material from being posted" | A person approves every shared exercise, on the web, before anyone but its author sees it. The database enforces it. Names allow only letters, numbers and simple punctuation, muscles and equipment come from fixed lists, and there are daily limits. No pictures or links. Notes reach one person, who chose to connect | |
-| "A mechanism to report offensive content and timely responses" | **Report a problem** by the coaching screens and notes starts an email to support (`feat/leave-and-delete-spaces`) | The same link on shared exercises |
-| "The ability to block abusive users from the service" | A client can leave and a trainer can delete the client's space. After that neither can write to the other, and the old invite code doesn't work | Withdrawing an approved exercise, and steps to block a sender |
-| "Published contact information" | The support page and the address in the app (#267) | |
+| Apple asks for | What the app has |
+| --- | --- |
+| "A method for filtering objectionable material from being posted" | A person approves every shared exercise, on the web, before anyone but its author sees it. The database enforces it. Names allow only letters, numbers and simple punctuation, muscles and equipment come from fixed lists, and there are daily limits. No pictures or links. Notes reach one person, who chose to connect |
+| "A mechanism to report offensive content and timely responses" | **Report a problem** by shared exercises, the coaching screens and notes starts an email to support |
+| "The ability to block abusive users from the service" | A client can leave and a trainer can delete the client's space. After that neither can write to the other, and the old invite code doesn't work. We can [withdraw an approved exercise and block its sender](../shared-library-moderation.md) |
+| "Published contact information" | The support page and the address in the app |
 
 Compare this table with the final build before submitting.
 

@@ -23,3 +23,6 @@ tools/exercise-animation/out
 
 # Python bytecode from ios/scripts
 __pycache__/
+
+# The iPhone app's production account settings (ios/docs/account-settings.md)
+/ios/Accounts.xcconfig

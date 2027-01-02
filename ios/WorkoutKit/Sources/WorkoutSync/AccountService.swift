@@ -4,7 +4,7 @@ import WorkoutStore
 
 /// Everything a build needs to reach an identity provider and the record
 /// service. Credentials and adapters stay inside WorkoutSync. Release builds
-/// get `unconfigured` until the live gate in LiveSync.swift opens.
+/// without account settings (LiveSync.swift) get `unconfigured`.
 public struct AccountEnvironment: Sendable {
     struct Google: Sendable {
         let callbackScheme: String

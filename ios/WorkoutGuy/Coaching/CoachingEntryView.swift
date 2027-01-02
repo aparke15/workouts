@@ -6,7 +6,7 @@ import WorkoutSync
 /// the environment. Routes by account type and the shown space's role:
 /// trainers get the clients overview, assigning and invitations; clients
 /// get the weekly check-in, sharing and leaving. Without an authorized
-/// session it explains that coaching is not available yet.
+/// session it says that coaching needs an account.
 struct CoachingEntryView: View {
     /// An exercise's note thread to show with the space, by week.
     struct NoteRef: Identifiable, Hashable {
@@ -62,12 +62,12 @@ struct CoachingEntryView: View {
 
     private var gate: some View {
         ContentUnavailableView {
-            Label(model.access == .signedOut ? "Sign in to use coaching" : "Coaching isn’t available yet",
+            Label(model.access == .signedOut ? "Sign in to use coaching" : "Coaching isn’t available in this build",
                   systemImage: "person.2")
         } description: {
             Text(model.access == .signedOut
                  ? "Sign in from the Account tab to share workouts with a trainer or coach your clients."
-                 : "Trainers and clients will appear here once sign-in is ready on iPhone. Your workouts stay on this iPhone.")
+                 : "This test build has no sign-in. Your workouts are stored on this iPhone.")
         }
         .accessibilityIdentifier("coaching.gate")
     }

@@ -106,8 +106,8 @@ The phase 34 reason **still holds**, on both platforms, for a new program type, 
   copy. Its next edit put `strength` back on the server. **[ran]**
 - **The iPhone can get stuck.** If an old iPhone pushes an older edit and the server answers with a
   winner it can't validate, it rejects the whole reply (`WorkoutSync/Replicator.swift:243-244`). I infer
-  that it retries and fails until the app is updated. Live sign-in is off in release builds today
-  (`ios/README.md`), so nobody can hit this yet.
+  that it retries and fails until the app is updated. Sign-in is on from version 1
+  (`ios/README.md`), so an app of that version can hit this.
 - **The server won't catch it.** `push_records` checks size, ids and time, not types or metrics
   (`supabase/schema.sql:1017-1024`). **[ran]** A new program or day type needs no SQL. A new metric
   does, for the shared library (`schema.sql:658`, `787`), and old apps drop those entries (`library.ts:278`).

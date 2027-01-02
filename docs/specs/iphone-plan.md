@@ -1,17 +1,17 @@
 # Native iPhone migration plan
 
-Plan for [epic #115](https://github.com/aparke15/workouts/issues/115). The [iPhone app](../../ios/README.md) supports offline workouts, including recovery after termination. The PWA stays supported throughout. No production schema change, automatic browser extraction, watch app, HealthKit integration or PWA sunset is proposed.
+Plan for [epic #115](https://github.com/aparke15/workouts/issues/115). The [iPhone app](../../ios/README.md) works offline, including recovery after termination. An account is optional and adds sync and coaching. The PWA stays supported throughout. No production schema change, automatic browser extraction, watch app, HealthKit integration or PWA sunset is proposed.
 
 ### Baseline refresh and remaining acceptance work
 
-Track [sign-out, account ownership and startup](iphone-personal-coverage.md#sign-out-account-ownership-and-offline-startup) through #250. The offline client has program and workout templates (#162), week selection (#164), whole and partial workout skipping with Undo (#165, #166) and exercise demos. Under #120, verify the first screen during a slow sign-in and space switch, a revoked session with unsent personal and client workouts, an expired session on relaunch, blocked goal recovery and the effect of device copies on shared history.
+Track [sign-out, account ownership and startup](iphone-personal-coverage.md#sign-out-account-ownership-and-offline-startup) through #250. The app has program and workout templates (#162), week selection (#164), whole and partial workout skipping with Undo (#165, #166) and exercise demos. Under #120, verify the first screen during a slow sign-in and space switch, a revoked session with unsent personal and client workouts, an expired session on relaunch, blocked goal recovery and the effect of device copies on shared history.
 
-The [feature split](https://github.com/aparke15/workouts/pull/187) moved test faults into [TrainingDebug](../../ios/WorkoutGuy/TrainingDebug.swift). Use [ADR 0010](../adr/0010-native-record-models.md) for record and presentation boundaries. The [iPhone guide](../../ios/README.md) links the verification notes by area. Recheck the [December audit](../audits/2026-12-17-iphone-refactor.md) before beta. Live sign-in, mixed-client convergence, coaching, signing and [device recovery](iphone-cutover.md) still require separate evidence.
+The [feature split](https://github.com/aparke15/workouts/pull/187) moved test faults into [TrainingDebug](../../ios/WorkoutGuy/TrainingDebug.swift). Use [ADR 0010](../adr/0010-native-record-models.md) for record and presentation boundaries. The [iPhone guide](../../ios/README.md) links the verification notes by area. Recheck the [December audit](../audits/2026-12-17-iphone-refactor.md) before beta. Sign-in, sync and coaching are on in Release builds with their [account settings](../../ios/docs/account-settings.md). Real phones, signing and [device recovery](iphone-cutover.md) still require separate evidence.
 
 | Decision | Required evidence |
 | --- | --- |
-| Merge code with live sign-in disabled | Review the combined diff against current main. Record the desktop checks and a [run on every iOS version](../../ios/docs/verification.md#verify-on-github) for the final inputs. Match changed images to approved references and record any remaining differences. Obtain the maintainer's merge decision. |
-| Enable sign-in and shared training | Complete the [account checks](../../ios/docs/auth-sync.md#the-live-gate), including mixed-client recovery, and [coaching checks](../../ios/docs/trainer-client.md#leaving-and-deleting-when-signed-in). Use a disposable service and synthetic identities. |
+| Merge code that changes accounts or sync | Review the combined diff against current main. Record the desktop checks and a [run on every iOS version](../../ios/docs/verification.md#verify-on-github) for the final inputs. Match changed images to approved references and record any remaining differences. Obtain the maintainer's merge decision. |
+| Release sign-in and shared training | The code is on. Before the App Store, complete the [checks on test phones](../../ios/docs/auth-sync.md#checks-on-the-test-phones) with a test account, and the [coaching checks](../../ios/docs/trainer-client.md#leaving-and-deleting-when-signed-in). |
 | Expand the beta | Complete the [real-phone checklist](iphone-cutover.md#real-phone-checklist), [device decisions](../../ios/docs/device-setup.md) and release review below. |
 
 ## Parallel implementation and visual review

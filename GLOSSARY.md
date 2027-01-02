@@ -1,6 +1,6 @@
 # workout guy
 
-A local-first workout tracker: programs and logs live on each phone and are kept the same across phones and between trainer and client.
+A workout tracker. Programs and logs are saved on the phone first, so it works offline. With an account they are kept the same across phones and between trainer and client. The web app needs an account, the iPhone app doesn't.
 
 ## Language
 

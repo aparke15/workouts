@@ -405,10 +405,13 @@ public enum GoogleCallback: Sendable, Equatable {
         else { return nil }
         let items = parts.queryItems ?? []
         let errors = items.filter { $0.name == "error" }
-        // Auth repeats an error in the fragment, and calls a block access_denied too.
+        // Auth repeats an error in the fragment. It calls a block and refusals of its own
+        // access_denied too, with an error_code. A cancel has none.
         if let error = errors.first {
             guard errors.count == 1, error.value == "access_denied" else { return .failed }
-            return items.contains { $0.name == "error_code" && $0.value == "user_banned" } ? .blocked : .cancelled
+            let codes = items.filter { $0.name == "error_code" }
+            if codes.isEmpty { return .cancelled }
+            return codes.contains { $0.value == "user_banned" } ? .blocked : .failed
         }
         if let fragment = parts.fragment, !fragment.isEmpty { return .failed }
         let codes = items.filter { $0.name == "code" }

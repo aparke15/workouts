@@ -311,9 +311,8 @@ large text and external file providers still need hands-on checks.
 is a package-only actor. The app reaches it only through the public
 `AccountService` seam described in [docs/auth-sync.md](auth-sync.md),
 which also covers the sign-in, onboarding and sync shell, the live gate
-and the synthetic Debug provider. Release builds register the public
-callback scheme but have no provider. `LiveSync.isEnabled` is false
-and no production service or account is configured. The injected
+and the synthetic Debug provider. Release builds sign in to the service in
+their [account settings](account-settings.md). The injected
 [transport](../WorkoutKit/Sources/WorkoutSync/SessionTransport.swift) handles
 synthetic identity checks and supplies the S4 adapter for a pinned binding.
 Only the adapter sees the access credential. Neither files nor SQLite
@@ -438,6 +437,6 @@ and Google sign-in worked in a manual check on 2026-12-30, with the old
 Google return address. The new address, expired and
 reused codes, revocation and convergence on a hosted service, and the
 protected Keychain on a signed device remain open.
-No live provider or cross-process coordination ships in this slice. The
-account UI runs only against the Debug synthetic provider until the
-evidence in [docs/auth-sync.md](auth-sync.md#the-live-gate) exists.
+There is no cross-process coordination. Release builds use the real
+service, and [docs/auth-sync.md](auth-sync.md#checks-on-the-test-phones)
+lists the checks left on real phones.

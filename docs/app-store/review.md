@@ -67,7 +67,7 @@ DEMO_SUPABASE_URL=http://localhost:54321 DEMO_SUPABASE_KEY=local \
 
 ## Notes for the reviewer
 
-Put the trainer in the user name and password fields. Fill in the client below, and only in App Store Connect. The limit is 4000 bytes. Check each step against the final build, since it describes [some reporting and blocking](answers.md#user-generated-content-rules) that isn't merged or built yet. Remove any line that isn't true.
+Put the trainer in the user name and password fields. Fill in the client below, and only in App Store Connect. The limit is 4000 bytes. Check each step against the final build, and remove any line that isn't true.
 
 ```text
 This app is a strength training log. It works for one person, or for a trainer and their clients. It is free, with no purchases and no ads.

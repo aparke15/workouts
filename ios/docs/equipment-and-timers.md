@@ -235,7 +235,7 @@ and leaves retry available. Pausing the workout or editing a note keeps
 the current set's typed values while refreshing the revision for submission.
 Typing after a fill is transient until logging or starting a new run. Timer sets have no manual goal, last-set type,
 per-side field or quick swap.
-Sign-in and signed-in restore stay disabled.
+Signed in, timer sets [sync like other edits](auth-sync.md).
 
 [IntervalSetTests](../WorkoutKit/Tests/WorkoutKitTests/IntervalSetTests.swift)
 cover injected clocks, real SQLite reopen, mixed metrics, repeated one-offs,
@@ -308,7 +308,7 @@ remains visible in history and never sets a record.
   accessibility announcements are foreground aids. There is no background
   cue delivery guarantee. Change the countdown under **Timers**.
   Check sound, silent mode, interruption, large text and VoiceOver on a
-  physical phone. Sign-in and signed-in restore remain disabled.
+  physical phone.
 
 [TimedSetTests](../WorkoutKit/Tests/WorkoutKitTests/TimedSetTests.swift) inject
 milliseconds for countdown, cancel, elapsed time and one-shot cues. SQLite
@@ -429,5 +429,4 @@ changing set types during a workout, and full history search and charts.
 The form filters library results to the selected metric. It starts with
 at least one set. Weighted goal reps remain positive whole numbers in the
 phone editor. The unsigned simulator cannot establish physical VoiceOver,
-large text or real service behavior. Authentication and signed-in restore
-remain disabled.
+large text or real service behavior.

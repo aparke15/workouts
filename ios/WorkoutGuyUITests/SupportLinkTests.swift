@@ -36,7 +36,7 @@ final class SupportLinkTests: XCTestCase {
     private let privacy = "https://workout-guy.pages.dev/privacy.html"
     private let support = "https://workout-guy.pages.dev/support.html"
 
-    /// As in a Release build, where sync is off and nobody can sign in.
+    /// As in a build without account settings, where nobody can sign in.
     func testAccountTabHasPolicySupportEmailAndVersion() {
         launch(["-showLinks"])
         tap("tab.account")

@@ -3,7 +3,7 @@ import WorkoutDomain
 import WorkoutSync
 
 /// The Account tab's sync card (web AccountCard and SyncBadge). Hidden in
-/// builds without a provider, where the "On this iPhone" card says sync is off.
+/// builds without account settings, such as Debug. Nobody can sign in there.
 struct AccountSyncCard: View {
     @Environment(AccountModel.self) private var account
     @Environment(\.workoutTheme) private var theme

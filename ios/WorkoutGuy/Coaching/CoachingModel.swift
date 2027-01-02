@@ -9,9 +9,9 @@ import WorkoutSync
 /// Holds what is on screen only: client cards and shared readings live
 /// here in memory and are never written to the store, logs or exports.
 /// Everything is dropped when the account changes, when the shown space
-/// changes and after a stale reply. Without a coordinator (a build with no
-/// provider, which is every Release build until the live gate opens) or a
-/// signed-in session the feature stays gated.
+/// changes and after a stale reply. Without a coordinator (a build without
+/// account settings, such as Debug) or a signed-in session there is nothing
+/// to show but how to get it.
 @MainActor @Observable
 final class CoachingModel {
     enum CardOrder: String, CaseIterable, Identifiable {
@@ -175,6 +175,8 @@ final class CoachingModel {
     // MARK: Spaces
 
     func refresh() async {
+        // Without an account the screen only says how to get one.
+        guard available else { return }
         guard let fresh = await run({ try await $0.refresh() }) else {
             loadFailed = state == nil
             return

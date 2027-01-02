@@ -127,7 +127,7 @@ retry. A stale response cannot affect another rest or owner.
 A failed expiry write retains the observation in memory and suppresses
 rescheduling. Retry, reactivation or the next workout action can commit
 it even if the clock has moved back. The offline app still exposes only
-the anonymous local space. Account switching belongs to #120.
+the anonymous local space. [Accounts and sync](auth-sync.md) covers signed-in spaces.
 
 **Enable rest alerts** requests local notification permission. A denial
 leaves the visible timer available. A single generic, nonrepeating request

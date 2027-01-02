@@ -1,12 +1,12 @@
 # iPhone transfer and sync contract
 
-Draft for #119, #120 and #122. Reference revision b8ae2e6. Run each destructive case with disposable accounts and synthetic records.
+Contract for #119, #120 and #122. Accounts are optional on the iPhone. Without one, workouts are stored on this iPhone, and signing in moves them into the account and syncs them. Reference revision b8ae2e6. Run each destructive case with disposable accounts and synthetic records.
 
 ## Move a history
 
 1. On web, finish or discard the workout in progress. Explain that the live stopwatch stays on this device. Show pending and refused counts. Preserve a dated backup before switching writers. Keep the browser installation until recovery is verified.
 2. For cloud history, sign in afresh on iPhone and finish first load. Compare programs, finished workouts, goals and latest sets by space. If local changes are missing, preview a backup against the correct shown space. Never promise that signing in transfers unsent edits.
-3. For local-only use, export a phone backup and open it through Files offline. Show source, date, included spaces, account selection, destination and counts. A phone backup may contain only the shown space. A server snapshot overlays eligible pending and refused edits. Warn that files contain personal data.
+3. Without an account, export a phone backup and open it through Files offline. Show source, date, included spaces, account selection, destination and counts. A phone backup may contain only the shown space. A server snapshot overlays eligible pending and refused edits. Warn that files contain personal data.
 4. Recheck destination, membership and local revision on confirmation. Recompute preview on change. Merge once and report added, updated, deleted, same, kept-newer, disallowed and invalid rows. Cancel or failure leaves the original usable. Export again and verify in a fresh web profile before removing any source.
 
 ## File acceptance cases
@@ -30,4 +30,4 @@ The [desktop S1–S2 transcripts](../../fixtures/replication/README.md) capture 
 
 For each case save redacted event order, expected and actual row differences, cursors and retry outcome. PGlite validates schema rules. An isolated Supabase environment must also exercise auth, transport and web/iPhone convergence.
 
-The [local Supabase results](../../ios/docs/isolated-supabase.md#recorded-results) document the subset exercised with Chromium, native Swift, Auth and PostgREST on one disposable database. The remaining provider and device checks are tracked in [the live gate](../../ios/docs/auth-sync.md#the-live-gate).
+The [local Supabase results](../../ios/docs/isolated-supabase.md#recorded-results) document the subset exercised with Chromium, native Swift, Auth and PostgREST on one disposable database. The remaining checks are on [test phones](../../ios/docs/auth-sync.md#checks-on-the-test-phones).

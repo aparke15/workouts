@@ -82,6 +82,18 @@ extension XCUIApplication {
         if alerts.firstMatch.exists { RunLoop.current.run(until: .now.addingTimeInterval(0.6)) }
     }
 
+    /// Picks a segment in a sheet that may still be opening. iOS 18 ignores taps
+    /// until the sheet is open. XCTest doesn't wait for that there, as it does on
+    /// iOS 26, so on a fast Mac the first tap can come too early.
+    func pick(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        let segment = buttons[label].firstMatch
+        XCTAssertTrue(segment.exists || segment.waitForExistence(timeout: 6), label, file: file, line: line)
+        XCTAssertTrue(segment.settlesOnScreen(), label, file: file, line: line)
+        segment.tap()
+        if #unavailable(iOS 26), !segment.wait(for: \.isSelected, toEqual: true, timeout: 1) { segment.tap() }
+        XCTAssertTrue(segment.wait(for: \.isSelected, toEqual: true, timeout: 5), label, file: file, line: line)
+    }
+
     /// Types lines at the end of a field that grows with them. iOS doesn't scroll for that.
     func typeLines(_ count: Int, into field: XCUIElement, line: UInt = #line) {
         for _ in 0..<20 where !field.exists || !field.isHittable || field.isUnderHomeBar { swipeUp() }
